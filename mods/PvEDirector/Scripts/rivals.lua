@@ -1940,6 +1940,15 @@ function R.where()
     if not S then return nil end
     return (playerPlace())
 end
+-- The ship you are aboard and its interior and full hull: yours (or one you took), or the rival's you boarded (the fire
+-- extinguisher, extinguisher.lua). ship, inside, maxHull; nil in a station or in space.
+function R.aboardShip()
+    if not S then return nil end
+    local place = playerPlace()
+    if place == "ship" then return S.playerShip, S.homeInside, S.playerShipMaxHull end
+    if place == "rival" and S.aboard and valid(S.aboard.ship) then return S.aboard.ship, S.aboard.inside, S.aboard.maxHull end
+    return nil
+end
 -- Your last pod breach: { at, time (os.clock), ship } or nil.
 function R.lastBreach() return S and S.breach or nil end
 -- A new world: drop the last raid's ships, crews and stations (they were freed with it; see main.lua resetRaid).

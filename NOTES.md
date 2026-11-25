@@ -5622,3 +5622,30 @@ Stacked on the Lua hot-paths branch (PR #377). Behaviour meant to be unchanged.
   crashed the game ~25-60 s later, 5 times out of 5, also on master: PCallStackHash 03C1C3FF2A7E3D766A2301A764F7B5DE7EA33533,
   EXCEPTION_ACCESS_VIOLATION reading 0, only game frames. Not seen in any player report: maybe the standalone `open`
   raid only. To check: die in a raid started from START RAID.
+
+## Fire extinguisher hull repair and a taken ship's key card (2026-11-25; NOT tested in game)
+Reported by the user: the extinguisher (the real ship repair tool; the torch's hull repair from #70 was a stopgap) healed at the wrong
+rate and not at all on a ship you took over, and players lost the taken ship's key card after going through an airlock.
+- Where it came from: an `extinguisher.lua` had sat in the install since 2026-11-19 (and in `git stash` "pod-and-breaching-fix wip"),
+  never committed, with a `R.aboardShip()` in the install's rivals.lua and three lines in main.lua. It watched the hull for a native rise and
+  topped each rise up to 144 hull points a bottle (the TechRaptor ship guide: one extinguisher is about 25 percent of a Rustbucket's 575).
+  Measured 2026-11-18: the native repair is about 1 hull point every 0.1 s on a 700 hull while sprayed at the engine, about 60 a bottle.
+  On a taken ship the native repair never raised the hull, so there was nothing to top up.
+- New `extinguisher.lua` (in the repo now): while you spray, it raises the hull itself, 24 a second (144 over a 6 s bottle) on any ship
+  you are aboard (`rivals.lua R.aboardShip`: yours or one you took, or a rival's you boarded). A native rise counts toward the 24, so
+  it is never doubled. Spraying is read from the tool's charge dropping: the extinguisher's BurstCounter reads 0 while it sprays
+  (bridge/fire_probe.txt, 2026-11-18, hull rising with burst 0), and no RaidWeapon hook sees it. `blowtorch.lua` already stretches
+  the charge of both tools (#438, 3x), so `Blowtorch.spentAt()` notes when it saw the item's StackAmount drop. Aim: the interior's
+  `ShipEngineRepairInteractArea` within 80 cm of your aim line, 3 m out (the same area the torch uses), or any native rise. The hull and the
+  interior's `ShipHullHealthChangeEvent` are told as the torch does. Life support (the broken pipe of a ship shot to 0) stays the torch's.
+  With the 3x charge a bottle gives 432 points, not 144: `HULL_PER_SECOND` is the knob.
+- Not verified: that the charge drop really shows each spray on the extinguisher's item (the torch's does), that the engine area is
+  where the game's own repair is aimed, the rate by feel, a Heavy or other taken ship that borrows another interior.
+- Key card (space.lua, #311 and #410): `cardForShip` (you take the helm) used to return early when you already carried the card
+  (taken off a crew body, #410), leaving the old ship's card in the KeyCard slot, which is the one the airlock reads. It now
+  puts the card in the slot (removes the old one, adds the taken one's). `guardKeyCard` now marks that card as the one to keep: if the
+  slot later holds a card of another ship (the game makes a card for your own ship at times), it puts the taken ship's back, five
+  times at most, 2 s apart. It also logs what the slot holds whenever that changes ("key card: the KeyCard slot now holds ..."),
+  because the loss after an airlock was seen only in player reports and no log shows what removed or replaced the card.
+  Not verified: any of it in game; the station airlock accepting a card made this way for a rival interior is still the open question
+  from #311. If the card is still lost, the slot lines in the log say whether it was removed or replaced.

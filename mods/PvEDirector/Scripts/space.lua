@@ -143,7 +143,7 @@ local function guardKeyCard(pc)
     if not (raid.cardInv and valid(raid.cardInv)) then raid.cardInv = playerInventory() end
     local inv = raid.cardInv
     if not inv then return end
-    local mine, slotted = false, nil
+    local mine, slotted, slotAtt, slotCards = false, nil, nil, {}
     inv.StashedItems:ForEach(function(_, e)
         local it = e:get()
         if valid(it) and it.ItemData:ToString() == "KEYCARD" then
@@ -153,10 +153,31 @@ local function guardKeyCard(pc)
                 log("key card: " .. raid.card.att:gsub("^[^!]*!", ""))
             end
             if raid.card and guid == raid.card.guid then mine = true end
-            if it.MotherItemGUID:ToString() == "KeyCard" then slotted = guid end
+            if it.MotherItemGUID:ToString() == "KeyCard" then
+                slotted = guid
+                slotCards[#slotCards + 1] = guid
+                pcall(function() slotAtt = it.Attachments:ToString() end)
+            end
         end
     end)
+    -- What the slot holds, logged when it changes (2026-11-25: a taken ship's card was reported lost after an airlock; this is how
+    -- the next report can be read).
+    local now = slotAtt and slotAtt:gsub("^[^!]*!", "") or "empty"
+    if raid.cardSlotLog ~= now then
+        raid.cardSlotLog = now
+        log(("key card: the KeyCard slot now holds %s%s"):format(now, mine and " (the one kept for you)" or ""))
+    end
     local k = raid.card
+    -- A ship you took: its card is the one that belongs in the slot. If the game put another there (a card it makes for your own
+    -- ship, say) put the taken ship's back, a few times at most.
+    if k and k.taken and slotAtt and not mine and slotAtt:gsub("^[^!]*!", "") ~= k.att:gsub("^[^!]*!", "")
+        and (raid.cardFixes or 0) < 5 and os.clock() - (raid.cardFixAt or 0) >= 2 then
+        raid.cardFixes, raid.cardFixAt = (raid.cardFixes or 0) + 1, os.clock()
+        for _, g in ipairs(slotCards) do inv:Server_RemoveItem(g) end
+        inv:Server_AddItem(FName("KEYCARD"), 1, k.cond, "KeyCard", { X = 0, Y = 0 }, false, k.guid, 0, k.att, 0)
+        log(("key card: the taken ship's card was put back in the slot (%d of 5)"):format(raid.cardFixes))
+        return
+    end
     -- No card at all yet (issue #33; seen with an empty loadout): ask the game for one, as its own raid start does.
     -- Server_ReadyforKeyCard makes the card for your ship (verified: KEYCARD in the KeyCard slot a second later).
     if not k and not slotted and raid.readyAt and os.clock() - raid.readyAt >= CARD.GRACE
@@ -200,21 +221,31 @@ local function cardForShip(inside, shipName, row)
     local att = shipCardAtt(inside, shipName, row)
     -- Already carrying this ship's card (taken off one of its crew, #410): it's yours, and your other cards stay.
     local tail, have = "!" .. att:gsub("^[^!]*!", ""), false
+    local haveSlotted, haveGuid, haveAtt, haveCond
     local old = {}
     inv.StashedItems:ForEach(function(_, e)
         local it = e:get()
         if valid(it) and it.ItemData:ToString() == "KEYCARD" then
             local a = ""
             pcall(function() a = it.Attachments:ToString() end)
-            if a:sub(-#tail) == tail then have = true end
-            if it.MotherItemGUID:ToString() == "KeyCard" then old[#old + 1] = it.UniqueItemGUID:ToString() end
+            local slotted = it.MotherItemGUID:ToString() == "KeyCard"
+            if a:sub(-#tail) == tail then
+                have, haveGuid, haveAtt, haveCond, haveSlotted = true, it.UniqueItemGUID:ToString(), a, it.Condition, slotted
+            elseif slotted then
+                old[#old + 1] = it.UniqueItemGUID:ToString()
+            end
         end
     end)
-    if have then return log(("key card: you already carry the taken ship's (%s)"):format(att:gsub("^[^!]*!", ""))) end
+    -- (a card taken off a crew body sits in your pockets: it still has to go in the KeyCard slot, which is the one the airlock reads)
+    if have and haveSlotted then
+        raid.card, raid.cardNote, raid.cardFixes = { guid = haveGuid, att = haveAtt, cond = haveCond, taken = true }, nil, 0
+        return log(("key card: you already carry the taken ship's (%s), in the slot"):format(att:gsub("^[^!]*!", "")))
+    end
     for _, g in ipairs(old) do inv:Server_RemoveItem(g) end
+    if have then inv:Server_RemoveItem(haveGuid) end
     local guid = ("pve-card-%d-%d"):format(os.time(), math.random(1000, 9999))
-    inv:Server_AddItem(FName("KEYCARD"), 1, 100, "KeyCard", { X = 0, Y = 0 }, false, guid, 0, att, 0)
-    raid.card, raid.cardNote = { guid = guid, att = att, cond = 100 }, nil
+    inv:Server_AddItem(FName("KEYCARD"), 1, haveCond or 100, "KeyCard", { X = 0, Y = 0 }, false, guid, 0, att, 0)
+    raid.card, raid.cardNote, raid.cardFixes = { guid = guid, att = att, cond = haveCond or 100, taken = true }, nil, 0
     log(("key card: the taken ship's (%s), replacing %d old"):format(att:gsub("^[^!]*!", ""), #old))
 end
 

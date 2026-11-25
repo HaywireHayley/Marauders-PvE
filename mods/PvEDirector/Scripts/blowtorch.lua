@@ -279,6 +279,7 @@ local function stretch(s, gun)
     local item = t.item
     local stack = X.valid(item) and item.StackAmount or nil
     if type(stack) == "number" and type(t.stack) == "number" and stack < t.stack then
+        t.spentAt = os.clock() -- (the fire extinguisher's spray: its BurstCounter stays 0, the charge is what shows it)
         t.carry = t.carry + (t.stack - stack) * keep
         local back = math.floor(t.carry)
         t.carry = t.carry - back
@@ -291,6 +292,12 @@ local function stretch(s, gun)
         clip = stack
     end
     t.stack = stack
+end
+
+-- When the tool in your hands last spent charge (os.clock), or nil: how extinguisher.lua tells a spray from a tool held idle.
+function P.spentAt()
+    local t = raid and raid.torch and raid.torch.tool
+    return t and t.spentAt or nil
 end
 
 function P.frame(pc)

@@ -241,6 +241,7 @@ local DebugActions = require("debugactions") -- the debug menu's buttons (F9) an
 local RaidTime = require("raidtime") -- the launcher's raid length (#159)
 local ShipSpeed = require("shipspeed") -- a faster Rustbucket and a boost at the helm (#207)
 local Blowtorch = require("blowtorch") -- the blowtorch burns a vault door's three locks offline
+local Extinguisher = require("extinguisher") -- the fire extinguisher mends a ship's hull at the guide's rate, on a ship you took too
 local BulletHoles = require("bulletholes") -- bullet holes in walls and floors, which the offline game never makes
 AI.init({ log = log, valid = valid, dist = dist })
 require("cache").init(valid) -- (lookups kept while valid: the menu's controller, the world)
@@ -749,6 +750,8 @@ local function onTick(ctx)
         if not ok and not raid.magsFailed then raid.magsFailed = true log("bottomless mags failed: " .. tostring(err)) end
         ok, err = ppcall("blowtorch", Blowtorch.frame, ticker)
         if not ok and not raid.torchFailed then raid.torchFailed = true log("blowtorch failed: " .. tostring(err)) end
+        ok, err = ppcall("extinguisher", Extinguisher.frame, ticker)
+        if not ok and not raid.extFailed then raid.extFailed = true log("extinguisher failed: " .. tostring(err)) end
         ok, err = ppcall("bulletholes", BulletHoles.frame, ticker)
         if not ok and not raid.holesFailed then raid.holesFailed = true log("bullet holes failed: " .. tostring(err)) end
         ok, err = ppcall("unstuck", Unstuck.update, ticker)
@@ -987,7 +990,7 @@ raid = { world = nil }
 -- The modules keep their own reference to the per-raid table: each is handed the new one whenever it's replaced.
 local function shareRaid()
     require("recoil").reset()
-    for _, m in ipairs({ PlayAreas, Bots, Loadout, Launch, Space, DebugActions, RaidTime, LevelProps, Blowtorch, Civilians, DeathScreen, Lobby, Census, require("raidsummary") }) do
+    for _, m in ipairs({ PlayAreas, Bots, Loadout, Launch, Space, DebugActions, RaidTime, LevelProps, Blowtorch, Extinguisher, Civilians, DeathScreen, Lobby, Census, require("raidsummary") }) do
         if m then m.setRaid(raid) end
     end
 end
@@ -1101,6 +1104,7 @@ RaidTime.init({ log = log, valid = valid })
 ShipSpeed.init({ log = log, valid = valid })
 Unstuck.init({ log = log, valid = valid, navLib = navLib, navMesh = navMesh, queryFilter = queryFilter })
 Blowtorch.init({ log = log, valid = valid, lib = lib })
+Extinguisher.init({ log = log, valid = valid, lib = lib, rivals = function() return Rivals end, spentAt = Blowtorch.spentAt })
 require("launchers").init({ log = log, valid = valid }) -- 40mm rounds ignore their gun and shooter (#360)
 BulletHoles.init({ log = log, valid = valid })
 Crew.init({ rivals = Rivals, hire = Hire, AI = AI, lib = lib, voice = Voice, log = log, valid = valid, dist = dist,
