@@ -277,7 +277,7 @@ So these come from logged hits (health lost per hit with the zone and armour wor
 | BlowTorch | BlowTorch | Base_BlowTorch_C | none | tool, not handled | 0.075 |
 | Bren | BrenMk2Rifle | Rifle_Bren_MKII_Child_C | 36 | logged hits | 0.111 |
 | Carl Gustav m/45 | M45CarlSMG | Rifle_M45_Child_C | 23 | logged hits | 0.12 |
-| China Lake | ChinaLake | Launcher_ChinaLake_Child_C | none | launcher, not handled | 2.0 |
+| China Lake | ChinaLake | Launcher_ChinaLake_Child_C | none | launcher: direct hit 150 percent of health (see LAUNCHERS.md) | 2.0 |
 | Custom Mat 49 | CustomMat49 | Rifle_CustomMat49_Child_C | 24 | logged hits | 0.1 |
 | Daewoo K1 | DaewooK1Rifle | Rifle_DaewooK1_Child_C | 32 | logged hits | 0.125 |
 | De Lisle | DeLisleRifle | Rifle_DeLisle_Child_C | 38 | patch notes match | 2.0 |
@@ -309,7 +309,7 @@ So these come from logged hits (health lost per hit with the zone and armour wor
 | MAS 44 | Mas44Rifle | Rifle_Mas44_Child_C | 39 | logged hits | 0.2 |
 | Mat 49 | Mat49Rifle | Rifle_Mat49_Child_C | 22 | logged hits | 0.1 |
 | MG42 | MG42Rifle | Rifle_MG42_Child_C | 38 | logged hits | 0.12 |
-| Mini Thumper | MiniThumper | Launcher_Thumper_Child_C | none | launcher, not handled | 1.493 |
+| Mini Thumper | MiniThumper | Launcher_Thumper_Child_C | none | launcher: direct hit 90 percent of health (see LAUNCHERS.md) | 1.493 |
 | MP40 | MP40Rifle | Rifle_MP40_Child_C | 25 | logged hits | 0.133 |
 | Obrez | MosinObrezPistol | Pistol_Mosin_Child_C | 40 | patch notes match | 1.724 |
 | PPSh | PPSHSmg | Rifle_PPSH_Child_C | 23 | logged hits | 0.086 |
@@ -353,11 +353,11 @@ Cone half angles in degrees (all guesses; the weapon's own spread properties wer
 2.0, Liberator 3.0, Sawed off 4.5, Jackhammer 3.0, Double barrel 1.5, Terminator 3.0, anything else 3.0. The Heavy
 Liberator is not listed and uses 3.0.
 
-The throw. A volley pushes the bots it hits: 900 cm/s, times 1.25 for the sawed off and 1.15 for the Terminator,
+The throw. A volley pushes the bots it hits: 900 cm/s, times 1.15 for the Terminator,
 scaled by the share of the 10 pellets that hit, at full strength when the average hit distance is 200 cm or less and
 falling to nothing at 1000 cm (a push of 20 or less is dropped). The direction is the pellets' average aim with an
 upward lift. It is tried up to 14 times, 0.12 s apart. A dead or ragdolled bot gets the push on all its bodies below the
-pelvis, once. A live one gets a nudge once (30 percent of the push sideways, 120 up). All of it is a guess standing in for
+pelvis, once, and the sawed off's push is times 1.25 there (only a bot it kills, or one already ragdolled, gets the extra). A live one gets a nudge once (30 percent of the push sideways, 120 up). All of it is a guess standing in for
 the knockback the game once applied; the value was not read from the game.
 
 ### Volley damage by armour rating

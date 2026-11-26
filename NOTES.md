@@ -776,6 +776,7 @@ Standing_LegsPlayrate 1.1/0.65) while watching the screen:
   REF_INTERVAL 0.12 s get interval/0.12 (min MIN_SCALE 0.55; PPSh/MAC-10 0.72, Klobb 0.63, Uzi/Mat-49/M16 0.83), x
   RECOIL_MULT for all guns (settings tab "Recoil"). HorizontalRecoil and TimeBetweenShots are guessed property names;
   not verified that a write to the instance's WeaponConfig struct changes the climb (look for "recoil:" lines in the log).
+  Superseded 2026-11-25: the scaling now happens on the kick recoil.lua adds, see "Merged over build 36" below.
 - **ADS recoil setting (2026-11-24, #453, NOT tested in game)**: since the aim kick from VerticalRecoil/HorizontalRecoil
   only applies while bIsTargeting (above), hip "recoil" is the arm shake and VerticalRecoil is effectively the ADS
   recoil. Added RECOIL_ADS_MULT (Recoil tab) multiplied into the same scale, plus a one-time per-class log line
@@ -3483,7 +3484,7 @@ to the floor at 60230,114665,-1203", inside a wall.
 - Shotguns. Offline a shotgun's own pellets never reach the damage function (Liberator: 8 shots, 0 hits). Each shot (the clip dropping, up to 2 volleys a frame) fires 10 pellets of 18 from botdamage.lua: a line trace from 150 cm in front of the camera inside a cone, each hit dealt with GameplayStatics.ApplyDamage using the base DamageType class, with the armour taken off and the zone multiplier applied in the script (ApplyDamage carries no zone). The vest rating applies to the body and arms and the helmet to the head, as measured; legs get none. ApplyDamage was the one way of three that lowered health; point damage with and without a component both errored. A pellet that hits a mesh and not a capsule does 18 flat.
 - Shotgun check, 2026-11-18: a Liberator fired at raider dummies 5 m away. The game's own part did 0.0 to them, so the pellets here are the only damage. On a bare torso a volley took 126 to 180 (7 to 10 pellets of 18), and in a Pouch Rig (rating 5) 91 to 130 (7 to 10 pellets of 13), so armour comes off each pellet as designed. The test's own per shot sums were mixed up with its health resets and are not used. The real pellet count and damage cannot be read this way; 10 x 18 is still the Guilds 1.0 notes.
 - The cone half angles are guesses: Trench gun 2.0, Liberator 3.0, Sawed off 4.5, Jackhammer 3.0, Long double 1.5, Terminator 3.0, anything else 3.0 degrees. The weapon's own spread properties were looked for and not found. Not checked: if the game's own pellets ever do land now that bots have capsules, a shot would count twice.
-- The throw. A volley throws the bots it hits: 900 cm/s base (x1.25 sawed off, x1.15 Terminator), scaled by the share of pellets that hit and falling to nothing at 1000 cm, over 14 steps 0.12 s apart. A ragdolled or dead bot gets the velocity on all bodies below the pelvis, a live one a nudge (30% sideways, 120 up, once). The numbers are a stand in: the exe has FireImpulse, DamageImpulse and bHasKnockback strings, but the properties read back empty.
+- The throw. A volley throws the bots it hits: 900 cm/s base (x1.15 Terminator; the sawed off's x1.25 only for a dead or ragdolled bot, a live one gets the plain throw), scaled by the share of pellets that hit and falling to nothing at 1000 cm, over 14 steps 0.12 s apart. A ragdolled or dead bot gets the velocity on all bodies below the pelvis, a live one a nudge (30% sideways, 120 up, once). The numbers are a stand in: the exe has FireImpulse, DamageImpulse and bHasKnockback strings, but the properties read back empty.
 - Meshes. A bot's helmet, vest and backpack are skeletal meshes of their own, and they block the weapon traces like the body does. hitzones.lua frees only the body mesh, on channels 3 and 15, so a bullet that met a helmet first, or a trace on another channel (projectile guns use 9 to 14), stopped on a mesh and did the flat damage: a guard in a Security helmet took 34 and 136 from the same shot. Once a bot has its capsules, every skeletal and static mesh on it ignores the channels the capsules block (3 and 9 to 15). Three bots a second at most; a bot that has no capsules after 5 looks is left alone.
 - Raw findings, kept because they are odd. Bare head, STG44: 416.5 a hit, which is 34 x 3.5 x 3.5, so the head multiplier is applied twice when no helmet is worn (an earlier run mixed in 119, which is 34 x 3.5, never explained). A helmeted head applies it once, the only reading that gives whole number ratings. It may be deliberate (so an unarmoured headshot always kills) or a bug on our side. Bare leg: 8.5 of 34 on the raider dummies (x0.25), and every one of the 54 pieces left it at 8.5. Bare arm and bare torso: 34. Vest rating = 34 minus the torso damage (arm damage was identical); helmet rating = 34 minus the head damage divided by 3.5; arm and leg damage under a helmet matched the bare values.
 - Rating tiers. Vests: 13 BAHeavyVest, FullPanzerChest, FullPanzerRig; 12 the Full Sherman pair and HeavyPilotArmourChest; 11 Panzer and Sherman chests and rigs; 10 CEFullPlate, FullPlateChest, PilotArmourChest; 9 CEPlate, HalfPlateChest, PlateRig; 8 BAFlakVest and the Mk3 flak pair; 7 M1 flak chest and rig, M2 flak chest; 6 LeatherJerkinChest; 5 PouchRig. Helmets run from 3 (Cloth Cap) to 14 (Warden Riot Helmet); the full list by mesh is in the VESTS and HELMETS tables of botdamage.lua and in docs/internals/DAMAGE_REFERENCE.md.
@@ -3848,6 +3849,22 @@ reference with flowcharts: [docs/internals/SALVAGE_CHAIN.md](docs/internals/SALV
   no cause found from code; lock boxes whose names are not Top/Middle/Bottom are now burned too (LockDamaged gets the box's
   own name, guarded by pcall; bIsUnlocked when all of that door's boxes are down) and logged once as "lock box ... (not
   Top/Middle/Bottom)", so a test shows the crate's names if that was it. NOT tested in game.
+
+## Blowtorch: single bolt doors on the merchant ship and colony cruiser (2026-11-23; blowtorch.lua, BLOWTORCH.md)
+- Report: other torch locks exist (merchant ship, under the CE and at the full panzer rig crate; colony cruiser, inside the vault)
+  and the torch did nothing to them.
+- Cause: they are `Door_BlowTorchReq01_C` (parent `Base_LockedDoor_C`), not `Door_BlowTorch_C`. One lock volume,
+  `RaidLockVolume_DoorBolt` (`UniquePartName` DoorBolt, Health 500, no TopLock/MiddleLock/BottomLock), and a `LockDamaged` that
+  only switches on `'DoorBolt'`. `blowtorch.lua` matched volume names against Top/Middle/Bottom only, so it never saw them.
+- Placed (cooked maps): Spaceport_01 one `Door_BlowTorch_C`; MerchantShip_01 two `Door_BlowTorchReq01_C` (one 38 cm from a
+  `SIGIS_Container_Crate2`, one beside `SIGIS_Container_Vault5`, about 5 m below the `Door_LockedCE_C` passcode door);
+  Colony_Cruiser_01 one `Door_BlowTorchReq01_C` among the vault containers, plus `Door_CruiserVault_C` (an unlocked `Base_Door_C`).
+- Fix: the part name comes from each volume's `UniquePartName` (suffix table as fallback); the "all locks at 0" unlock already
+  worked for one lock; a door with `SM_DoorBroken01` also gets its own `OnUnlocked` (shows the broken pieces; the game runs it
+  from replication, never offline). Vault behaviour unchanged.
+- Read statically from the cooked Blueprints and maps in the pak (a bytecode reader, not in the repo) because the game was
+  not running. Not verified in game: that `c.UniquePartName` reads in Lua, the 10 s burn, the bolt falling and the door
+  opening, the broken pieces. Probe: `bridge/t_locks.lua`.
 
 ## Raid conditions (issue 78, 2026-11-18; conditions.lua, config/raid_conditions.txt)
 - A condition is a named set-up applied while a raid map is loaded: F3 settings by their ai_tuning.txt id
@@ -4551,8 +4568,8 @@ host), a joiner on another PC (the scripts assume both copies on one machine), N
   frigates are ARaidFrigate and have none.
 - Base: the Rustbucket gets MaxFlySpeed x1.25 and MaxAcceleration x1.5 while you fly it (shipspeed.lua, every director
   update). Measured after: top speed 1250, MaxAcceleration 384.
-- Boost: Space at the helm of any frigate (this UE4SS has no Shift key in `Key`, only `ModifierKey.SHIFT`; Space and X
-  did nothing at the helm, checked). 4 s at MaxFlySpeed x1.8, then a 12 s cooldown. Raising MaxFlySpeed alone was
+- Boost (first version): Space at the helm of any frigate (this UE4SS has no Shift key in `Key`, only `ModifierKey.SHIFT`; Space and X
+  did nothing at the helm, checked). 4 s at MaxFlySpeed x1.8, then a 12 s cooldown. Superseded on 2026-11-22, see below. Raising MaxFlySpeed alone was
   nearly useless (1250 -> 1440 cm/s over 4 s: the speed builds slowly, not by MaxAcceleration), so the boost also sets
   `CharacterMovement.Velocity` to the new top speed along the direction of travel. Measured: 1250 -> 2204 at once,
   ~2000 at the end of the 4 s, back to 1250 within ~4 s after. A second press during the cooldown does nothing (a
@@ -4561,6 +4578,17 @@ host), a joiner on another PC (the scripts assume both copies on one machine), N
 - Not checked: how it feels with a real pilot (by eye, turning at 2200), docking or breaching right after a boost, the
   `ClientMessage` notices, co-op (a joiner's boost would be undone by the host's movement), crew AI flying.
 - 2026-11-24 (#459): the CFG values here are F10 rows now (Rival ships tab: RUSTBUCKET_SPEED/ACCEL, BOOST_SPEED/ACCEL/SECONDS/COOLDOWN, read live by apply()). New Features switch BUSY_START (default 1): rivalcrews.lua uses rivals CFG.BUSY_ARRIVAL {0,15} instead of ARRIVAL_SPREAD, skirmishStep BUSY_SKIRMISH_FIRST {5,15} instead of SKIRMISH_FIRST, and R.busyStep calls R.provoke() (the F9 "Send a rival crew at me" path) once after BUSY_HUNT_AFTER 15 s of flying your ship. luacheck only: NOT tested in game.
+- Boost (2026-11-22, the current version, `shipspeed.lua`): the Rustbucket only, on the key bound to Run (Shift), held. Space is
+  the game's ship up (the MoveUp axis), so it could not be the boost key. `main.lua` polls `Keys.down(pc, "Run", "LeftShift")`
+  through `ShipSpeed.frame` (every raid tick on a space map, at most every 0.04 s, only at the Rustbucket's helm or while a
+  boost runs, not while the mouse cursor shows). Press starts it, letting go ends it, 4 s still ends it; the 12 s cooldown
+  counts from the end either way. Messages: BOOST, "Boost spent", "Boost off", "Boost recharging: N s". The drop pod's own sounds
+  play 2D: `EF_ShipPod_Boosting_OneShot` (start), `EF_ShipPod_Boosting_EngineLoop` (while it lasts, stopped by `Stop()` on the
+  component `SpawnSound2D` returns), `EF_ShipPod_BoostEnd_OneShot01` (end), all under `/Game/Sounds/Ships/`. Other frigates are
+  left as the game has them. Gate taps count Shift presses at the Rustbucket's helm now (below).
+- Result: Chandler flew it on 2026-11-22 and it worked (log: `ship boost: Ship_StarterFrigate01_Pawn_C, up to 4 s while the key is
+  held`, no errors from the boost hook). Co-op stays as it was: a joiner's boost would be undone by the host's movement.
+- Reference: [docs/internals/SHIP_BOOST.md](docs/internals/SHIP_BOOST.md).
 ## J and K in a raid (#209, 2026-11-19; invqol.lua raidHotkey)
 - The stash hotkeys returned at once outside the lobby (no stash bar, no stash panel), so in a raid they did nothing.
 - Found by probing a looted bag (Spaceport_01, `inv:Server_StartLooting(LootableCon_BagPlastic01_C)` opens the real
@@ -5278,8 +5306,8 @@ Inspired by SPT's SVM: every F3 setting before a raid, with presets to save, sha
   dropped by spared bots, security contractors.
 
 ## Gate superstitions: Tick's two taps (#332, 2026-11-21, space gate)
-- gatetaps.lua (lore: docs/lore/fragments/18_gate_superstitions.md rule 2). A tap is a Space press at a frigate's helm
-  (shipspeed.lua's M.boost calls gatetaps.tap, before the cooldown checks, so a recharging boost still counts). When
+- gatetaps.lua (lore: docs/lore/fragments/18_gate_superstitions.md rule 2). A tap is a boost press at the Rustbucket's helm
+  (Shift since 2026-11-22; it was Space; shipspeed.lua's M.boost calls gatetaps.tap, before the cooldown checks, so a recharging boost still counts). When
   your own controller runs EnterEvacRaidVolume / Server_EnterEvacRaidVolume (loadout.lua, the `mine(ctx)` filter), the
   presses in the last TAP_WINDOW s (6) are counted. Exactly 2: a GoldCoin row appended to backend/gifts_in.txt (the
   hand-off defuse.lua's nuclear material uses; the stand-in's watch_checkout puts it in the lobby's gift box) plus a HUD
@@ -5622,6 +5650,226 @@ Stacked on the Lua hot-paths branch (PR #377). Behaviour meant to be unchanged.
   crashed the game ~25-60 s later, 5 times out of 5, also on master: PCallStackHash 03C1C3FF2A7E3D766A2301A764F7B5DE7EA33533,
   EXCEPTION_ACCESS_VIOLATION reading 0, only game frames. Not seen in any player report: maybe the standalone `open`
   raid only. To check: die in a raid started from START RAID.
+
+## 40mm launcher blast: direct hit, armour, fire (2026-11-25; tested in game, walking burst NOT understood)
+Reference with the diagrams and numbers: docs/internals/LAUNCHERS.md. Asked for: a China Lake direct hit should kill an unarmoured
+bot, the blast should nudge a dying bot a little, the Mini Thumper stays near vanilla, and the fire should be a quick flash with no
+damage.
+- Fire patch (`00_UA_GrenadeFire_DamageArea`): its defaults are 25 s of burning at 6 damage a check (every 0.3 s); Proj40mm's bytecode
+  sets 2.0 s and 5.0 on the spawned patch (EX_Let on HowLongFireLasts and DamagePerCheck after BeginDeferredActorSpawn). `TotalTimeFireActive`
+  counts up 0.3 a check; at HowLongFireLasts it calls putOut, which plays the `FireTurnOff` timeline. The patch's timelines read in game:
+  FireTurnOff 1.00, DecalSizeScale 1.49, Timeline_0 0.69, Timeline_1 5.00. launchers.lua zeroes DamagePerCheck, sets HowLongFireLasts
+  0.3 and sets each timeline's play rate to length / 0.3 (FireTurnOff / 0.3 too): about 0.6 s start to finish. Patches are found with
+  FindAllOf within 500 cm of a blast, once the frame after it and once 0.15 s later (a NotifyOnNewObject on the patch class never fired
+  in a fresh session, the class is not loaded when the mod starts).
+- Direct hit: a share of the bot's health before the blast (health sampled one and two frames back, so the game's own splash is
+  not added on top); China Lake 1.5, Mini Thumper 0.9, less 5 percent a point of body armour. First version took a flat 5 off per point
+  and a China Lake went through a vest of 13 in one shot; armour as a share fixed that. First version also used MaxHealth, which on a
+  bot reads as an object, not a number; guards have 200 health, soldiers 80 or 200.
+- Throw: a bot on its feet is not moved; a dead or ragdolled one (within 1.7 s) gets a flat 513 cm/s push on all its bodies. A first
+  version launched live bots at 14 to 18 m/s and was too much. botdamage.lua: `B.throw(bot, v, live, dead)` and `B.armour`, called from
+  its frame (`launchers.frame`).
+- Hot reloading launchers.lua into a running raid (bridge/dir_eval.lua, `package.loaded` swap) works, but every reload leaves the old
+  copy's post hook running (RegisterHook cannot be undone), with nothing left to tick or undo what it did. Two experiments left rounds
+  with no collision for the rest of the session that way. Restart the game after any experiment that changes round collision.
+- The China Lake going off at the muzzle while walking: seen only in sessions with hot reloaded copies, within 0.01 s at about 87 cm ahead,
+  never with the Mini Thumper, never standing still. Traces found nothing in its way. Collision off for 0.03 s fixed it but let rounds
+  through walls closer than 2 m; overlap events off for 0.15 s stopped walls working (walls are hit through overlap). Both removed. A clean
+  session did not show it again. If it comes back in a clean session the first thing to read is the round's collision (method calls only:
+  reading every property of a live round, `ForEachProperty`, crashed the game).
+- Not tested: Mini Thumper against armour, rival crews' launchers, flare and dart guns, overlapping blasts.
+- Test tool: tools/launcher_test/ (fires both launchers by itself and logs what each shot did; written and syntax checked, NOT run in game yet).
+## Recoil as the weapon data says (2026-11-24, issue #371, redone 2026-11-25 on build 37)
+
+Measured with tools/recoil_test on all 28 automatic guns, 14 single shot guns and 9 pistols, offline, 5 shots each with the view left free, with recoil.lua switched off:
+- **Hip:** no kick to the view at all, for every gun.
+- **Aimed:** a fixed climb per gun, the same every shot, whatever the mouse does, never `VerticalRecoilADS` (the Jackhammer, 0.3 aimed, kicks 2.5 degrees a shot). 1.25 degrees per point of `VerticalRecoil` on every automatic gun and on the Welrod, SPP 1, Obrez, De Lisle, Terminator; a fixed share of that on the other single shot guns and pistols (table in RECOIL.md, the `NATIVE` table in recoil.lua).
+- `recoilModifier.Aiming` (6.0 on the Welrod and SPP 1, 3.0 on the Obrez and Sawed off) is not applied to the view.
+- The weapon's own `currentRecoil` and `currentBulletSpread` stay 0.0 offline. The native code writes the view directly, so there is nothing to hook before it. The live WeaponConfig equals the pak.
+- The earlier claims here that the single shot guns kick "weak" or "different every shot" (Liberators 0 to 3.8, Johnson 3.05 then 5.0) came from runs with an earlier version of the fix on and hand clicking; the clean runs give one fixed figure per gun.
+
+How recoil.lua works now (merged over build 36's, which scaled WeaponConfig.VerticalRecoil and HorizontalRecoilMin/Max by fire rate; that cannot give the weapon data's recoil, because the hip never reads VerticalRecoil and the game ignores VerticalRecoilADS):
+- It adds on the view only the difference the settings ask for, from the game's known aimed climb per gun (NATIVE). With the settings at their defaults it adds nothing: the game's own recoil. The fixes are opt in: `ADS_VALUES` 1 (aimed shots climb 1.25 * VerticalRecoilADS), `HIP_KICK` 1 (the hip kicks 1.25 * VerticalRecoil with crouch, moving and in air modifiers and a yaw). `RECOIL_MULT` and `RECOIL_ADS_MULT` scale what is there (the ADS one on top of the first, aimed only), `HIP_SCALE` the hip.
+- Kept from build 36: the settings `RECOIL_MULT`, `RECOIL_ADS_MULT`, `REF_INTERVAL`, `MIN_SCALE` (same rows, saved settings carry over), its intervals table, the one time "recoil fields:" log per gun class. The fire rate share is applied to the kick this file adds. `MIN_SCALE` defaults to 1 (no fire rate share, the game's own) where build 36 had 0.55.
+- Also from #453: the muzzle's and stock's recoil adjustments are part of the gun's recoil.
+- A gun that is not in NATIVE has its aimed kick measured (view pitch around the shot, less what this file added) and only when a setting asks for a change.
+
+Checked in game on 2026-11-25 against the raw baseline: defaults equal raw on all three sets (first shot noise only); with `ADS_VALUES` 1 and `HIP_KICK` 1 the automatics are exact and the single shot guns and pistols are within 0.006 of 1.25 * VerticalRecoilADS aimed and 1.25 * VerticalRecoil hip; with `RECOIL_MULT` 0.5 and `RECOIL_ADS_MULT` 1.5 the automatics and pistols hit hip * 0.5 and aimed * 0.75. NOT run: multipliers on the single shot set, attachments, `MIN_SCALE` under 1 in game, crouch and moving aimed, bolt actions. The raw aimed figures were measured with ServerSetTargeting(true) forced by the test, not a held right mouse button. The test needs the view put back by hand if the pitch reaches the 65 degree limit (it clamps and every later kick reads 0).
+- **Sideways drift (2026-11-25, found by the tester):** `RECOIL_MULT` only scaled the climb, so at 0 the aimed automatics still drifted sideways. That drift is the game's own, random on every shot (a few tenths of a degree, 2.7 on the Krasa; also the M16, Custom Mat 49 and Terminator; none at the hip; none on the other single shots and pistols), and no figure in the weapon data gives it (the MG42 has 0.1 and drifts 0.6). So recoil.lua measures it: the view's yaw, less what it added, from 0.04 s before the shot to 0.12 s after, windows that never overlap, and the shot adds `(mult - 1)` times it. Capped at `1.5 + 0.1 * AngleMax` degrees a shot, and left alone when the view was turning faster than 30 degrees a second just before the shot, so the player's own aim is not eaten. Checked by hand in game by the tester ("it works"); the measured run was not repeated.
+- **Fire rate (2026-11-25):** the game does not change its recoil with how fast you fire. Singles clicked 0.74 s apart and as fast as the game allows (0.24 s) climb the same per shot (Johnson 3.05 both ways, totals over 5 shots equal to 0.01), and the automatics at 30 to 975 rpm are constant over 5 shots. All 51 guns have `NoRecoilRecovery` true, so `RecoilRecoveryDelay` and `RecoilRecoveryRate` are unused; `RecoilBlendSpeed` only sets how fast a kick lands. One exception: the Trench Shotgun climbs 4.66 a shot slow and 8.125 (1.25 * 6.5) at its own rate limit (0.48 s), so a multiplier on it is short for rapid shots (`NATIVE` has the slow figure). The Liberators were not clean at the fast rate and are unresolved.
+- Multipliers on the single shot guns (`RECOIL_MULT` 0.5, `RECOIL_ADS_MULT` 1.5, bottomless mags): all 14 within 0.006 of the target except the Long Double aimed (+0.108 on shot 2, a late kick; shots 3 to 5 exact).
+- Not covered: bolt actions, attachments, the aimed crouch and moving modifiers. Every number is in [docs/internals/RECOIL.md](docs/internals/RECOIL.md).
+- F3 "Recoil": the four build 36 rows, then on/off, aimed values, hip kick and the hip multiplier.
+
+## Shotgun boom cut out by its own impact sounds (2026-11-24)
+- Symptom (Jackhammer, Liberator): first shot sounds right, later shots lose part of the boom. Only at a close wall (a tunnel wall in Spaceport_01); the STG at the same wall was fine.
+- Not the cause, each tried live and measured: the looped fire flag (`bLoopedFireSound`; FireSound and FireLoopSound are the same 2.3 s cue `Shotgun_Boom_102_Cue` on both, the STG too), the cue's own concurrency (`ConcurrencyOverrides` MaxCount 3, switched off; raised to 32, no change), reverb (the map has no audio volumes), the bot whizz code (bot shots only).
+- Cause: every pellet that lands takes an impact actor from `PooledImpactActors` and plays its `SoundHitToUse` (`SFX_Bullet_Impact_*`, 0.84 s). A shotgun lands 10 per shot (the capture counts `impacts_live` +10 per shot), three shots a second, so about 25 impact sounds play at once beside the boom, past the engine's voice limit (32 by default); it drops the long quiet sound. Offline the actors are not handed back either (`ReturnToPoolTime` 5 s is client code), so the live count only rises while firing.
+- Proof: with the four impact cues at volume 0 the boom did not clip; with the cues normal and `BaseHitSoundConcurrency` (the one limit all impact sounds share: MaxCount 20, rule 3, limit to owner) at 6 it did not clip either, and the impacts still sound right.
+- Fix: `impactsound.lua` sets that MaxCount to F3 "Effects" > "Impact sounds playing at once" (default 6, 0 = the game's 20), read every 2 s from the director tick and written only when it differs. Clearing the SoundHitToUse of the pool actors did not silence the impacts (the game most likely sets it again on every impact).
+- Not done: a lower cap for other pooled sounds (bullet whizz, blood), the pool never handing actors back offline (also eats particle systems; 511 actors, the live count reached 250 in 9 s).
+- Confirmed in game by the tester: no clip with the cap at 6, the impacts still audible. Reference with the whole chain and the table of experiments: [docs/internals/IMPACT_SOUNDS.md](docs/internals/IMPACT_SOUNDS.md).
+
+## Blowtorch: hits lost between bursts, and half the vanilla rate (2026-11-24)
+
+- Report: the torch takes too long to break locks. Two causes, both in blowtorch.lua; the door's own timings (10 s Delay,
+  about 5 s latch) are not ours and are unchanged.
+- Lost hits: in the 2026-11-18 log (bridge/blowtorch.txt) the locks burned at 40 to 45 health a second while the trigger
+  was held, at a set 50. Aim was fine (8 to 10 cm off a lock's middle, 30 allowed). The torch fires in bursts about 0.16 s
+  apart with BurstCounter at 0 between them; P.frame looked every 0.1 s, burned nothing on a look in a gap and reset
+  lastBurn, so the time was lost. The native torch's own hits never reach the volumes offline (its impact effects spawn at
+  0 0 0), which is why the mod burns from the aim line at all. Fix: s.fireAt is the last time BurstCounter was above 0; the
+  torch counts as firing for GRACE (0.2 s) after it, and burn gets dt up to fireAt + GRACE, so held fire burns the full rate
+  and a tap stops with the burst.
+- The rate was half of vanilla. A tester measured about 3 s a lock in the original game and 90 to 100 fuel for a whole
+  vault (fuel drains about 13 a second, and only while a burst fires). The torch's data: Damage 15, TimeBetweenShots 0.075
+  (200 a second raw) and bursts on about half the time, so about 100 a second lands. DPS is now 100: a lock 3 s, a vault
+  about 9 s and 117 fuel held down. The earlier "50 matches the game via DamageDivide 4" was a guess and is withdrawn.
+  A server side multiplier is not needed to explain the numbers.
+- Tested: syntax check, then live in the game on 2026-11-24 through a hot swap of the module (bridge/dir_eval.lua): the vault
+  door unlocked twice (last_game.log: "every lock of Door_BlowTorch2 is burned through, door unlocked"), and the locks and
+  latches were put back on the door between runs by resetting Health and rewinding the latch timelines. Per lock time and
+  fuel were not measured; worth a run with bridge/blowtorch.txt on.
+- Not done: the single bolt doors on the merchant ship and colony cruiser (fix/blowtorch-door-bolts, unmerged, untested).
+## Ship turrets: damage and helm aim, 2026-11-21 and 22 (measured in game, offline, install .23)
+Two fixes, each its own file: `turretdamage.lua` (damage) and `helmaim.lua` (where a helm shot goes). Both are class agnostic.
+The lookup version of all of this, with the turret table, is [docs/internals/SHIP_TURRETS.md](docs/internals/SHIP_TURRETS.md); this section is the log.
+
+### Damage: the impact half of a shot never landed
+Target: a spawned Scout frigate (hull 650), 20 m ahead of the Rustbucket; a turret of each kind fired 5 projectiles one at a time, the
+hull reset to 650 before each, the drop read over 3 s. Every shot of every kind lost exactly the explosion part and none of the impact
+part (HitDamage), so offline the impact half never lands:
+Singular 45 of 65, Dual25mm 50 of 70, 75mm 120 of 170, Triple 90 of 155, Howitzer 125 of 225, Flak 70 of 85, Rocket Artillery 70 of 85,
+Dual Rocket 85 of 235, Torpedo 300 of 600 (impact + explosion from the game files). Every turret's projectile is affected, the AI's too.
+A first run with a hull of a million read "lost 999350" on every shot: the game clamps a hit back to the hull's own maximum.
+- Writing `bDoesExplode = false` on the live projectile changed nothing: still exactly the explosion number, 0.12 s after the shot.
+- Code read (impact function at 0x14188fa20 in RaidGame-Win64-Shipping.exe): on an impact it takes the hit actor, passes the
+  NetMode == Client gate when standalone, then calls the victim's virtual TakeDamage (vtable +0x590) with an int damage (HitDamage at
+  +0x228, or the value at +0x264 when the byte at +0x249 is set). The call is not gated off offline, but the impact damage does not
+  show up on MainHullHealth. Why the native impact TakeDamage never lands is still open.
+- The fix does not chase that. The explosion half does land, so each projectile class's `ProjectileConfig.ExplosionDamage` is set to
+  impact + explosion (class default object, plus the turrets already on the ship, re-checked every 5 s). The AI's turrets are set
+  the same way when they are built (`rivalships.lua`), so both sides hit for the asset totals. `turretdamage.lua` `CFG.FULL_DAMAGE = 0`
+  turns it off.
+- Totals used: Singular 65, Dual25mm 70, 75mm 170, Triple 155, Howitzer 225, Flak 85, Rocket Artillery 85, Dual Rocket 235,
+  Torpedo 600, Nuclear 3100.
+- Confirmed by hand: a Scout shot at the helm dies from the expected number of hits.
+- The game unloads a turret class nothing is using and loads it fresh later, which puts the class default back. The aim test hit this:
+  fresh test turrets of Triple, Howitzer, Flak and Dual Rocket did only the old explosion numbers (90, 125, 70, 85) because their
+  classes had been reloaded after the first patch; the other kinds did the full numbers (65, 70, 170, 85, 600, hull emptied by the
+  nuke). `turretdamage.update` now reads the class defaults of the loaded classes every 5 s and sets any that read wrong. Turrets on
+  your ship are checked on their own copy every 5 s as before.
+- Nuclear (InGame_Turret_NuclearLauncher, 50 m blast) needs a target 100 m or more away so the blast does not reach your own ship.
+
+### Aim: shots landed below the reticle
+At the helm a shot flies a straight line (no drop in the tested range, at least to 900 m) from the barrel. The camera sits above the
+barrel, so a line parallel to the view line is 1.49 m under it at every distance: about 11 px low at 222 m on a 2560x1440 screen at
+90 degrees, 2 to 3 px at 1 km. The game bends the shot toward whatever its own check finds under the crosshair (about 1 degree up at
+90 m); with nothing under it the shot is parallel. So the reticle was right only for one distance, and at the one a player
+cares about (a ship in front of them) the shell passed under the point they aimed at.
+- Helm click: `RaidFrigate:ServerFireFrigate` fires `SpawnedTurretArray[0]` (Lua `[1]`) when nobody sits in it. Mouse moves the control
+  rotation; camera yaw = control yaw, camera pitch = control pitch minus 10; the ship lags toward the control rotation. The barrel
+  mesh points about 15 to 17 degrees up and does not follow the view (visual only, not changed).
+- Fix (v3): a pre hook on `/Script/RaidGame.RaidCharacterTurrent:ServerFireProjectile(Origin, Direction, SocketIndex)`. When the
+  call comes from the helm click (flag set by a hook on `ServerFireFrigate`, 0.05 s window, the controller's pawn is the turret's
+  frigate) the **origin is left alone** and the **direction** is replaced: a `LineTraceSingle` (channel 0, 15 m out to 3000 m, own
+  ship excluded) along the camera ray finds what is under the crosshair, and the shell is aimed from the barrel at that point (the
+  3 km point on the ray when nothing is hit). So the shot passes through the crosshair at the distance of the target and the
+  trail still leaves the turret. Moving the origin to the view line (v2) hit dead on but the trails then started at the reticle,
+  which was rejected. The gun seat (`gunseat.lua` `shotDir`) asks `helmaim.aimDir` first and keeps its old 600 m convergence as
+  the fallback; the gun seat path went through the same aim and was run in game (section below).
+- UE4SS notes: `originP:set({X,Y,Z})` and `dirP:set(...)` work in a pre hook. A hook on a game UFunction is safe. Hooks on engine sound
+  functions, and probes that sweep every widget or property, crashed the game (the probe that read every Image brush did).
+
+### Aim test (240 shots, 0 errors)
+A spawned Scout was put on the camera ray at 75, 200, 500 and 900 m, in open space (1500 m clear), with the view held and the ship
+frozen, and every kind was fired along six view directions: level (two headings), up 30 degrees (two) and down 30 degrees (two).
+Kinds: the real helm click, then a fresh turret of each of Singular, Dual25mm, 75mm, Triple, Howitzer, Flak, Rocket Artillery, Dual
+Rocket, Torpedo and Nuclear (the last two only to 200 m: they are slow). A shot counts as a hit when the Scout's hull drops.
+- 216 of 240 hit. Every one of the 24 misses is Flak at 200, 500 and 900 m (all 24 shots) or Dual Rocket at 900 m, and they are the
+  same on every direction: the shell was seen and ended D minus about 183 m away for Flak (it self destructs near 183 m) and about 82 m
+  short at 900 m for Dual Rocket (it runs out near 820 m). That is the weapons' own range, not the aim; both hit at every shorter range.
+- Every other kind, helm click included, hit at every distance and direction.
+- Test pitfalls: the game unloads turret classes it is not using, so a spawn throws; the test loads them again and waits. The player's
+  mouse moves the camera and slides the target off the ray, so the test holds the control rotation. A probe that wraps
+  `Space.podFrame` must release it, or it keeps freezing the ship and locks the mouse. Probe files live in `bridge/dir_eval.lua`.
+
+### Every turret type fired from the helm, checked in game (2026-11-22)
+Done with a temporary test probe that is not part of the mod (nothing for it ships: no menu entry, no test code in the repo).
+The reticle check at the helm needed all ten turret kinds, and the Rustbucket has exactly one turret (a Singular,
+`InGame_Turret_SingleTurret01`). Swapping the hull of the ship you are flying mid raid is not supported (`rivals.lua`
+`R.ownHull` only fits a hull under the loading screen, and a failure at the helm can drop you out of the raid), and a bigger ship
+needs a relaunch (`?SHIP=<FrigData row>` from loadout.json's equipped `*_Ship` item, `launch.lua` `launchMatch`). So the probe
+mounted one test turret of each kind on the Rustbucket and fired each one through the reticle.
+- **Mounting**: `SpawnActor` of `/Game/Blueprints/Ships_Extras/Turrets/<class>.<class>_C` (`LoadAsset` first when the game has
+  unloaded the class), `K2_AttachToComponent(ship.Mesh, FName("Soc_Turret01"), 2, 2, 2, false)`, scaled 1.25, `MyFrigateOwner =
+  ship`, `SetOwner(ship)`: the recipe of `rivalships.lua` `fitTurrets`. Removed afterwards with `K2_DestroyActor`.
+- **Firing from the helm**: the helm click natively fires only `SpawnedTurretArray[0]`, and only when its `ControllerHere` is
+  null. For the test turret 1 was held with the player's controller (what `crew.lua` `holdTurrets` does for a gunner), and each
+  turret was fired with `turret:ServerFireProjectile(barrelSocket, helmaim.aimDir(...), socketIndex)` at its `FireRate`, cycling
+  `FiringSockets` on multi barrel turrets, 5 shots each with nothing spent. Nuclear (50 m blast) was aimed 100 m or more away.
+- **Result**: 11 turrets (the ship's own plus the ten kinds), 5 shots each from the helm through the reticle; every turret type
+  fired and worked (Chandler, 2026-11-22). Together with the 240 shot aim test above, the damage fix, the helm aim and the gun seat
+  aim are all checked in game. The gun seat was also run in game on the Rustbucket's turret: manned, 5 rounds, stood up.
+- Live loading without a restart: while `bridge/profile_on` exists the director runs `bridge/dir_eval.lua` once in its own Lua
+  state and writes `bridge/dir_eval.out`; a probe swaps new code into the live module table. Wait a few seconds after writing a
+  file before a device commit reads it, or the old copy is read.
+- Reference: [docs/internals/SHIP_TURRETS.md](docs/internals/SHIP_TURRETS.md).
+
+## Sky seams in interiors (probed 2026-11-20, played to 2026-11-22; skyhide.lua)
+- Symptom: a blue sliver of sky through seams in ship and station interiors while on foot, most visibly where the drop pod
+  hatch ring meets its wall hole in the Rustbucket (`CurvedWall_Hole_9`, `SM_PodShell_DropPod01` of `FrigateInside_Starter_C`).
+  The interiors are kits of wall and floor pieces, not sealed rooms, and the game never hides the sky for a player on foot.
+  A line trace through the seam hit nothing within 60 m, so the blue is the sky behind the gap, not geometry.
+- Measured (space map, `Node_Background_07_C` at -93028 929 -11846): 7 components, among them `SM_SkyDome` (material `MI_Sky_11`,
+  scale 400, radius about 16384 m), `ExponentialHeightFog`, a `Sun` sphere (`MI_DevLight_Weak_Blue`, scale 200), a post process
+  component and a directional light (intensity 5, not visible). The map has no SkyLight actor, no SkyAtmosphere and no
+  VolumetricCloud; one SkyLightComponent exists, in `/Engine/Transient`; 7 post process volumes, 30 post process components,
+  67 sphere reflection captures. Four height fog actors exist; the blue one has inscatter (0.64, 0.91, 1.00).
+- Narrowing it down, all live probes restored after 20 to 30 s: a bisect that hid the background actor, then the pod hatch
+  mesh, then the wall hole pieces, then a post process volume; a combined hide of 6 changes; hiding the sun alone and the post
+  process alone; the four fog actors set to black; the dome alone (`SetHiddenInGame` plus `SetVisibility`, read back as hidden
+  true, visible false). The dome alone leaves the fog's colour in the seam, the fog alone leaves the dome, so both are hidden.
+- Fix: while you are on foot the dome (`SetHiddenInGame(true)`) and the fog (`SetVisibility(false)`) of the first
+  `Node_Background*` actor are hidden, and shown again at a helm, in a pod, in a gun seat or when your view is any camera that
+  is not your own body, so windows still show space. A map without such an actor is left alone. Nothing else on the actor
+  (sun, light, post process, volume) is touched: another background actor, `Node_Background_06`, carries the world's only real light, and hiding
+  that light visibly darkens a map (see "Stutter, lighting, bot aim, kit looks"). `SkyHide.reset()` undoes everything when a
+  raid ends. A failed find is retried every 10 s.
+- Wiring: `main.lua` requires it, calls `SkyHide.init`, `SkyHide.update(pc, Gunseat.seated() ~= nil)` from the director update
+  and `SkyHide.reset()` where `ShipSpeed.reset()` runs.
+- Live runs: version 1 (dome only, "aboard a ship") ran 6 minutes walking in and out of ships and sitting at the helm; version
+  3 ran 30 minutes; the shipped rule is "on foot" and adds the fog.
+- Result: Chandler played it 2026-11-20 to 22. The log shows `sky hidden: on foot` and `sky shown again` at each change between
+  walking and the helm or a turret, no `sky change failed`, and the seams are black instead of blue.
+- Reference: [docs/internals/SKY_SEAMS.md](docs/internals/SKY_SEAMS.md).
+
+## Upstream ship fixes to overwrite after our work (2026-11-21)
+- Decision (Chandler): keep our version of the ship stuff. Upstream (HaywireHayley / dmchaledev, builds 17 and 18, issue #70)
+  shipped ship fixes that are invented or lazy and conflict with ours. Local master was moved up to upstream/master 205d883 on 2026-11-22 (the turret fix is on fix/ship-turrets);
+  our ship work still has to land. When we merge, overwrite the items below with fixes built on how the game works.
+  DO NOT FORGET: this list is the follow up.
+- 1. Torch ship repair (blowtorch.lua repair(), PR #282 and #284). Invented numbers (hull +25 a second, a part mended in 4 s, the
+  part nearest the aim within 3 m and 80 cm), and it writes MainHullHealth and the part's Health itself. The game's own data: the
+  cooked defaults of Base_BlowTorch have ShipPartRepairAmount 100.0 and Base_FireExtinguisher 2.0 with RepairGun true (read with
+  tools/offline-audit/ueprops.py), and they act on ship parts. No hull repair function name exists in the packed Blueprints
+  (native code not checked). Their own note says the native torch repair never lands offline (8 s of torch left the pipe at 0)
+  and they never found why: they replaced it. The real job is finding that gap (the torch's hit path to the part), then the
+  game's 100 and 2 apply on their own.
+- 2. A broken state on wrecks (rivalcombat.lua pairInterior). A hull already at 0 when its interior is made gets its life support
+  pipe set to Health 0 and LifeSupportDestroyed on hull and interior, so taking the wreck means repairing it. That keeps a broken
+  state alive. It belongs with our open bug "two ships already destroyed at raid start" (needs a fresh raid and a read only ship
+  state dump): find why a ship starts at 0, do not build a mechanic on it.
+- 3. Interceptor walls (their NOTES section "A taken ship's turrets for your gunner; the interceptor walls"). They call it "not
+  reproduced" and left the Light Interceptor on the Default Scout interior. Ours moves the interceptors to FrigateInside_Strike
+  (rivals.lua HULLS, backup/pre-interceptor-strike): untested in game, and the AI interceptor interior look/visit/back probes
+  (bridge/ai_interior_*.lua.ready) are still not run. Not fixed upstream, so still ours to fix.
+- 4. Your gunner on a taken ship (rivalcombat.lua checkStolen, rivals.lua shipTurrets, S.stolenTurrets). Works only in the raid
+  where you took the ship; a ship taken in a later raid is not covered (their own note), and a hired gunner firing was not seen.
+- Merge by hand when the time comes: main.lua, rivals.lua, rivalcombat.lua, debugactions.lua and interiors.lua changed upstream
+  and overlap ours (boost, sky hide, god mode last helm rule, Strike interiors). shipspeed.lua and skyhide.lua are ours alone.
+- Related and still open on our side: pod flash, extinguisher damage, why the native impact TakeDamage never lands (turret damage is
+  worked around on fix/ship-turrets, see NOTES there).
 
 ## Fire extinguisher hull repair and a taken ship's key card (2026-11-25; NOT tested in game)
 Reported by the user: the extinguisher (the real ship repair tool; the torch's hull repair from #70 was a stopgap) healed at the wrong

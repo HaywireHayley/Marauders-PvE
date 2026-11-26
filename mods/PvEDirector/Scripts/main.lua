@@ -240,9 +240,14 @@ local Space = require("space") -- space maps: pod guns, docking, level effects, 
 local DebugActions = require("debugactions") -- the debug menu's buttons (F9) and god mode
 local RaidTime = require("raidtime") -- the launcher's raid length (#159)
 local ShipSpeed = require("shipspeed") -- a faster Rustbucket and a boost at the helm (#207)
+local SkyHide = require("skyhide") -- the map's sky hidden while you are on foot (blue seams in interiors)
+local HelmAim = require("helmaim") -- helm shots aim at your view line, so they land on the reticle at any range (helmaim.lua)
+local TurretDamage = require("turretdamage") -- ship turrets land impact + explosion damage, not just the explosion (turretdamage.lua)
 local Blowtorch = require("blowtorch") -- the blowtorch burns a vault door's three locks offline
+local Recoil = require("recoil") -- recoil as the weapon data says (aimed values, the hip kick)
 local Extinguisher = require("extinguisher") -- the fire extinguisher mends a ship's hull at the guide's rate, on a ship you took too
 local BulletHoles = require("bulletholes") -- bullet holes in walls and floors, which the offline game never makes
+local ImpactSound = require("impactsound") -- caps the impact sounds a shotgun makes, so they stop cutting its boom
 AI.init({ log = log, valid = valid, dist = dist })
 require("cache").init(valid) -- (lookups kept while valid: the menu's controller, the world)
 
@@ -712,6 +717,13 @@ local function onTick(ctx)
         if not oksum and not tick.summaryErr then tick.summaryErr = true log("raid summary: " .. tostring(errsum)) end
         local okv, errv = pcall(Vendors.tick) -- the traders' extra stock (vendors.lua, #384)
         if not okv and not tick.vendorsErr then tick.vendorsErr = true log("vendors: " .. tostring(errv)) end
+        -- the rivals' heads and bodies, one every 0.5 s after 10 s in the lobby, not all at once in the first space raid
+        local nowp = os.clock()
+        if not tick.looksDone and nowp - (tick.menuSince or nowp) >= 10 and nowp >= (tick.looksAt or 0) then
+            tick.looksAt = nowp + 0.5
+            local okp, donep = pcall(require("rivalbodies").preload)
+            if not okp then tick.looksDone = true log("looks preload: " .. tostring(donep)) elseif donep then tick.looksDone = true end
+        end
     end
     if InvQol then
         local okq, errq = pcall(InvQol.tick, ctx:get())
@@ -754,11 +766,19 @@ local function onTick(ctx)
         if not ok and not raid.extFailed then raid.extFailed = true log("extinguisher failed: " .. tostring(err)) end
         ok, err = ppcall("bulletholes", BulletHoles.frame, ticker)
         if not ok and not raid.holesFailed then raid.holesFailed = true log("bullet holes failed: " .. tostring(err)) end
+        ok, err = ppcall("impactsound", ImpactSound.frame, ticker)
+        if not ok and not raid.impactSoundFailed then raid.impactSoundFailed = true log("impact sound cap failed: " .. tostring(err)) end
+        ok, err = ppcall("recoil", Recoil.frame, ticker)
+        if not ok and not raid.recoilFailed then raid.recoilFailed = true log("recoil failed: " .. tostring(err)) end
         ok, err = ppcall("unstuck", Unstuck.update, ticker)
         if not ok and not raid.unstuckFailed then raid.unstuckFailed = true log("unstuck failed: " .. tostring(err)) end
         ok, err = ppcall("defuse", Defuse.update, ticker)
         if not ok and not raid.defuseFailed then raid.defuseFailed = true log("defuse failed: " .. tostring(err)) end
         if pveBodies then pveBodies() end
+        if raid.space then
+            ok, err = ppcall("shipboost", ShipSpeed.frame, ticker)
+            if not ok and not raid.shipBoostFailed then raid.shipBoostFailed = true log("ship boost key failed: " .. tostring(err)) end
+        end
         ok, err = ppcall("deathscreen", DeathScreen.frame, ticker)
         if not ok and not raid.deathFailed then raid.deathFailed = true log("death screen failed: " .. tostring(err)) end
         if not tick.menu then
@@ -1011,10 +1031,13 @@ function resetRaid(worldKey)
     Unstuck.reset()
     Defuse.reset()
     DeathScreen.reset()
+    require("player").reset()
     require("raidsummary").reset()
     KeyHelp.reset()
     require("hints").reset()
     ShipSpeed.reset()
+    SkyHide.reset()
+    TurretDamage.reset()
     if Rivals then Rivals.reset() end
     if Crew then Crew.reset() end
     if Missions then Missions.reset() end
@@ -1102,11 +1125,16 @@ Interiors.init({ log = log, valid = valid })
 LevelProps.init({ log = log, valid = valid, lib = lib })
 RaidTime.init({ log = log, valid = valid })
 ShipSpeed.init({ log = log, valid = valid })
+TurretDamage.init({ log = log, valid = valid })
+SkyHide.init({ log = log, valid = valid })
+HelmAim.init({ log = log, valid = valid, lib = lib })
 Unstuck.init({ log = log, valid = valid, navLib = navLib, navMesh = navMesh, queryFilter = queryFilter })
 Blowtorch.init({ log = log, valid = valid, lib = lib })
 Extinguisher.init({ log = log, valid = valid, lib = lib, rivals = function() return Rivals end, spentAt = Blowtorch.spentAt })
 require("launchers").init({ log = log, valid = valid }) -- 40mm rounds ignore their gun and shooter (#360)
 BulletHoles.init({ log = log, valid = valid })
+ImpactSound.init({ log = log, valid = valid })
+Recoil.init({ log = log, valid = valid })
 Crew.init({ rivals = Rivals, hire = Hire, AI = AI, lib = lib, voice = Voice, log = log, valid = valid, dist = dist,
     gunseat = Gunseat,
     navLib = navLib, navMesh = navMesh,
@@ -1227,6 +1255,10 @@ update = function(pc)
     raid.space = space
     RaidTime.update() -- the launcher's raid length, once per raid (raidtime.lua, #159)
     if space then ShipSpeed.update(pc) end -- the Rustbucket's speed and the helm boost (shipspeed.lua, #207)
+    do -- black behind the interiors: the sky hidden while you are on foot, in ships, stations and ground maps (skyhide.lua)
+        local okSky, errSky = pcall(function() SkyHide.update(pc, Gunseat.seated() ~= nil) end)
+        if not okSky and not raid.skyHideFailed then raid.skyHideFailed = true log("sky dome hide failed: " .. tostring(errSky)) end
+    end
     if space and not raid.revealed then Launch.veilUntilAboard(pc, world) end
     -- Arriving, the mouse didn't turn the camera until you'd opened and closed the inventory (Tab): the lobby's
     -- mouse-screen input (cursor, game and UI) carried into the raid, and the loading screen sat over the viewport while
@@ -1509,6 +1541,8 @@ end })
 RegisterKeyBind(Key.F11, function() table.insert(pending, require("pvemenu").action("crew")) end)
 RegisterKeyBind(Key.F9, function() table.insert(pending, toggleDebug) end)
 -- F7/F8 still play the game's voice line (the bind doesn't take the key); soldiers may take pity (#417).
+-- H: your crew holds where they are / follows you again (crew.lua, #391)
+RegisterKeyBind(Key.H, function() table.insert(pending, function() if Crew then pcall(Crew.toggleHold) end end) end)
 for _, k in ipairs({ Key.F7, Key.F8 }) do
     RegisterKeyBind(k, function() table.insert(pending, function() pcall(Bots.pity) end) end)
 end
@@ -1521,9 +1555,9 @@ RegisterKeyBind(Key.N, function() table.insert(pending, Aux.unlessTyping(Minimap
 RegisterKeyBind(Key.M, function() table.insert(pending, Aux.unlessTyping(Minimap.expand)) end)
 RegisterKeyBind(Key.B, function() table.insert(pending, Aux.unlessTyping(Minimap.next)) end)
 -- Stash hotkeys (invqol.lua): K quick move, J discard (twice) for the item under the mouse. Neither key is bound by the game.
--- Space at the helm: a boost, like the drop pod's (shipspeed.lua, #207). On foot Space stays the game's jump. (This
--- UE4SS has no Shift key, only Shift as a modifier; Space does nothing at a frigate's helm, checked.)
-RegisterKeyBind(Key.SPACE, function() table.insert(pending, ShipSpeed.boost) end)
+-- The helm boost, like the drop pod's (shipspeed.lua, #207), is on the key bound to Run (Shift), polled every frame in
+-- the raid tick below. It was Space, but Space is the game's ship up (MoveUp), and this UE4SS has no Shift key for
+-- RegisterKeyBind.
 RegisterKeyBind(Key.K, function() table.insert(pending, function() if InvQol then InvQol.hotkey("move") end end) end)
 RegisterKeyBind(Key.J, function() table.insert(pending, function() if InvQol then InvQol.hotkey("discard") end end) end)
 -- F by an armed station mine with a ToolKit: the defusal board (defuse.lua, #197). The game's own F (use) carries on;
@@ -1536,8 +1570,10 @@ RegisterKeyBind(Key.R, function() table.insert(pending, function() Defuse.key("R
 DebugActions.init({ log = log, valid = valid, lib = lib, CFG = CFG, RAID_OPTS = RAID_OPTS, aux = Aux, rivals = Rivals,
     bots = Bots, loadout = Loadout, menuClosed = menuClosed })
 Defuse.init({ log = log, valid = valid, lib = lib, menuClosed = menuClosed })
+require("ui").init({ log = log, valid = valid, lib = lib }) -- the panels' shared pieces (ui.lua)
 DeathScreen.init({ log = log, valid = valid, lib = lib })
 require("raidsummary").init({ log = log, valid = valid, lib = lib })
+require("player").init({ valid = valid, lib = lib }) -- your controller and inventory, kept (player.lua)
 Vendors.init({ log = log, valid = valid, shopAdd = package.loadlib(PATCH_DLL, "pve_shop_add"),
     shopPrice = package.loadlib(PATCH_DLL, "pve_shop_price") })
 KeyHelp.init({ log = log, valid = valid, lib = lib })
