@@ -5897,3 +5897,4 @@ rate and not at all on a ship you took over, and players lost the taken ship's k
   because the loss after an airlock was seen only in player reports and no log shows what removed or replaced the card.
   Not verified: any of it in game; the station airlock accepting a card made this way for a rival interior is still the open question
   from #311. If the card is still lost, the slot lines in the log say whether it was removed or replaced.
+- Test tool: tools/extinguisher_test/ (hurts your ship to a hull level, you spray the engine, it logs the rate: `OK` within 25 percent of 24 a second).
