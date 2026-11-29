@@ -532,15 +532,24 @@ end
 -- Ammo box crates (#448): K did nothing there while Ctrl+click worked. Only SlotMasterType 3 and 4 counted as loot, so a
 -- container of another type was never searched. Now any shown container that isn't one of yours (SlotMasterType not
 -- 0) is loot, and an item you don't own (not in your inventory component) is taken with Ctrl+click's call.
-local function raidInventory()
-    for _, pc in ipairs(FindAllOf("MainPlayerController_C") or {}) do
-        if X.valid(pc) and pc:IsLocalController() then
-            local comps = pc:K2_GetComponentsByClass(X.lib("/Script/SIGISPlugin.SIGISInventoryComponent"))
-            for i = 1, #comps do
-                local c = comps[i]:get()
-                if X.valid(c) then return c, pc end
-            end
+-- The cached raid controller (cache.lua) is tried first: a FindAllOf here was 30-60 ms on every K/J press in a raid.
+-- The scan stays as the fallback (co-op, where the cached one may not be the local controller).
+local function invOf(pc)
+    if X.valid(pc) and pc:IsLocalController() then
+        local comps = pc:K2_GetComponentsByClass(X.lib("/Script/SIGISPlugin.SIGISInventoryComponent"))
+        for i = 1, #comps do
+            local c = comps[i]:get()
+            if X.valid(c) then return c, pc end
         end
+    end
+end
+
+local function raidInventory()
+    local c, p = invOf(require("cache").raidPc())
+    if c then return c, p end
+    for _, pc in ipairs(FindAllOf("MainPlayerController_C") or {}) do
+        c, p = invOf(pc)
+        if c then return c, p end
     end
 end
 
