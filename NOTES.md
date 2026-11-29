@@ -6235,3 +6235,9 @@ A death's rows join the lobby summary when the raid ended in death and the end s
 - The game's own AI frigates were NOT touched: no property or function already used in the code holds them off.
 - NOT tested in game: whether 60 degrees really keeps flak off the hull, and whether the grace clock (starts at raid
   setup, not at the helm) is long enough when the player walks to the helm slowly.
+
+## Bullet-hole material search made cheaper (2026-11-29; bulletholes.lua; NOT tested in game)
+- The FindAllOf("MaterialInstanceConstant") scan (~300 ms on a space map, the 327 ms spike in #514's log) ran up to 5
+  times a raid, 30 s apart, whether or not anything was missing. Now: it rescans only while a family the pool's
+  surfaces use (SURF) is missing; the found materials' paths are kept for the session, and later raids look them up
+  with StaticFindObject (38 lookups) and scan only if one is gone. Only luacheck run.
