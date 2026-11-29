@@ -2,6 +2,25 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 29 Nov 2026, build 51 (`public-test-20261129.51`)
+
+Busy sky keeps its ships boardable, your ship gets a moment's peace after spawning in space, and K/J hitch less in
+raids. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Busy sky ships (#592, PR #599, thanks poopchant89):** ships no longer vanish (extract) within 250 m of you; they
+  wait at their exit instead. Rival flights and skirmishes stay inside a play area worked out from the stations and
+  spawn points, so ships don't fly out past the red barrier. Skirmish winners now stay as an ordinary crew (one
+  station, then home) instead of leaving at once, so there are more crewed ships to board.
+- **Spawn grace in space (#559, PR #597):** for the first 30 s of a space raid, rival crews don't pick your ship as a
+  target and station turrets aim far wide of it. The game's own AI frigates aren't covered yet. The log shows
+  `spawn grace` lines.
+- **Fewer hitches on K/J in raids (PR #598):** the raid quick-move keys use the cached player controller instead of
+  a 30-60 ms search on every press.
+
+Not tested in game: all three.
+
 ## Public test, 29 Nov 2026, build 50 (`public-test-20261129.50`)
 
 A Linux test build: one more try at the Proton start. On build 1 of 17 Nov or later, the launcher's orange **!**
