@@ -6191,3 +6191,16 @@ A death's rows join the lobby summary when the raid ended in death and the end s
      row prefixes the 134 rows use (bridge/contracts_table.txt) to map the other places in BY_PREFIX.
 - Unverified: that the text survives the page's own refresh (apply is repeated each second, idempotent), that the
   description box is tall enough for the extra lines.
+
+## Linux: the steamclient64 message box found in the exe (#161, 2026-11-29)
+- Three Proton logs (Experimental, dwproton 11.0-14, Proton-EM 10.0-34) all stop the same way: UE4SS loads,
+  SteamAPI_Init loads Proton's C:/Program Files (x86)/Steam/steamclient64.dll OK, the overlay loads, then comctl32 +
+  msimg32 (a message box) and the main thread goes quiet until exit 0.
+- Static read of RaidGame-Win64-Shipping.exe (capstone + pefile; the code is in the obfuscated .xcode section): at RVA
+  0xb4d28c5 it calls LoadLibraryExW("steamclient64.dll", 0, LOAD_WITH_ALTERED_SEARCH_PATH) and, on null,
+  MessageBoxW("Unable to load library steamclient64.dll", "Error"). A sibling at 0xb4d1922 tries
+  "<dir>\Plugins\x86_64\steam_api64.dll" with LoadLibraryW, then "steam_api64.dll" the same way.
+- Proton's copy in Binaries/Win64 (builds 26-49) didn't help. steam-run now moves the game's own copy aside for the
+  offline start (config/linux_steamclient.txt: "remove" default, "proton" old behaviour, "off"); Folder.online()
+  restores it. Tested: test_pvemode.py (Windows). NOT tested under Proton. Why the stock (EAC) start passes this check
+  is unknown. A WSL + Wine repro was started and abandoned.

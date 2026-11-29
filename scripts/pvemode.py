@@ -36,8 +36,8 @@ GAME_EXE = "RaidGame-Win64-Shipping.exe"
 BOOTSTRAP = "raidgame.exe"  # what Steam starts: the EAC bootstrapper
 GAME_PATH = os.path.join(ROOT, "config", "game_path.txt")
 BACKUP = os.path.join(ROOT, "backup")
-# #161: under Proton the game's own Windows steamclient64.dll (Binaries/Win64, beside tier0_s64 / vstdlib_s64) is swapped
-# for Proton's bridge while offline; config/linux_steamclient.txt "off" stops it.
+# #161: under Proton the game's own Windows steamclient64.dll (Binaries/Win64) is moved aside while offline (or swapped
+# for Proton's with config/linux_steamclient.txt "proton"; "off" leaves it).
 STEAMCLIENT_BACKUP = os.path.join(BACKUP, "steamclient64.dll.original")
 STEAMCLIENT_SETTING = os.path.join(ROOT, "config", "linux_steamclient.txt")
 DIRTY = os.path.join(BACKUP, "offline_applied")  # written once the folder is offline, removed once it's stock again
@@ -422,23 +422,32 @@ def proton_steamclient():
 
 
 def use_proton_steamclient(folder):
-    """#161: the modded start stopped on "unable to load library steamclient64.dll" (the text and that file name are in
-    the exe's protected startup code), while the stock start works. The Windows steamclient64.dll the game ships in
-    Binaries/Win64 can't reach a Linux Steam; Proton's bridge can. So it stands in for the offline start, and
-    Folder.online() puts the game's own back. A guess, logged either way."""
+    """#161: the modded start stops on a message box, "Unable to load library steamclient64.dll". The exe's protected
+    startup code calls LoadLibraryExW("steamclient64.dll", 0, LOAD_WITH_ALTERED_SEARCH_PATH) and shows that box (MessageBoxW,
+    title "Error") when it returns null; found statically at RVA 0xb4d28c5 (2026-11-29). By then SteamAPI_Init has
+    already loaded Proton's C:/Program Files (x86)/Steam/steamclient64.dll fine (three Proton builds' logs).
+    A bare name finds the game's own Binaries/Win64 copy first. Putting Proton's copy there (builds 26-49) didn't help,
+    so by default ("remove") the file is moved aside for the offline start, and the bare name can only reach the module
+    already loaded. config/linux_steamclient.txt: "proton" keeps the old copy, "off" leaves the folder alone.
+    Folder.online() puts the game's own file back either way. A guess, logged either way."""
     dll, reg = proton_steamclient()
     say(f"  Proton's steamclient64.dll: {dll or 'not found'}; registry SteamClientDll64: {reg or 'not set'}")
-    if not dll or setting(STEAMCLIENT_SETTING, "on") == "off":
+    mode = setting(STEAMCLIENT_SETTING, "remove")
+    if mode == "off" or not os.environ.get("STEAM_COMPAT_DATA_PATH"):
         return
     mine = os.path.join(folder.bin, "steamclient64.dll")
     try:
         if os.path.exists(mine) and not os.path.exists(STEAMCLIENT_BACKUP):
             os.makedirs(BACKUP, exist_ok=True)
             shutil.copy2(mine, STEAMCLIENT_BACKUP)
-        shutil.copy2(dll, mine)
-        say("  Binaries/Win64/steamclient64.dll: Proton's for this start (the game's own goes back when it closes)")
+        if mode == "proton" and dll:
+            shutil.copy2(dll, mine)
+            say("  Binaries/Win64/steamclient64.dll: Proton's for this start (the game's own goes back when it closes)")
+        elif os.path.exists(mine):
+            os.remove(mine)
+            say("  Binaries/Win64/steamclient64.dll: moved aside for this start (it goes back when the game closes)")
     except OSError as e:
-        say(f"  couldn't put Proton's steamclient64.dll in place: {e}")
+        say(f"  couldn't change Binaries/Win64/steamclient64.dll: {e}")
 
 
 def steam_run(argv):
