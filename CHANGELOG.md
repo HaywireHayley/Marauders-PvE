@@ -2,6 +2,19 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 29 Nov 2026, build 50 (`public-test-20261129.50`)
+
+A Linux test build: one more try at the Proton start. On build 1 of 17 Nov or later, the launcher's orange **!**
+installs this one for you, keeping your saves.
+
+### Changes
+
+- **Linux / Proton start (#161, PR #593, thanks Pöhlbert and Scrooge McCoon for the logs):** the game stopped on
+  "Unable to load library steamclient64.dll" right after Steam started. The game's own copy of that file is now moved
+  aside for the offline start, so the game uses the one Steam already loaded; it goes back when the game closes.
+  `config/linux_steamclient.txt` set to `proton` brings back the old swap, `off` leaves the folder alone. Not tested
+  under Proton yet: please post your `backend/linux_launch.log` whether it starts or not.
+
 ## Public test, 28 Nov 2026, build 49 (`public-test-20261128.49`)
 
 Clearing a guarded station can now bring a retake squad. On build 1 of 17 Nov or later, the launcher's orange **!**
