@@ -6059,6 +6059,13 @@ mounted one test turret of each kind on the Rustbucket and fired each one throug
   slice a frame (`InventorySlots[i]` returns the slot itself: no `:get()`), and since the inventory may change between
   slices, it re-reads the truth once before clearing a cell that looks stale. Tested in the lobby: invsync max 2-4 ms a
   frame over several minutes, no errors. NOT tested: an actual stale cell being cleared (the test save had no items).
+- 2026-11-29, stutter pass before the release (perf/stutter-pass, refs #514 #369; NOT tested in game): read the
+  director's FindAllOf/FindFirstOf call sites. Almost all are already throttled, backed off or cached. Changed: invqol's
+  raid K/J (`raidInventory`) tried a `FindAllOf("MainPlayerController_C")` (30-60 ms) on every press; it now asks
+  `cache.raidPc()` first and scans only if that isn't the local controller (co-op). Left alone: bulletholes'
+  MaterialInstanceConstant scan (up to 5 tries, 30 s apart, ~300 ms each: the 327 ms in #514's log), cover baking at
+  1 ms a frame, endscreen polling two class names once a second for up to 8 s, rivalsUpdate spikes. Nothing found in
+  the Lua that explains #514's 54 s gap (the director's worst section was under 1 s) or #369's loot-menu freeze.
 
 ## Stash size of an existing save (2026-11-27, #565; launcher tested headless, NOT in game)
 A save's stash height lives only in its meta.json (`stash_rows`). #555's `_rebuild_meta` wrote a meta.json without it,
