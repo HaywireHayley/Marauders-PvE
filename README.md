@@ -15,6 +15,8 @@ of Marauders on Steam.
 
 ## What's new compared to the original game
 
+A one-page, easy-to-share summary: **[How Marauders PvE differs from the original](docs/WHATS_DIFFERENT.md)**.
+
 Most of the work so far has gone into getting the original game working offline: its servers, raids, stations,
 salvage and docking. Along the way the mod has also added things the live game never had:
 
