@@ -54,22 +54,60 @@ local function fresh(addr)
         mats = nil, matsAt = 0, seen = {}, made = 0 }
 end
 
--- Every BulletImpactDecal material the game has loaded, by family. One scan of the material instances, then cached
--- (a FindAllOf walks every object): rescanned at most every 30 s while a family is missing.
-local function loadMaterials(s, now)
-    if s.mats and (now < s.matsAt or (s.matTries or 0) >= 5) then return end -- a family still missing after 5 scans won't come
-    s.matsAt = now + 30
-    s.matTries = (s.matTries or 0) + 1
-    local mats = {}
-    local n = 0
-    for _, m in ipairs(FindAllOf("MaterialInstanceConstant") or {}) do
-        local ok, name = pcall(function() return m:GetFName():ToString() end)
-        local family = ok and name:match("^BulletImpactDecal_(.-)%d+_MIC")
-        if family and X.valid(m) then
-            mats[family] = mats[family] or {}
-            table.insert(mats[family], m)
-            n = n + 1
+-- Every BulletImpactDecal material the game has loaded, by family. A FindAllOf walks every object (~300 ms on a space
+-- map, #514's log), so it runs only when needed:
+-- - paths found by a scan are kept for the session (PATHS), and later raids look them up with StaticFindObject (38
+--   cheap lookups) instead of scanning again;
+-- - a rescan (every 30 s, at most 5) happens only while a family the pool's surfaces use (SURF) is still missing,
+--   not every time as before.
+local PATHS = {} -- family -> list of object paths, kept across raids
+local function needed(mats)
+    for _, f in pairs(SURF) do if not mats[f] then return true end end
+    return false
+end
+
+local function fromPaths()
+    local mats, n = {}, 0
+    for family, list in pairs(PATHS) do
+        for _, path in ipairs(list) do
+            local ok, m = pcall(StaticFindObject, path)
+            if ok and m and X.valid(m) then
+                mats[family] = mats[family] or {}
+                table.insert(mats[family], m)
+                n = n + 1
+            end
         end
+    end
+    return mats, n
+end
+
+local function loadMaterials(s, now)
+    if s.mats and (now < s.matsAt or (s.matTries or 0) >= 5 or not needed(s.mats)) then return end
+    s.matsAt = now + 30
+    local mats, n = {}, 0
+    if not s.mats and next(PATHS) then mats, n = fromPaths() end
+    if n == 0 or needed(mats) then
+        s.matTries = (s.matTries or 0) + 1
+        mats, n = {}, 0
+        for _, m in ipairs(FindAllOf("MaterialInstanceConstant") or {}) do
+            local ok, name = pcall(function() return m:GetFName():ToString() end)
+            local family = ok and name:match("^BulletImpactDecal_(.-)%d+_MIC")
+            if family and X.valid(m) then
+                mats[family] = mats[family] or {}
+                table.insert(mats[family], m)
+                n = n + 1
+            end
+        end
+        local paths = {}
+        for family, list in pairs(mats) do
+            paths[family] = {}
+            for _, m in ipairs(list) do
+                local ok, full = pcall(function() return m:GetFullName() end)
+                local path = ok and full and full:match("^%S+ (.+)$")
+                if path then table.insert(paths[family], path) end
+            end
+        end
+        if n > 0 then PATHS = paths end
     end
     s.mats = mats
     if not s.matsLogged then
