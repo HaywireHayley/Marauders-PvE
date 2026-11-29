@@ -55,6 +55,8 @@ local CFG = {
     -- Busy start (#459, features.lua BUSY_START): rivals come sooner and one crew comes straight for you.
     BUSY_ARRIVAL = { 0, 15 },       -- ARRIVAL_SPREAD with a busy start
     BUSY_SKIRMISH_FIRST = { 5, 15 },-- SKIRMISH_FIRST with a busy start
+    SPAWN_GRACE = 30,               -- (#559) seconds after a space raid starts in which no rival crew picks your ship as a
+                                    -- target and station turrets aim far wide of it (0 = off)
     BUSY_HUNT_AFTER = 15,           -- seconds of flying your ship before one crew attacks you (a grace to get your bearings)
     STATIONS_PER_RAID = { 2, 4 },   -- each crew raids this many places before extracting
     DOCK_SECONDS = { 200, 450 },    -- time spent inside a station
@@ -312,7 +314,7 @@ local CFG = {
     -- Station turrets' aim error (#364): the game's fire routine (exe 0x18aeb63) aims at the target's current spot and adds
     -- a random +-MissRange DEGREES to pitch, yaw and roll. Stock 3 (about +-7 m at their 135 m reach): measured, four
     -- flak nodes took ~4800 hull in 20 s; at 10 none of their shots hit in 20 s. Pods are small: more again.
-    STATION_TURRET_MISS = 7, STATION_TURRET_MISS_POD = 14, STATION_TURRET_EVERY = 0.5,
+    STATION_TURRET_MISS = 7, STATION_TURRET_MISS_POD = 14, STATION_TURRET_MISS_GRACE = 60, STATION_TURRET_EVERY = 0.5,
     PLAYER_BOARD_MAX = 6,           -- interiors spawned per raid (each is a level in memory)
     POD_ALONG = { -300, 1000 },     -- pods aim for the hull's side, this far ahead of the ship's centre: never the engines
     POD_SIDE = 3000,                -- from this far out to the side
@@ -1557,6 +1559,10 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
             if valid(S.playerShip) then
                 S.playerShipMaxHull = S.playerShip.MainHullHealth
                 S.playerShipLoc = S.playerShip:K2_GetActorLocation()
+                if CFG.SPAWN_GRACE > 0 then
+                    S.graceUntil = now + CFG.SPAWN_GRACE
+                    X.log(("[rivals] spawn grace: your ship is left alone for %d s (#559)"):format(CFG.SPAWN_GRACE))
+                end
             end
         end
         S.shipSpawns = {}
@@ -1614,6 +1620,10 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
         if not ok then X.log("[rivals] garrison failed: " .. tostring(err)) end
     end
     mark("garrison")
+    if S.graceUntil and now >= S.graceUntil then
+        S.graceUntil = nil
+        X.log("[rivals] spawn grace over")
+    end
     local okB, errB = pcall(R.busyStep, pc, now)
     if not okB and not S.busyErr then S.busyErr = true X.log("[rivals] busy start: " .. tostring(errB)) end
     mark("busyStep")
@@ -1752,6 +1762,7 @@ end
 function R.busyStep(pc, now)
     if S.busyDone or (require("features").BUSY_START or 0) < 1 or not valid(S.playerShip) then return end
     if not (valid(pc.Pawn) and pc.Pawn:GetAddress() == S.playerShip:GetAddress()) then return end
+    if S.graceUntil then return end -- (#559) the hunt waits out the spawn grace too
     S.busyAt = S.busyAt or now + CFG.BUSY_HUNT_AFTER
     if now < S.busyAt then return end
     S.busyDone = true
@@ -1894,7 +1905,9 @@ easeNodeTurrets = function(now)
         if valid(t) and not t.bIsDying then
             local miss = CFG.STATION_TURRET_MISS
             local a = t.CurrentAimingActor
-            if valid(a) then
+            if S.graceUntil and valid(a) and valid(S.playerShip) and a:GetAddress() == S.playerShip:GetAddress() then
+                miss = CFG.STATION_TURRET_MISS_GRACE -- (#559) spawn grace: wide of your ship
+            elseif valid(a) then
                 local ok, pod = pcall(function() return a.bADropPod end)
                 if ok and pod == true then miss = CFG.STATION_TURRET_MISS_POD end
             end

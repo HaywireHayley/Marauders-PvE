@@ -6204,3 +6204,16 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   offline start (config/linux_steamclient.txt: "remove" default, "proton" old behaviour, "off"); Folder.online()
   restores it. Tested: test_pvemode.py (Windows). NOT tested under Proton. Why the stock (EAC) start passes this check
   is unknown. A WSL + Wine repro was started and abandoned.
+
+## Spawn grace for your ship in space (#559, 2026-11-29; NOT tested in game)
+- Report: on default settings the player's ship is disabled moments after spawning. Rival crews already waited
+  BUSY_HUNT_AFTER (15 s) for the busy-start hunt, but any crew in SHIP_SIGHT could still pick your ship in
+  lookForFights, and station flak turrets at MissRange 7 can strip a hull fast (#364 measured ~4800 hull in 20 s at 3).
+- rivals.lua CFG.SPAWN_GRACE (30 s, 0 = off): S.graceUntil is set when the raid's state finds your ship
+  (homeInside.SpaceshipToPairTo); "[rivals] spawn grace" / "spawn grace over" in the log. While it runs:
+  rivalcombat.lua lookForFights doesn't offer your ship as a target, R.busyStep waits, and easeNodeTurrets sets
+  MissRange CFG.STATION_TURRET_MISS_GRACE (60 degrees) on a station turret whose CurrentAimingActor is your ship (the
+  same property it already writes). Unchanged: a crew you shoot at still turns on you (ambient provoke), F4 provoke.
+- The game's own AI frigates were NOT touched: no property or function already used in the code holds them off.
+- NOT tested in game: whether 60 degrees really keeps flak off the hull, and whether the grace clock (starts at raid
+  setup, not at the helm) is long enough when the player walks to the helm slowly.

@@ -369,7 +369,7 @@ end
 local function lookForFights(c, shipLoc, now, hurt)
     c.seen = c.seen or {}
     local cands = {}
-    if valid(S.playerShip) and (S.playerShip.MainHullHealth or 0) > 0 then
+    if not S.graceUntil and valid(S.playerShip) and (S.playerShip.MainHullHealth or 0) > 0 then -- (#559) spawn grace
         local d = dist(shipLoc, S.playerShip:K2_GetActorLocation())
         if d < CFG.SHIP_SIGHT then table.insert(cands, { key = "player", t = { player = true }, d = d }) end
     end
