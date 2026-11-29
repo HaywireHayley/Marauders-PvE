@@ -864,6 +864,17 @@ tools/offline-audit/ (live read-only; name pool at RVA 0x58ceb40, GUObjectArray 
 - Screenshots: an always-on-top window masks the game for computer-use; use the console `shot` (bridge) ->
   %LOCALAPPDATA%/RaidGame/Saved/Screenshots/WindowsNoEditor/. bridge/t_view.lua / t_view2.lua aim the player's ship
   (possessed via pc:Possess) as a camera.
+- 2026-11-29 (#592, Busy sky: few boardable ships, ships vanishing up close, all blown up or past the red barrier).
+  Read from the code, NOT tested in game: (1) a leaving ship was destroyed ("extracted") wherever it reached or stalled
+  near its exit, even right beside you; now it holds while within EXTRACT_HIDDEN (25000) of you or your ship (logs
+  "holds off extracting"). (2) Nothing knew the play area: dogfight runs, break-aways and skirmish spawns (14-26 km
+  behind you) could lie past the barrier. Now a play box (station boxes + ship spawn points + PLAY_MARGIN 15000, logged
+  "[rivals] play box") clamps every flyTo target and rejects skirmish spots outside it. The red barrier actor itself
+  isn't read (unknown class): if the box is too big/small, the barrier's class is the next thing to find.
+  (3) Skirmish survivors extracted at once ("won their fight"); with Busy sky's 8 skirmishes that is most ships made
+  and gone. SKIRMISH_WINNERS_STAY = 1 keeps them as ordinary crews (one station, then home). Not added: a minimum
+  count of crewed ships (respawning). Suspected, unconfirmed: ships "disappearing" may also be ambient skirmish
+  ships dying fast (diehard, 4v4) - a Busy sky last_game.log's [rivals] lines would tell.
 
 ## Progression / missions — survey (2026-10-31)
 - All on ASIGISPlayerController (client-side system): StartMission, IncrementMission, IncrementChapterMission,

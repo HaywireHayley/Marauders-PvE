@@ -311,6 +311,12 @@ local CFG = {
     PROVOKE_SECONDS = 4,            -- hit within this long of you firing (and within 1.5 x gun range of you)...
     PROVOKE_CONE = 20,              -- ...while within this many degrees of where you're aiming: they turn on you
     SKIRMISH_HULL = 1,              -- ambient ships' hull x this: their real hull, as when you fight them yourself
+    -- #592 (Busy sky: ships vanished up close, flew past the red barrier, few crewed ships left to board):
+    SKIRMISH_WINNERS_STAY = 1,      -- 1 = a skirmish's survivors stay in the raid as an ordinary crew (one station, then
+                                    -- home) instead of extracting at once; 0 = the old "won their fight" extract
+    EXTRACT_HIDDEN = 25000,         -- a ship never extracts (vanishes) this close to you or your ship: it holds at its exit
+    PLAY_MARGIN = 15000,            -- the play box: every station and ship spawn point, grown by this. Ships' flight targets
+                                    -- are kept inside it and skirmishes start inside it (the map's red barrier isn't read)
     -- Station turrets' aim error (#364): the game's fire routine (exe 0x18aeb63) aims at the target's current spot and adds
     -- a random +-MissRange DEGREES to pitch, yaw and roll. Stock 3 (about +-7 m at their 135 m reach): measured, four
     -- flak nodes took ~4800 hull in 20 s; at 10 none of their shots hit in 20 s. Pods are small: more again.
@@ -970,7 +976,13 @@ local function updateCrew(c, now, place, playerLoc)
         end
         if not tgt then
             Combat.disengage(c, now, "target gone")
-            if c.ambient then Ships.startLeaving(c, "won their fight") end
+            if c.ambient and (CFG.SKIRMISH_WINNERS_STAY or 0) >= 1 and Ships.shipOk(c) then
+                -- #592: survivors join the raid (a crewed ship to board) rather than vanishing at their exit
+                c.ambient, c.diehard, c.stationsLeft = false, false, 1
+                c.state, c.station = "travel", Ships.chooseStation(c)
+                X.log(("[rivals] %s won their fight and stays, heading for %s"):format(Crews.crewLabel(c),
+                    c.station and c.station.name or "?"))
+            elseif c.ambient then Ships.startLeaving(c, "won their fight") end
             return
         end
         local tl = tgt:K2_GetActorLocation()
@@ -1127,7 +1139,12 @@ local function updateCrew(c, now, place, playerLoc)
         if stalled then
             X.log(("[rivals] %s stalled %d m from their exit"):format(Crews.crewLabel(c), math.floor(d / 100)))
         end
-        if not c.exitAt or d < 3000 or stalled then
+        if (not c.exitAt or d < 3000 or stalled) and R.nearYou(shipLoc, CFG.EXTRACT_HIDDEN) then
+            if not c.heldExit then
+                c.heldExit = true
+                X.log(("[rivals] %s holds off extracting: within %d m of you"):format(Crews.crewLabel(c), math.floor(CFG.EXTRACT_HIDDEN / 100)))
+            end
+        elseif not c.exitAt or d < 3000 or stalled then
             Ships.dropTurrets(c)
             R.destroy(c.ship)
             c.ship, c.state = nil, "gone"
@@ -1254,6 +1271,49 @@ end
 -- Called from the director's update on space maps once the navmesh is ready. foot = your on-foot character (also
 -- while you fly: it stands at the helm), home = your ship's interior.
 -- Ambient fights (CFG.SKIRMISH_*): only while you're flying your ship, one at a time.
+-- #592: you, on foot or flying, or your ship within d of p.
+function R.nearYou(p, d)
+    if not p then return false end
+    if valid(S.playerShip) and dist(S.playerShip:K2_GetActorLocation(), p) < d then return true end
+    local pawn = S.pc and valid(S.pc) and S.pc.Pawn
+    return pawn and valid(pawn) and dist(pawn:K2_GetActorLocation(), p) < d or false
+end
+
+-- #592: the play box (stations and ship spawn points, grown by PLAY_MARGIN), worked out once per map; nil without both.
+function R.playBox()
+    if S.playBoxFor == S.stations then return S.playBox end
+    local lo, hi
+    local function add(p, e)
+        e = e or { X = 0, Y = 0, Z = 0 }
+        lo = lo or { X = 1e12, Y = 1e12, Z = 1e12 }
+        hi = hi or { X = -1e12, Y = -1e12, Z = -1e12 }
+        for _, k in ipairs({ "X", "Y", "Z" }) do
+            lo[k] = math.min(lo[k], p[k] - e[k])
+            hi[k] = math.max(hi[k], p[k] + e[k])
+        end
+    end
+    for _, st in ipairs(S.stations or {}) do if st.box then add(st.box.c, st.box.e) end end
+    local nSt = lo and 1 or 0
+    for _, p in ipairs(S.shipSpawns or {}) do add(p) end
+    S.playBoxFor, S.playBox = S.stations, nil
+    if nSt == 0 or not lo then return nil end
+    local m = CFG.PLAY_MARGIN
+    S.playBox = { lo = { X = lo.X - m, Y = lo.Y - m, Z = lo.Z - m }, hi = { X = hi.X + m, Y = hi.Y + m, Z = hi.Z + m } }
+    X.log(("[rivals] play box %.0f,%.0f,%.0f to %.0f,%.0f,%.0f"):format(S.playBox.lo.X, S.playBox.lo.Y, S.playBox.lo.Z,
+        S.playBox.hi.X, S.playBox.hi.Y, S.playBox.hi.Z))
+    return S.playBox
+end
+
+-- #592: p moved inside the play box (p itself when it's inside or there's no box), and whether it was moved.
+function R.inPlay(p)
+    local b = p and R.playBox()
+    if not b then return p, false end
+    local q = { X = math.max(b.lo.X, math.min(b.hi.X, p.X)), Y = math.max(b.lo.Y, math.min(b.hi.Y, p.Y)),
+        Z = math.max(b.lo.Z, math.min(b.hi.Z, p.Z)) }
+    if q.X == p.X and q.Y == p.Y and q.Z == p.Z then return p, false end
+    return q, true
+end
+
 local function skirmishSpot(here, yaw)
     for _ = 1, 12 do
         local off = rnd(CFG.SKIRMISH_BEARING) * (math.random() < 0.5 and -1 or 1)
@@ -1261,7 +1321,8 @@ local function skirmishSpot(here, yaw)
         local fwd, side = rnd(CFG.SKIRMISH_AHEAD), (math.random() * 2 - 1) * CFG.SKIRMISH_SIDE
         local p = { X = here.X + math.cos(a) * fwd - math.sin(a) * side, Y = here.Y + math.sin(a) * fwd + math.cos(a) * side,
             Z = here.Z + math.random(-2500, 2500) }
-        local clear = true
+        local _, outside = R.inPlay(p)
+        local clear = not outside -- #592: not out past the barrier, where nobody can reach them
         for _, st in ipairs(S.stations or {}) do
             if inBox(st.box, p, CFG.SKIRMISH_CLEAR) then clear = false end
             for _, b in ipairs(st.berths or {}) do if b.at and dist(b.at, p) < CFG.SKIRMISH_CLEAR * 2 then clear = false end end

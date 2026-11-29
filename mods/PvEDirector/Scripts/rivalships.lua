@@ -611,6 +611,15 @@ end
 
 local function flyTo(c, at, accept)
     if c.glide then return end -- docking/undocking: R.frame moves the ship
+    -- #592: never steer out of the play box (dogfight runs and break-aways carried ships past the red barrier)
+    local inside, moved = R.inPlay(at)
+    if moved then
+        at = inside
+        if not c.clampLogged then
+            c.clampLogged = true
+            X.log(("[rivals] %s: flight target kept inside the play box"):format(crewLabel(c)))
+        end
+    end
     local ctrl = c.shipCtrl
     -- around anything in the way, and out again when stuck (shipnav.lua)
     local ok0, wp, acc, fresh = pcall(Nav.steer, c, c.ship, at, accept or 300, os.clock(), navIgnore(c), S.watchers)
