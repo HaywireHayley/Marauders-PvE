@@ -2,6 +2,21 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 2 Dec 2026, build 56 (`public-test-20261202.56`)
+
+Linux / Steam Deck: the "Unable to load library steamclient64.dll" box at PLAY should be gone. On build 1 of 17 Nov
+or later, the launcher's orange **!** installs this one for you, keeping your saves (on Linux, run install.sh again).
+
+### Changes
+
+- **Linux/Proton start fixed (#161, PR #624, thanks to the Linux player who traced the root cause):** the box wasn't about
+  steamclient64.dll. UE4SS changes the process's DLL search path when it starts, which Windows tolerates but Wine
+  doesn't, so the game's own steamclient64.dll load failed. On Linux the offline switch now renames those three calls
+  in the game folder's copy of UE4SS.dll to harmless ones. Windows is unchanged.
+
+Tested: the patch gives the exact file the reporter ran successfully under Proton (game started, reached the offline
+backend); unit tests on Windows and WSL. Not tested here under real Proton.
+
 ## Public test, 2 Dec 2026, build 55 (`public-test-20261202.55`)
 
 Soldiers stop chasing you forever: one that can't see you from far off gives up after 25 s. On build 1 of 17 Nov or
