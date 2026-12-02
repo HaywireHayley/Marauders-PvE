@@ -229,11 +229,14 @@ local function cashOf(pc)
     return ok and tonumber(c) or nil
 end
 
-local function spend(pc, amount)
+local function spend(pc, amount, why)
     local cash = cashOf(pc)
-    if not cash or cash < amount then return false, cash end
+    if not cash or cash < amount then
+        X.log(("crew: can't pay %d for %s (cash %s)"):format(amount, why or "?", tostring(cash)))
+        return false, cash
+    end
     pc:TakeCash(amount)
-    X.log(("crew: paid %d (cash %d -> %s)"):format(amount, cash, tostring(cashOf(pc))))
+    X.log(("crew: paid %d for %s (cash %d -> %s)"):format(amount, why or "?", cash, tostring(cashOf(pc))))
     return true
 end
 
@@ -251,7 +254,7 @@ local function hire(pc, key)
     if not r then return "No such recruit" end
     if #D.crew >= CFG.MAX_CREW then return ("Your crew is full (%d): dismiss someone on YOUR CREW first"):format(CFG.MAX_CREW) end
     local fee = CFG.FEE[r.level]
-    local ok, cash = spend(pc, fee)
+    local ok, cash = spend(pc, fee, "hiring " .. r.name)
     if not ok then return ("%s wants %s to sign on; you have %s"):format(r.name, money(fee), cash and money(cash) or "?") end
     table.remove(D.pool, i)
     r.bring = true
@@ -313,7 +316,7 @@ function H.payWages(pc)
     for _, r in ipairs(D.crew) do
         if r.bring then
             local wage = CFG.WAGE[r.level]
-            local paid, cash = spend(pc, wage)
+            local paid, cash = spend(pc, wage, r.name .. "'s wage")
             if paid then
                 D.raid[#D.raid + 1] = r.id
                 X.log(("crew: %s paid %s for this raid"):format(r.name, money(wage)))
@@ -573,9 +576,24 @@ local function build(pc)
     return true
 end
 
+-- Wages of everyone set to come along, against your cash: in the lobby, before launch, so a crewmate who'll stay home
+-- unpaid is visible here and not only in a short message in the raid (#604).
+local function wagesDue()
+    local owed = 0
+    if D.enabled then
+        for _, r in ipairs(D.crew) do
+            if r.bring then owed = owed + CFG.WAGE[r.level] end
+        end
+    end
+    return owed
+end
+
 local function refresh(pc)
     local cash = cashOf(pc)
-    ui.cash:SetText(FText(inLobby and ("$ " .. (cash and money(cash) or "?")) or "in a raid"))
+    local owed = wagesDue()
+    local short = inLobby and cash and owed > cash
+    ui.cash:SetText(FText(inLobby and ("$ " .. (cash and money(cash) or "?")
+        .. (short and ("  (wages $" .. money(owed) .. ": not everyone can come)") or "")) or "in a raid"))
     ui.tabCrew.text:SetText(FText(("YOUR CREW  %d/%d"):format(#D.crew, CFG.MAX_CREW)))
     tint(ui.tabHire, ui.tab == "hire" and C_ACCENT or C_GREY)
     tint(ui.tabCrew, ui.tab == "crew" and C_ACCENT or C_GREY)

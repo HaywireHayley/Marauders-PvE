@@ -792,12 +792,14 @@ function C.update(pc, worldKey)
             or "nobody (none hired, unpaid, or crew off)"))
         -- Crewmates you couldn't pay stayed home: said once you can see the screen (the user took it for a bug: crew
         -- alive, set to come along, and nobody there).
-        S.unpaidNote, S.unpaidAt = X.hire.unpaidNote(), now + 6
+        S.unpaidNote, S.unpaidAt, S.unpaidRepeat = X.hire.unpaidNote(), now + 6, nil
     end
     S.pc = pc
     if S.unpaidNote and now >= S.unpaidAt then
         say(S.unpaidNote)
-        S.unpaidNote = nil
+        -- said twice, 20 s apart: once was easy to miss in the raid's first seconds (#604)
+        S.unpaidRepeat = not S.unpaidRepeat
+        if S.unpaidRepeat then S.unpaidAt = now + 20 else S.unpaidNote = nil end
     end
     local ok, err = pcall(updateBodies, now)
     if not ok then X.log("[crew] update failed: " .. tostring(err)) end
