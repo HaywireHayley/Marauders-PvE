@@ -2,6 +2,18 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 2 Dec 2026, build 54 (`public-test-20261202.54`)
+
+Hotfix: the F9 debug menu works again. Build 53 broke it; sorry about that. On build 1 of 17 Nov or later, the
+launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **F9 debug menu (#609, PR #620, thanks spacedork_ and djbonesdeuce for the quick reports):** pressing F9 did
+  nothing in build 53: a mistake in the new "Spawn a soldier / guard / military" button stopped the menu from drawing.
+  Fixed, and this time tested in game: F9 opens, each enemy type spawns, Freeze AI stops and restarts them.
+- Also checked in game this time: the higher step height from build 53 is active (1.5x).
+
 ## Public test, 2 Dec 2026, build 53 (`public-test-20261202.53`)
 
 Higher step height is on, the F9 menu can spawn the enemy type you pick and freeze the AI, and an optional MG42
