@@ -2,6 +2,28 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 1 Dec 2026, build 52 (`public-test-20261201.52`)
+
+Bots stop shooting you through walls from across the map, the lobby warns when you can't pay your crew, and the bank
+logs every change. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Far shots through cover (#605, PR #614, thanks Skooma Dealer for the report):** past 40 m a soldier only shoots at
+  a foe it can see, and holds fire when it loses sight of you. When you're hurt while a soldier fights you from beyond
+  150 m, the log gets a `[#605]` line (who, how far, whether it could see you, whether its gun was equipped). Please
+  send the report zip if it still happens.
+- **Crew wages and the bank (#604, PR #613, thanks Skooma Dealer):** the crew page's cash line warns in the lobby when
+  the wages of the crew set to come along are more than you have. The "stayed home: wages unpaid" message in the raid
+  now shows twice. `backend/server.log` records every change to your bank (`cash A -> B`), so money that disappears
+  can be traced.
+- **Bullet holes (#514, PR #601):** finding the hole materials no longer scans every object in the game (a ~300 ms
+  hitch on space maps); the materials found are remembered between raids.
+- Docs (PR #602): a one-page summary of how the mod differs from the original game. PR #610 adds the start of climb
+  height (#330); it isn't switched on yet.
+
+Not tested in game: all of the above.
+
 ## Public test, 29 Nov 2026, build 51 (`public-test-20261129.51`)
 
 Busy sky keeps its ships boardable, your ship gets a moment's peace after spawning in space, and K/J hitch less in
