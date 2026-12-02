@@ -2417,6 +2417,12 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   ClientMessage went to the lobby controller a moment before travel, so nobody ever saw it. Now hire.lua keeps the unpaid
   list (H.unpaidNote) and crew.lua says it 6 s into the raid: "Nell and Hollis stayed home: wages of $1,600 unpaid (you
   have $166)". Seen in the log of both test raids. The rule itself (no pay, no crew) is unchanged.
+- Bank at $0, crew stayed home (2026-12-01, #604, code reading only): the mod's only deduction is hire.lua spend()
+  (hire fee, per-raid wages), which refuses rather than overdraw, so it can't zero the bank. The game's own spending
+  (shop, insurance, repairs) only reaches the stand-in's playerstats/cash write, which logged nothing. Now: spend() logs
+  the reason and refusals, the stand-in logs every cash change to server.log ("cash A -> B (+/-N)"), the hire menu's cash
+  line warns when wages due exceed your cash, and the in-raid "stayed home" line is said twice, 20 s apart.
+  Not tested in game.
 - Boarding misses (11-09 log: three interiors loaded during one pod flight, then "That hull had no way in"):
   playerBoarding ran every 0.5 s from update and gave EVERY ship within 150 m an interior, up to PLAYER_BOARD_MAX 4 a
   raid; after that nothing was boardable, and a pod could reach a hull between two looks or before its interior was in,
