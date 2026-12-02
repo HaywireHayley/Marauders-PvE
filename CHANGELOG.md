@@ -2,6 +2,21 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 2 Dec 2026, build 55 (`public-test-20261202.55`)
+
+Soldiers stop chasing you forever: one that can't see you from far off gives up after 25 s. On build 1 of 17 Nov or
+later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Bots lose track of you (#605, PR #622, thanks OPHACKI for the report):** build 52 stopped soldiers shooting at
+  you from past 40 m when they can't see you, but they stayed locked on for good ("never breaks aggro"). Now a soldier
+  that hasn't seen you for 25 s, while you're more than 40 m away and it isn't being hurt, drops the fight and goes
+  back to patrolling; it spots or hears you again as usual. The log says "lost track of its foe".
+
+Tested in game (Spaceport): with you out of sight 70 m away, the guard stopped firing, let go after 25 s, and fought
+again when you came back into view.
+
 ## Public test, 2 Dec 2026, build 54 (`public-test-20261202.54`)
 
 Hotfix: the F9 debug menu works again. Build 53 broke it; sorry about that. On build 1 of 17 Nov or later, the
