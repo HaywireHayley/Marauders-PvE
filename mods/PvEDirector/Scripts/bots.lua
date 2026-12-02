@@ -267,6 +267,14 @@ local function setEnemy(e, pawn)
     if e.reloadUntil and os.clock() < e.reloadUntil then return end -- (reloading: no new reaction time cuts it short)
     -- A knife or truncheon only swings once it's in reach (M.meleeHints): with an enemy set the tree swings at any range.
     if M.isMelee(e) and not e.meleeClose then return end
+    -- #605: the tree fires at its Enemy regardless of sight, so a far foe it can't see was shot through walls from
+    -- across the map. Past CFG.FIRE_BLIND_MAX it needs sight first (combatHints sets it again once it sees).
+    local far = valid(e.bot) and dist(e.bot:K2_GetActorLocation(), pawn:K2_GetActorLocation()) > CFG.FIRE_BLIND_MAX
+    if far and not ctrl:LineOfSightTo(pawn, { X = 0, Y = 0, Z = 0 }, false) then
+        e.blindHeld = pawn
+        return
+    end
+    e.blindHeld = nil
     ctrl.BlackboardComp:SetValueAsObject(FName("Enemy"), pawn)
     ctrl.MyEnemy = pawn
 end
@@ -877,6 +885,13 @@ local function combatHints(e, pawn, playerLoc)
     bb:SetValueAsBool(FName("HasLosToEnemy"), los)
     ctrl.bCanSeePlayer = los
     e.los = los -- trackTargets() keeps LastKnownPlayerPosition current every frame while this holds
+    -- #605: lost sight of a far foe -> hold fire; seen again -> fire again (setEnemy)
+    if los and e.blindHeld == pawn then
+        setEnemy(e, pawn)
+    elseif not los and not e.blindHeld and dist(e.bot:K2_GetActorLocation(), playerLoc) > CFG.FIRE_BLIND_MAX then
+        holdFire(e)
+        e.blindHeld = pawn
+    end
     if los and e.cover and e.cover.state == "peeking" then e.cover.peekSaw = true end
     if los then e.lastSeen = playerLoc end
     local now = os.clock()
@@ -1173,6 +1188,19 @@ local function updateBots(pc)
                 pcall(Voice.say, e, calls[math.random(#calls)])
             end
             if playerHurt and fighting and e.foeEntry == PLAYER and Banter.isTaunter(e) then Banter.taunt(e, now) end
+            -- #605 diagnostics: you were hurt while this soldier fights you from far away. Suspects, not proof (a
+            -- nearer one may have hit you); "equipped=false" points at the silent no-weapon ShootEnemy path.
+            if playerHurt and fighting and e.foeEntry == PLAYER and now >= (raid.farHitLogAt or 0) then
+                local d = dist(here, playerLoc)
+                if d > CFG.FAR_HIT_LOG then
+                    raid.farHitLogAt = now + 2
+                    local gun = e.bot.CurrentWeapon
+                    log(("[#605] hurt while %s fights you at %.0f m, los=%s, gun=%s, equipped=%s, rival=%s"):format(
+                        e.bot:GetFName():ToString(), d / 100, tostring(e.los),
+                        valid(gun) and gun:GetFName():ToString() or "none",
+                        tostring(valid(gun) and gun.MyPawn == e.bot), tostring(e.rival ~= nil)))
+                end
+            end
             e.fighting = fighting and foe ~= nil
             if e.fighting then combatHints(e, foe, foe:K2_GetActorLocation()) end
             if e.fighting then -- every update: how fighting soldiers spend their time (logged with the status line)

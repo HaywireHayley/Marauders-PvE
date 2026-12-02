@@ -28,6 +28,8 @@ local CFG = {
     -- Senses, spotting time, reaction and accuracy come from ai.lua's profiles (soldiers "soldier"/"guard").
     POINT_BLANK = 300,       -- a noise this close starts a fight at once
     PERCEIVE_RANGE = 7000,   -- bots size up hostile bodies (you, other factions) within this range
+    FIRE_BLIND_MAX = 4000,   -- past this a soldier only shoots at a foe it can see (#605: shots through walls from afar)
+    FAR_HIT_LOG = 15000,     -- log "[#605]" suspects when you're hurt while a soldier fights you from beyond this
     ANIM_FAR = 6000,         -- bots farther than this from the camera animate the engine's cheap way (not drawn = no pose)
     ANIM_HZ = 30,            -- animate() calls a second for a bot within ANIM_FAR of the camera (we set rates and targets;
                              -- the engine animates between our writes, so 30 doesn't snap)...
