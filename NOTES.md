@@ -6247,3 +6247,14 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   times a raid, 30 s apart, whether or not anything was missing. Now: it rescans only while a family the pool's
   surfaces use (SURF) is missing; the found materials' paths are kept for the session, and later raids look them up
   with StaticFindObject (38 lookups) and scan only if one is gone. Only luacheck run.
+
+## Far hits through cover, no gunshot (2026-12-01, #605, code reading only)
+- Spotting needs sight within PERCEIVE_RANGE (70 m), but once engaged nothing capped range or sight: setEnemy set the
+  BB Enemy / MyEnemy unconditionally and the tree "shoots at its Enemy regardless of sight". A fight ended only when
+  the foe died. Bots whose gun was never ServerEquipWeapon'd shoot through native ShootEnemy with no sound or tracer
+  (see the bot weapons section), which fits "no gunshot sound".
+- Now (bots.lua): past CFG.FIRE_BLIND_MAX (40 m) a soldier sets its Enemy only with LineOfSightTo; combatHints holds
+  fire when it loses sight of a far foe (e.blindHeld) and sets the Enemy again once it sees. When you're hurt while a
+  soldier fights you from beyond CFG.FAR_HIT_LOG (150 m), the log gets a "[#605]" line (name, distance, los, gun,
+  equipped = gun.MyPawn is the bot, rival), at most every 2 s. Not tested in game; 40 m is a guess.
+
