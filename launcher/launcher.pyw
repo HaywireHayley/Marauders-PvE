@@ -1270,7 +1270,8 @@ class App(tk.Tk):
         tk.Label(d.body, wraplength=wrap(520), text="Makes one zip on your Desktop with the logs from your last game, for a Discord post or a "
                  "GitHub issue. Your Windows user name, Steam IDs and in-game name are taken out first.",
                  bg=PANEL, fg=TEXT, font=font(11), justify="left").pack(anchor="w")
-        with_save = tk.BooleanVar(value=False)
+        cur = self.current()
+        with_save = tk.BooleanVar(value=bool(cur and cur.get("damaged")))  # (#555) a damaged save is what's needed
         with_dump = tk.BooleanVar(value=True)
         for text, var in (("Include the selected save (helps with stash and progress problems)", with_save),
                           ("Include the last crash dump (helps most with crashes; it holds part of the game's memory)", with_dump)):

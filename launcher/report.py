@@ -89,6 +89,9 @@ def build(root, game_folder, save_dir=None, crash=True, out_dir=None):
     if save_dir:
         texts["save/state.json"] = os.path.join(save_dir, "state.json")
         texts["save/meta.json"] = os.path.join(save_dir, "meta.json")
+        # (#555) a save shown as DAMAGED: the copies that could explain it, whatever state they're in
+        for extra in ("before-last-raid.json", "state.damaged.json", "state.json.bak", "state.json.tmp"):
+            texts["save/" + extra] = os.path.join(save_dir, extra)
     included = []
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for name, src in texts.items():
@@ -105,6 +108,15 @@ def build(root, game_folder, save_dir=None, crash=True, out_dir=None):
             if crash and os.path.isfile(dmp):
                 z.write(dmp, "crash/UE4Minidump.dmp")
                 included.append("crash dump")
+        if save_dir and os.path.isdir(save_dir):  # (#555) every file's size and time, even ones not included
+            listing = []
+            for f in sorted(os.listdir(save_dir)):
+                p = os.path.join(save_dir, f)
+                if os.path.isfile(p):
+                    listing.append(f"{f}  {os.path.getsize(p)} bytes  "
+                                   f"{datetime.fromtimestamp(os.path.getmtime(p)).isoformat(timespec='seconds')}")
+            z.writestr("save/files.txt", "".join(x + "\n" for x in listing))
+            included.append("save file list")
         info = {"made": stamp, "windows": platform.platform(), "python": sys.version.split()[0], "files": included}
         z.writestr("about.json", json.dumps(info, indent=1))
     return path, included
