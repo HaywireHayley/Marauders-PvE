@@ -6265,3 +6265,13 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   Logs "[#509] per-shot cue cleared". Not tried in game: a nil sound may fault natively, hence off by default.
 - #330: climb.lua is now ticked from main.lua next to fov; features CLIMB_HEIGHT defaults to 1.5 (MaxStepHeight x1.5),
   F10 "Step height" 1-2. Not tested in game; doesn't change the native vault height.
+
+## F9: spawn a chosen enemy type, freeze AI (2026-12-01, #609)
+- debugactions.lua: "Spawn a <soldier|guard|military>" (bots.lua KINDS, now exported; spawnBot takes an optional kind),
+  "Next enemy type" cycles it, "Freeze AI" toggles Bots.frozen. The freeze reuses M.parked's park (dilation 0, movement
+  and mesh ticks off, holdFire) for every bot but your crew; it lands on each bot's next update. Turning it off lets
+  the usual park checks unpark nearby bots. Not tested in game (rival bodies' own loops not audited).
+- #464 (trader grid) researched, not done: bridge/out.txt shows SHOPMainCon has its own StashScroll (NOTES' "no
+  ScrollBox" checked only the parents). Candidate: a pve_shop_rows export like pve_stash_rows for the "Shop" key of
+  InventoryContainerSizes, then rebuild the Transient SHOPMainCon grid like lobby.lua does the stash. Unverified that
+  the shop reads that key.

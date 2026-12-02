@@ -111,8 +111,8 @@ local function arm(bot, ctrl)
     return ctrl
 end
 
-local function spawnBot(pc, at, yaw)
-    local kind = pickKind()
+local function spawnBot(pc, at, yaw, kind) -- kind: a KINDS entry (the debug menu's pick, #609), else weighted random
+    kind = kind or pickKind()
     local cls = lib(kind.path)
     if not valid(cls) then kind = KINDS[1] cls = lib(kind.path) end
     local bot = lib("/Script/AIModule.Default__AIBlueprintHelperLibrary"):SpawnAIFromClass(pc, cls, lib(TREE),
@@ -232,8 +232,24 @@ end
 -- 85% of that, or hurt, it's unparked: updateBots' own wake() branch (dilation below 1) brings it back as it does a
 -- bot the game put to sleep. Returns true while e is parked.
 function M.parked(e, at)
-    local busy = e.rival or e.crewmate or e.fighting or e.inCombat or e.alert or e.investigate
     local here = e.updAt or e.bot:K2_GetActorLocation()
+    -- Debug freeze (F9, #609): every soldier but your crew is parked where it stands, whatever it's doing; once it's
+    -- off, the checks below unpark the ones near you as usual.
+    if M.frozen and not e.crewmate then
+        if not e.parked then
+            e.parked, e.lastAt = true, here
+            pcall(M.holdFire, e)
+            pcall(function()
+                e.ctrl:StopMovement()
+                e.bot.CustomTimeDilation = 0
+                e.ctrl.CustomTimeDilation = 0
+                e.bot.CharacterMovement:SetComponentTickEnabled(false)
+                e.bot.Mesh:SetComponentTickEnabled(false)
+            end)
+        end
+        return true
+    end
+    local busy = e.rival or e.crewmate or e.fighting or e.inCombat or e.alert or e.investigate
     if e.parked then
         local hurt = e.hp ~= nil and (e.bot.Health or 0) < e.hp
         if busy or hurt or (CFG.PARK_RANGE or 0) <= 0 or (at and dist(here, at) < CFG.PARK_RANGE * 0.85) then
@@ -1531,6 +1547,7 @@ local function spawnQueued(pc)
 end
 
 M.PLAYER = PLAYER
+M.KINDS = KINDS -- the debug menu's enemy picker (#609)
 M.arm, M.engage, M.spawnBot, M.spawnRaidBots = arm, engage, spawnBot, spawnRaidBots
 M.holdFire = holdFire -- crew.lua, when it ends a fight itself (#518)
 M.updateBots, M.trackTargets, M.spawnGarrison, M.spawnQueued = updateBots, trackTargets, spawnGarrison, spawnQueued
