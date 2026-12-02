@@ -790,6 +790,8 @@ local function onTick(ctx)
         end
         ok, err = ppcall("fov", require("fov").tick, ticker, valid) -- field of view and aim zoom (#328)
         if not ok and not raid.fovFailed then raid.fovFailed = true log("fov failed: " .. tostring(err)) end
+        ok, err = ppcall("climb", require("climb").tick, ticker, valid) -- step height (#330)
+        if not ok and not raid.climbFailed then raid.climbFailed = true log("climb failed: " .. tostring(err)) end
         ok, err = ppcall("gatetext", RaidTime.frame)
         if not ok and not raid.gateTextFailed then raid.gateTextFailed = true log("space gate countdown failed: " .. tostring(err)) end
         ok, err = ppcall("minimap", Minimap.tick, ticker)
@@ -1422,6 +1424,22 @@ local NOISE_GAP, lastNoise = 0.2, {} -- shooter address -> time of its last guns
 RegisterHook("/Script/RaidGame.RaidWeapon:ServerMultiSimulateWeaponFire", function(ctx)
     local w = ctx:get()
     local owner = w.MyPawn
+    -- #509 (F10 MG42_SOUND_FIX, off by default): pvepatch runs the per-shot fire cosmetics on the authority, so a looped
+    -- gun plays its burst cue (several recorded shots) on every bullet on top of its loop. Once per weapon, clear that
+    -- per-shot cue; guns whose loop and single cue are the same (shotguns, StG) are left alone. Untested in game.
+    if nativeFireFx and raid and require("features").MG42_SOUND_FIX == 1 then
+        raid.loopFixed = raid.loopFixed or {}
+        local addr = w:GetAddress()
+        if not raid.loopFixed[addr] then
+            raid.loopFixed[addr] = true
+            pcall(function()
+                if w.bLoopedFireSound and valid(w.FireLoopSound) and w.FireLoopSound ~= w.FireSound then
+                    w.ShootSoundToUse = nil
+                    log("[#509] per-shot cue cleared on a looped gun")
+                end
+            end)
+        end
+    end
     botClass = botClass or lib("/Script/RaidGame.RaidBot")
     local hasOwner = valid(owner)
     local isBot = hasOwner and owner:IsA(botClass)

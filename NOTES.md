@@ -6258,3 +6258,10 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   soldier fights you from beyond CFG.FAR_HIT_LOG (150 m), the log gets a "[#605]" line (name, distance, los, gun,
   equipped = gun.MyPawn is the bot, rival), at most every 2 s. Not tested in game; 40 m is a guess.
 
+
+## MG42 sound flag and climb height switched on (2026-12-01, #509, #330)
+- #509: main.lua's ServerMultiSimulateWeaponFire hook, behind features MG42_SOUND_FIX (default 0), clears
+  ShootSoundToUse once per looped weapon (bLoopedFireSound, FireLoopSound ~= FireSound) when pvepatch's fire FX are on.
+  Logs "[#509] per-shot cue cleared". Not tried in game: a nil sound may fault natively, hence off by default.
+- #330: climb.lua is now ticked from main.lua next to fov; features CLIMB_HEIGHT defaults to 1.5 (MaxStepHeight x1.5),
+  F10 "Step height" 1-2. Not tested in game; doesn't change the native vault height.
