@@ -2,6 +2,26 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 2 Dec 2026, build 53 (`public-test-20261202.53`)
+
+Higher step height is on, the F9 menu can spawn the enemy type you pick and freeze the AI, and an optional MG42
+sound fix is ready to try. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you,
+keeping your saves.
+
+### Changes
+
+- **Step height (#330, PRs #610 and #616):** you walk up steps and ledges 1.5x as tall without jumping. F10
+  > Features > "Step height" sets it from 1 (the game's) to 2. The vault itself is unchanged.
+- **MG42 sound (#509, PR #616):** the MG42 plays 4-6 shot sounds for each bullet. A fix is in, but **off** until
+  someone tries it: F10 > Features > "MG42: one shot sound per bullet". If the game crashes when you fire with it
+  on, please send the report zip.
+- **F9 debug menu (#609, PR #617, thanks spacedork_):** "Spawn a soldier / guard / military" with "Next enemy type"
+  to pick which, and "Freeze AI": every soldier but your crew stops moving and shooting until you turn it off.
+- **Report a problem (#555, PR #618):** when the selected save shows DAMAGED, "Include the selected save" starts
+  ticked, and the zip now carries its backup copies and a list of its files, so we can see what broke it.
+
+Not tested in game: all of the above.
+
 ## Public test, 1 Dec 2026, build 52 (`public-test-20261201.52`)
 
 Bots stop shooting you through walls from across the map, the lobby warns when you can't pay your crew, and the bank
