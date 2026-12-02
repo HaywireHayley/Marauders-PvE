@@ -908,6 +908,7 @@ local function combatHints(e, pawn, playerLoc)
         holdFire(e)
         e.blindHeld = pawn
     end
+    e.blindSince = e.blindHeld and (e.blindSince or os.clock()) or nil
     if los and e.cover and e.cover.state == "peeking" then e.cover.peekSaw = true end
     if los then e.lastSeen = playerLoc end
     local now = os.clock()
@@ -1091,6 +1092,14 @@ local function updateBots(pc)
             end
             if fighting and not routed then
                 pcall(Care.step, e, now, hp, fighting, holdFire, here, playerLoc, e.foeEntry == PLAYER)
+            end
+            -- #605 (tested 2 Dec: out of sight past 40 m it held fire, but "fighting" for good): a foe far off and unseen
+            -- for CFG.LOSE_TRACK seconds is let go; the bot is back to patrolling and will spot or hear you as usual.
+            if fighting and e.blindSince and now - e.blindSince > CFG.LOSE_TRACK and not hurt then
+                log(("%s lost track of its foe (unseen %.0f s)"):format(e.bot:GetFName():ToString(), now - e.blindSince))
+                e.inCombat, e.foeEntry, e.cover, e.alert, e.blindHeld, e.blindSince = false, nil, nil, nil, nil, nil
+                fighting = false
+                pcall(function() holdFire(e) end)
             end
             if routed and (fighting or e.alert or e.investigate) then
                 e.inCombat, e.foeEntry, e.cover, e.alert, e.investigate = false, nil, nil, nil, nil

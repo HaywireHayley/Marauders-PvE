@@ -6275,3 +6275,8 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   ScrollBox" checked only the parents). Candidate: a pve_shop_rows export like pve_stash_rows for the "Shop" key of
   InventoryContainerSizes, then rebuild the Transient SHOPMainCon grid like lobby.lua does the stash. Unverified that
   the shop reads that key.
+- Tested in game (2026-12-02, Spaceport_01, bridge/t605.lua: player hp 100000, a guard spawned 15 m ahead, then the
+  player moved 70 m back out of sight): before, the guard held fire past 40 m (no hits) but stayed "fighting" for good,
+  the Discord "never breaks aggro". Now combatHints stamps e.blindSince while blindHeld, and after CFG.LOSE_TRACK (25 s)
+  unseen and unhurt the bot drops the fight ("lost track of its foe"), back to patrolling; brought back 15 m in front
+  of it, it engaged and hit again. (The ~15k hp drop in both runs came at the teleport: fall damage, no bot had sight.)
