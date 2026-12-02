@@ -218,8 +218,10 @@ class Folder:
     def offline(self):
         self.backups()
         ue4ss = os.path.join(ROOT, "tools", "ue4ss")
-        for name in ("dwmapi.dll", "UE4SS.dll"):
-            shutil.copy2(os.path.join(ue4ss, name), self.bin)
+        shutil.copy2(os.path.join(ue4ss, "dwmapi.dll"), self.bin)
+        shutil.copy2(os.path.join(ue4ss, "UE4SS.dll"), self.bin)
+        if LINUX:
+            patch_ue4ss_for_wine(os.path.join(self.bin, "UE4SS.dll"))
         shutil.copy2(os.path.join(ROOT, "config", "UE4SS-settings.ini"), self.bin)
         mods = os.path.join(self.bin, "Mods")
         if os.path.exists(mods):
@@ -396,6 +398,72 @@ def chosen_save():
     if sid in ids:
         return sid
     return ids[0] if ids else None  # listing() is newest-played first
+
+
+# #161: UE4SS's init calls SetDefaultDllDirectories/AddDllDirectory, which under Wine breaks the game's own later
+# LoadLibraryExW("steamclient64.dll") ("Unable to load library" box). Same as UE4SS issue #345. The game folder's copy
+# gets these KERNEL32 imports renamed to harmless no-ops (names no longer than the originals, written after the 2-byte
+# hint). Found and tested under Proton by a player (2026-12-02).
+WINE_IMPORT_SWAPS = {b"SetDefaultDllDirectories": b"GetCurrentProcess", b"AddDllDirectory": b"GetStdHandle",
+                     b"RemoveDllDirectory": b"GetCurrentProcess"}
+
+
+def pe_import_name_offsets(data, dll=b"KERNEL32.DLL"):
+    """{import name: file offset of the name string} for one DLL's by-name imports in a PE32+ image."""
+    import struct
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe:pe + 4] != b"PE\0\0":
+        raise ValueError("not a PE file")
+    nsec, opt_size = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+    opt = pe + 24
+    if struct.unpack_from("<H", data, opt)[0] != 0x20B:
+        raise ValueError("not PE32+")
+    imp_rva = struct.unpack_from("<I", data, opt + 112 + 8)[0]  # data directory 1: imports
+    secs = [struct.unpack_from("<IIII", data, opt + opt_size + i * 40 + 8) for i in range(nsec)]
+
+    def off(rva):
+        for vsize, va, raw_size, raw in secs:
+            if va <= rva < va + max(vsize, raw_size):
+                return raw + rva - va
+        raise ValueError(f"RVA {rva:#x} outside the sections")
+    found = {}
+    d = off(imp_rva)
+    while True:
+        ilt, _, _, name_rva, iat = struct.unpack_from("<IIIII", data, d)
+        if not name_rva:
+            return found
+        n = off(name_rva)
+        if data[n:data.index(b"\0", n)].upper() == dll:
+            t = off(ilt or iat)
+            while True:
+                entry = struct.unpack_from("<Q", data, t)[0]
+                if not entry:
+                    break
+                if not entry >> 63:
+                    s = off(entry & 0x7FFFFFFF) + 2  # skip the hint
+                    found[data[s:data.index(b"\0", s)]] = s
+                t += 8
+        d += 20
+
+
+def patch_ue4ss_for_wine(path):
+    """Rename UE4SS.dll's DLL-search-path imports in place (see WINE_IMPORT_SWAPS). Logs what it did; never raises."""
+    try:
+        with open(path, "rb") as f:
+            data = bytearray(f.read())
+        names = pe_import_name_offsets(bytes(data))
+        done = []
+        for old, new in WINE_IMPORT_SWAPS.items():
+            if old in names:
+                s = names[old]
+                data[s:s + len(old)] = new + b"\0" * (len(old) - len(new))
+                done.append(old.decode())
+        if done:
+            with open(path, "wb") as f:
+                f.write(data)
+        say(f"  UE4SS.dll for Wine: {', '.join(done) or 'nothing to change'} (#161)")
+    except (OSError, ValueError, IndexError) as e:
+        say(f"  couldn't patch UE4SS.dll for Wine: {e}")
 
 
 class Stop(Exception):

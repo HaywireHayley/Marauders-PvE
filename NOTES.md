@@ -5637,6 +5637,17 @@ Stacked on the Lua hot-paths branch (PR #377). Behaviour meant to be unchanged.
   launch option as typed, probably) and game_command swapped the first RaidGame.exe, so the game ran with Steam's chain
   as arguments: that's the error box. game_command now runs only the last whole command and says so in the log.
   Tested by test_pvemode.py; not under real Proton.
+- 2026-12-02, root cause (a player's report, CachyOS, Wineland 11.0; same on every Proton): the box comes from UE4SS,
+  not steamclient. UE4SS's init calls SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) + AddDllDirectory
+  (UE4SS issue #345, same "steamclient64.dll" box in other UE4SS games on Deck); Wine's loader then fails the game's own
+  LoadLibraryExW("steamclient64.dll", LOAD_WITH_ALTERED_SEARCH_PATH). The player renamed UE4SS.dll's three KERNEL32
+  imports (SetDefaultDllDirectories, AddDllDirectory, RemoveDllDirectory -> GetCurrentProcess / GetStdHandle /
+  GetCurrentProcess; the name starts after the 2-byte hint, writing over the hint corrupts the next names) and the game
+  started, with server.log answering /v2/account etc. for the first time. Folder.offline() now does that rename to the
+  game folder's copy on Linux (patch_ue4ss_for_wine; tools/ue4ss stays stock, Windows untouched). Our patch gives the
+  player's exact file (sha256 205bcc58..., 51 bytes). Caveat: a UE4SS C++ mod needing AddDllDirectory for its deps
+  would fail to load them; ours are Lua. The steamclient64.dll move-aside (above) is left as it was: the player's
+  working run had it too. Not tested here under Proton.
 
 ## Mod keys off the game's voice lines (2026-11-24)
 - The game binds Voice01-08 to F1-F8 (Saved/Config/WindowsNoEditor/Input.ini ActionMappings); NPCs react to those lines
