@@ -118,6 +118,20 @@ class Command(unittest.TestCase):
         self.assertEqual(pvemode.dll_overrides(None), "dwmapi=n,b")
         self.assertEqual(pvemode.dll_overrides("d3d11=n;dwmapi=b"), "d3d11=n;dwmapi=n,b")
 
+    @unittest.skipUnless(HAVE_UE4SS, "needs tools/ue4ss")
+    def test_ue4ss_patched_for_wine(self):
+        src = os.path.join(pvemode.ROOT, "tools", "ue4ss", "UE4SS.dll")
+        with tempfile.TemporaryDirectory() as tmp:
+            dll = os.path.join(tmp, "UE4SS.dll")
+            shutil.copy2(src, dll)
+            with open(src, "rb") as f:
+                before = pvemode.pe_import_name_offsets(f.read())
+            pvemode.patch_ue4ss_for_wine(dll)
+            with open(dll, "rb") as f:
+                after = pvemode.pe_import_name_offsets(f.read())
+        self.assertFalse([n for n in after if b"DllDirector" in n])
+        self.assertEqual(set(before) - set(pvemode.WINE_IMPORT_SWAPS), set(after))
+
 
 @unittest.skipUnless(HAVE_UE4SS, "needs tools/ue4ss (set up by scripts/setup-dev.ps1)")
 class Switch(unittest.TestCase):
