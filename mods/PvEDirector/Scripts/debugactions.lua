@@ -51,8 +51,6 @@ end
 -- refresh() asks every button at once: one FindFirstOf (it walks every object) serves them all for a second
 local footPc, footPcAt = nil, -math.huge
 local spawnKind = 1 -- the F9 menu's enemy type, an index into Bots.KINDS (#609)
-local KIND_NAMES = { BotPawn_C = "soldier", BotPawnGuard_C = "guard", BotPawnMilitary_C = "military" }
-local function kindName() local p = Bots.KINDS[spawnKind].path return KIND_NAMES[p:match("([%w_]+)$")] or p:match("([%w_]+)$") end
 local function onFootIn(kind)
     local now = os.clock()
     if now - footPcAt > 1 or not valid(footPc) then footPc, footPcAt = FindFirstOf("PlayerController"), now end
@@ -64,6 +62,13 @@ function M.init(ctx)
     log, valid, Aux = ctx.log, ctx.valid, ctx.aux
     local lib, CFG, RAID_OPTS, Rivals = ctx.lib, ctx.CFG, ctx.RAID_OPTS, ctx.rivals
     local Bots, Loadout = ctx.bots, ctx.loadout
+    -- (#609 hotfix: this was at the top level, where Bots is nil, so drawing the F9 menu threw and the menu was gone)
+    local KIND_NAMES = { BotPawn_C = "soldier", BotPawnGuard_C = "guard", BotPawnMilitary_C = "military" }
+    local function kindName()
+        local k = Bots and Bots.KINDS and Bots.KINDS[spawnKind]
+        local n = k and k.path:match("([%w_]+)$") or "?"
+        return KIND_NAMES[n] or n
+    end
     Debug.init({ log = log, valid = valid, lib = lib, menuClosed = ctx.menuClosed, actions = {
         { id = "god", label = function() return "God mode: " .. (godMode() and "ON" or "off") end,
           help = "You can't be hurt. Stays on until you turn it off",
