@@ -6291,3 +6291,18 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   the Discord "never breaks aggro". Now combatHints stamps e.blindSince while blindHeld, and after CFG.LOSE_TRACK (25 s)
   unseen and unhurt the bot drops the fight ("lost track of its foe"), back to patrolling; brought back 15 m in front
   of it, it engaged and hit again. (The ~15k hp drop in both runs came at the teleport: fall damage, no bot had sight.)
+
+## Upscaling: TAAU, sharpen, render scale, motion blur (2026-12-05, #628; upscale.lua)
+- Game defaults read live (UE 4.26, lobby): r.ScreenPercentage 100 (sg.ResolutionQuality 100), r.DefaultFeature.AntiAliasing 2
+  (TAA), r.PostProcessAAQuality 4, r.TemporalAA.Upsampling 0, r.TemporalAA.Algorithm 0, r.Tonemapper.Sharpen 0,
+  r.TemporalAACurrentFrameWeight 0.04, r.TemporalAASamples 8, r.Upscale.Quality 3, r.MotionBlurQuality 4.
+  `KismetSystemLibrary:GetConsoleVariableFloatValue(name)` reads any cvar from Lua.
+- Compared in game (Space_Alpha ship interior, 1600x900, screenshots): 67 % with the game's spatial upscale left speckles
+  on thin highlights; 67 % + TAAU was clean; Sharpen 0.8 visibly crisped native 100 %. FPS ~88 either way on this PC
+  (frame-limited), so the 67 % gain wasn't measured.
+- upscale.lua sets them from features.lua (TAAU 1, SHARPEN 0.5, RENDER_SCALE 0 = the game's slider, MOTION_BLUR 1) once
+  a second, changes only, from the director's onTick (title screen, lobby and raids). Console-set values outrank the
+  game's own settings and survive map travel (verified). Setting one back to the game's own sends the value read before
+  the first change (verified for all four). RENDER_SCALE > 0 overrides the game's slider until a restart.
+- Testing hook: bridge/menu_toggle "set Features:<KEY> <value>" (ids are "<tab>:<key>").
+- Not tried: third-party upscalers (OptiScaler FSR/XeSS/DLSS), ReShade CAS, r.TemporalAA.Algorithm 1 (Gen5 TAA).
