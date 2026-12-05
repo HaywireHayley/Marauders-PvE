@@ -6291,3 +6291,32 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   the Discord "never breaks aggro". Now combatHints stamps e.blindSince while blindHeld, and after CFG.LOSE_TRACK (25 s)
   unseen and unhurt the bot drops the fight ("lost track of its foe"), back to patrolling; brought back 15 m in front
   of it, it engaged and hit again. (The ~15k hp drop in both runs came at the teleport: fall damage, no bot had sight.)
+
+## Upscaling: TAAU, sharpen, render scale, motion blur (2026-12-05, #628; upscale.lua)
+- Game defaults read live (UE 4.26, lobby): r.ScreenPercentage 100 (sg.ResolutionQuality 100), r.DefaultFeature.AntiAliasing 2
+  (TAA), r.PostProcessAAQuality 4, r.TemporalAA.Upsampling 0, r.TemporalAA.Algorithm 0, r.Tonemapper.Sharpen 0,
+  r.TemporalAACurrentFrameWeight 0.04, r.TemporalAASamples 8, r.Upscale.Quality 3, r.MotionBlurQuality 4.
+  `KismetSystemLibrary:GetConsoleVariableFloatValue(name)` reads any cvar from Lua.
+- Compared in game (Space_Alpha ship interior, 1600x900, screenshots): 67 % with the game's spatial upscale left speckles
+  on thin highlights; 67 % + TAAU was clean; Sharpen 0.8 visibly crisped native 100 %. FPS ~88 either way on this PC
+  (frame-limited), so the 67 % gain wasn't measured.
+- upscale.lua sets them from features.lua (TAAU 1, SHARPEN 0.5, RENDER_SCALE 0 = the game's slider, MOTION_BLUR 1) once
+  a second, changes only, from the director's onTick (title screen, lobby and raids). Console-set values outrank the
+  game's own settings and survive map travel (verified). Setting one back to the game's own sends the value read before
+  the first change (verified for all four). RENDER_SCALE > 0 overrides the game's slider until a restart.
+- Testing hook: bridge/menu_toggle "set Features:<KEY> <value>" (ids are "<tab>:<key>").
+- The game renders with D3D11 (d3d11.dll loaded, no D3D12) and ships no DLSS, FSR or XeSS plugin.
+- OptiScaler 0.9.5 (2026-12-05, installed as dxgi.dll beside UE4SS's dwmapi.dll, offline folder): it loads and its menu
+  (Insert) opens, but it says to pick DLSS or XeSS in the game's options first: it only swaps an upscaler the game
+  already feeds, and there is none (nvngx_dlss missing, no FSR hooks). Frame generation needs DX12 or an upscaler input.
+  All it adds here is an FPS limit, mipmap bias and forced anisotropic filtering. Not useful; no FSR/XeSS for this game.
+- ReShade 6.8.0 + SweetFX CAS.fx (same day, dxgi.dll): loads alongside UE4SS, compiles CAS, works in raids. CAS 1.0 is
+  a subtler sharpen than r.Tonemapper.Sharpen 0.8 (screenshot comparison, ship interior); nothing it does for sharpness
+  that the built-in setting doesn't. Fine for players who want ReShade's other filters; it takes the dxgi.dll slot, so
+  it can't share it with OptiScaler.
+- DirectX 12 (same day): the exe has D3D12RHI; `-dx12` (launch-offline.ps1 forwards args) loads d3d12.dll + D3D12Core.dll
+  and renders title, lobby and raid. stat unit, same spot in the ship: DX11 frame/GPU 11.17/11.20 ms, draw 5.04, RHIT
+  3.02; DX12 11.15/11.16, draw 4.14, RHIT 2.51 (GPU-bound PC, same FPS). Long-play stutter (PSO compiles) untested;
+  launcher option tracked in #648. OptiScaler on DX12: same "select DLSS or XeSS" message, FG inputs need the game's
+  upscaler, so nothing gained.
+- Not tried: r.TemporalAA.Algorithm 1 (Gen5 TAA).

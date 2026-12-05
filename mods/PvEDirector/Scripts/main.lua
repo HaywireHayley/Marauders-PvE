@@ -664,6 +664,9 @@ local function onTick(ctx)
     local me = ctx:get()
     local meAddr = me:GetAddress()
     if tick.remote and tick.remote[meAddr] then return end
+    -- upscaling, sharpen, render scale, motion blur from F10 (#628): compared once a second, changes only
+    local oku, erru = pcall(require("upscale").tick, me, log)
+    if not oku and not tick.upscaleFailed then tick.upscaleFailed = true log("upscale failed: " .. tostring(erru)) end
     -- Only a controller can be a joiner's: the lobby widget ticker (MM_CoreMissions_C) has no IsLocalController, and
     -- UE4SS hands back a null object for it, whose call errors natively even inside pcall (#297). Asked once per object.
     tick.isPc = tick.isPc or {}
