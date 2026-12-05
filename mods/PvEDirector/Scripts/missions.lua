@@ -364,10 +364,12 @@ end
 function M.version() return S and S.ver or 0 end
 
 -- Skip the current Zero to Hero step (#440, F9 menu): some chapter steps wait on events that never happen offline.
--- The chapter state is never written from Lua: the step's own event goes through Client_CheckMissionEvent, so its
--- progress, the next step and the rewards take the game's own path. Kill / Destroy / Raid and the rest count +1 per
--- event (sent need - progress times); Guard (6) counts 1 a second while bInChapterVolume is set, so the flag is set and
--- one event starts its timer; Inspect (5) only counts while Use is held at the object, so it isn't skipped here.
+-- The chapter state is never written from Lua: the game's own SIGISPlayerController functions do it. IncrementChapterMission
+-- adds 1 to the step's progress (sent need - progress times), then CollectChapterMission hands it in: next step, rewards
+-- (XP, faction, points) and the save, as the lobby's collect does. Before #630 the skip sent the step's own event
+-- instead, which refused every step without actor tags (the Retrieve steps, type 1: the item is in ContractRequiredItem)
+-- and couldn't count weapon steps (type 7: the game checks the gun in your hands, e.g. the SVT step). Verified in game
+-- (2026-12-05, chapter A step 1, retrieve 3 JunkScrap): 0/3 -> 3/3, collect -> step 2 with XP/faction/points written.
 local function chapterStep(pc)
     local gi = require("cache").gameInstance() -- (pc:GetGameInstance() throws from Lua)
     if not valid(gi) then return nil end
@@ -402,32 +404,20 @@ function M.skipChapterStep()
     if not ok or not st then return "No chapter step to skip" end
     local what = ("chapter %s step %d (type %s, %s/%s, tags %s)"):format(st.chapter, st.stage + 1, tostring(st.type),
         tostring(st.progress), tostring(st.need), table.concat(st.tags, ","))
-    local tag = st.tags[1]
-    if not tag or tag == "" or tag == "None" then
-        X.log("[missions] skip: no tag on " .. what)
-        return "This step has no tag: can't skip"
-    end
-    if st.type == 5 then
-        X.log("[missions] skip: inspect step, not skipped: " .. what)
-        return "Inspect step: hold Use at it instead"
-    end
-    if st.type == 6 then
-        pcall(function() pc.bInChapterVolume = true end)
-        local okE, err = pcall(function() pc:Client_CheckMissionEvent(FName(tag), 6) end)
-        X.log(("[missions] skip: Guard %s sent for %s (%s)"):format(tag, what, okE and "ok" or tostring(err)))
-        if not okE then return "Event failed (see log)" end
-        return ("Holding: done in about %d s"):format(math.max(0, (st.need or 0) - (st.progress or 0)))
-    end
-    local n = math.max(1, math.min(100, (st.need or 1) - (st.progress or 0)))
+    local n = math.max(0, math.min(1000, (st.need or 0) - (st.progress or 0)))
     for _ = 1, n do
-        local okE, err = pcall(function() pc:Client_CheckMissionEvent(FName(tag), st.type) end)
-        if not okE then
-            X.log("[missions] skip: event failed: " .. tostring(err))
-            return "Event failed (see log)"
+        local okI, err = pcall(function() pc:IncrementChapterMission() end)
+        if not okI then
+            X.log("[missions] skip: increment failed: " .. tostring(err) .. " on " .. what)
+            return "Skip failed (see log)"
         end
     end
-    X.log(("[missions] skip: sent %s x%d for %s"):format(tag, n, what))
-    return ("Step %d: sent %d event(s)"):format(st.stage + 1, n)
+    local okC, errC = pcall(function() pc:CollectChapterMission() end)
+    local after = chapterStep(pc)
+    X.log(("[missions] skip: +%d and collect on %s -> step %s (%s)"):format(n, what,
+        after and tostring(after.stage + 1) or "?", okC and "ok" or tostring(errC)))
+    if not okC then return "Collect failed (see log)" end
+    return ("Skipped step %d: now on step %s"):format(st.stage + 1, after and tostring(after.stage + 1) or "?")
 end
 
 local TURRET_DEATH ="/Script/RaidGame.RaidSubNodeActor_Turret:NetOnDeathEvent"
