@@ -6319,4 +6319,14 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   3.02; DX12 11.15/11.16, draw 4.14, RHIT 2.51 (GPU-bound PC, same FPS). Long-play stutter (PSO compiles) untested;
   launcher option tracked in #648. OptiScaler on DX12: same "select DLSS or XeSS" message, FG inputs need the game's
   upscaler, so nothing gained.
+- Launcher "DirectX 12 (experimental)" box (#648, Windows only): config/renderer.txt "dx12" -> launch-offline.ps1 adds
+  -dx12. Verified: dx12 -> "Started: -nosplash -dx12", D3D12Core.dll loaded, menu up; dx11 -> no -dx12.
+- Frame hitches, DX11 vs DX12 vs Special K (2026-12-05, Space_Alpha ship interior, idle 120 s after a 15 s settle,
+  FRAME_LOG lines): DX11 worst gaps 33-61 ms, 1 over 50 ms in most 10 s windows, one 1.7 s engine stall; DX12 the same
+  pattern (50-114 ms, one 0.9 s stall; its first window had a 3.9 s director stall in rivalsUpdate as the raid
+  settled); Special K 26.10.10 (local dxgi.dll, 80 fps limiter: held 800 frames/10 s) the same (52-114 ms, one 1.4 s
+  stall). None of the three changes them. Almost every 40-60 ms gap is the director's own worst tick: one FindAllOf
+  scan (RaidSpaceshipInside, MineStaticActor_C, Base_Broken_OneShots_Parent_C, MA_RotatingParent_Simple_C: 43-50 ms
+  each, about every 10-20 s) or rivalsUpdate (26-32 ms). That is the #336 micro-stutter: fix it in Lua (cache or
+  NotifyOnNewObject instead of re-scanning), not with an injector. Special K not recommended for this.
 - Not tried: r.TemporalAA.Algorithm 1 (Gen5 TAA).

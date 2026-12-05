@@ -45,5 +45,10 @@ if ($Applied -ne $Want) {
     } catch { "Window: couldn't run $Python ($($_.Exception.Message)); the game's own setting this time" }
 } else { "Window: the game's own setting (launcher's $Want already applied)" }
 $gameArgs = @('-nosplash') + $args
+# config\renderer.txt (the launcher's "DirectX 12 (experimental)" box, #648): "dx12" starts the game's own DX12
+# renderer; anything else (the default) is DX11.
+$RendererPath = Join-Path $Project 'config\renderer.txt'
+if ((Test-Path $RendererPath) -and (Get-Content $RendererPath -TotalCount 1).Trim().ToLower() -eq 'dx12' -and
+    $gameArgs -notcontains '-dx12') { $gameArgs += '-dx12' }
 Start-Process $Exe -ArgumentList $gameArgs -WorkingDirectory (Split-Path $Exe)
 "Started: $($gameArgs -join ' ')"
