@@ -250,6 +250,11 @@ Play a raid with a friend: one of you hosts, the other joins and comes aboard th
 
 The full guide, with troubleshooting, is [docs/COOP.md](docs/COOP.md). Early and lightly tested: tell us how it goes.
 
+### VR (community, experimental)
+
+Players are raiding in VR with [UEVR](https://github.com/praydog/UEVR): start the game from the launcher, run
+`UEVRInjector.exe`, pick `RaidGame-Win64-Shipping` and press Inject. Quick start and settings: [docs/VR.md](docs/VR.md).
+
 ### Raid conditions (events)
 
 Want a different raid for one run, or a community event? Pick **Raid conditions** in the launcher (click to cycle), or
