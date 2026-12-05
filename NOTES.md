@@ -6314,4 +6314,9 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   a subtler sharpen than r.Tonemapper.Sharpen 0.8 (screenshot comparison, ship interior); nothing it does for sharpness
   that the built-in setting doesn't. Fine for players who want ReShade's other filters; it takes the dxgi.dll slot, so
   it can't share it with OptiScaler.
+- DirectX 12 (same day): the exe has D3D12RHI; `-dx12` (launch-offline.ps1 forwards args) loads d3d12.dll + D3D12Core.dll
+  and renders title, lobby and raid. stat unit, same spot in the ship: DX11 frame/GPU 11.17/11.20 ms, draw 5.04, RHIT
+  3.02; DX12 11.15/11.16, draw 4.14, RHIT 2.51 (GPU-bound PC, same FPS). Long-play stutter (PSO compiles) untested;
+  launcher option tracked in #648. OptiScaler on DX12: same "select DLSS or XeSS" message, FG inputs need the game's
+  upscaler, so nothing gained.
 - Not tried: r.TemporalAA.Algorithm 1 (Gen5 TAA).
