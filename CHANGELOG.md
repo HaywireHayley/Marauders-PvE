@@ -2,6 +2,36 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 5 Dec 2026, build 58 (`public-test-20261205.58`)
+
+Smoother raids: the regular little hitch every 10–20 s is gone. Plus built-in upscaling and sharpening, and an
+experimental DirectX 12 option. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you,
+keeping your saves.
+
+### Changes
+
+- **Micro-stutter in raids (#336, PR #650, also reported in #628):** almost every 10 s one frame took 40–60 ms. It
+  was our own mod scanning the whole world for ships and mines, and looking up turret types, over and over. It now
+  keeps those lists current as things appear instead. In our test the worst frame went from 33–61 ms to about 20 ms,
+  and the hitch was gone from 11 of every 12 ten-second stretches.
+- **Upscaling and sharpness (#628, PR #643, thanks Pöhlbert):** the game's resolution scale looked blurry and grainy.
+  New in F10 > Features (and the launcher's SETTINGS): **Upscaling: TAAU** (on: the engine's temporal upsampling, clean
+  below 100 % instead of grainy), **Sharpen** (0–2, default 0.5; 0 is the game's look), **Render scale** (50–100 %,
+  0 = the game's slider) and **Motion blur** (off/on). No extra downloads.
+- **DirectX 12, experimental (#648, PR #649):** the game already includes it. Tick "DirectX 12 (experimental)" in the
+  launcher's SETTINGS (Windows). In our test it used about 18 % less CPU on the render threads at the same frame rate,
+  which may help if your CPU is the bottleneck. New areas may hitch the first time on DX12: tell us how it goes.
+- **What we tested and don't recommend:** OptiScaler can't add FSR/XeSS/DLSS to Marauders (the game has no upscaler
+  for it to replace), ReShade's sharpening does the same as the new built-in one, and Special K doesn't change the
+  stutter. Details on [#628](https://github.com/HaywireHayley/Marauders-PvE/issues/628).
+
+Tested in game (Space_Alpha): the frame log before and after the stutter fix, upscaling and sharpen at 67 % and 100 %,
+and DX12 from the launcher setting. Not tested: 4K, Linux/Proton with the new settings, long play on DX12, and
+defusing a mine after the stutter fix.
+
+Still looking into: hired crew not coming on raids (#629) and the minimap not showing (#631). Both worked in our
+tests, so if it happens to you, please send the report zip (launcher > REPORT) from that session.
+
 ## Public test, 5 Dec 2026, build 57 (`public-test-20261205.57`)
 
 Hold-area objectives at stations that load in later count again, F9's Zero to Hero skip works on every step, and

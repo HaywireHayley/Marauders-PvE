@@ -6292,6 +6292,69 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   unseen and unhurt the bot drops the fight ("lost track of its foe"), back to patrolling; brought back 15 m in front
   of it, it engaged and hit again. (The ~15k hp drop in both runs came at the teleport: fall damage, no bot had sight.)
 
+## Upscaling: TAAU, sharpen, render scale, motion blur (2026-12-05, #628; upscale.lua)
+- Game defaults read live (UE 4.26, lobby): r.ScreenPercentage 100 (sg.ResolutionQuality 100), r.DefaultFeature.AntiAliasing 2
+  (TAA), r.PostProcessAAQuality 4, r.TemporalAA.Upsampling 0, r.TemporalAA.Algorithm 0, r.Tonemapper.Sharpen 0,
+  r.TemporalAACurrentFrameWeight 0.04, r.TemporalAASamples 8, r.Upscale.Quality 3, r.MotionBlurQuality 4.
+  `KismetSystemLibrary:GetConsoleVariableFloatValue(name)` reads any cvar from Lua.
+- Compared in game (Space_Alpha ship interior, 1600x900, screenshots): 67 % with the game's spatial upscale left speckles
+  on thin highlights; 67 % + TAAU was clean; Sharpen 0.8 visibly crisped native 100 %. FPS ~88 either way on this PC
+  (frame-limited), so the 67 % gain wasn't measured.
+- upscale.lua sets them from features.lua (TAAU 1, SHARPEN 0.5, RENDER_SCALE 0 = the game's slider, MOTION_BLUR 1) once
+  a second, changes only, from the director's onTick (title screen, lobby and raids). Console-set values outrank the
+  game's own settings and survive map travel (verified). Setting one back to the game's own sends the value read before
+  the first change (verified for all four). RENDER_SCALE > 0 overrides the game's slider until a restart.
+- Testing hook: bridge/menu_toggle "set Features:<KEY> <value>" (ids are "<tab>:<key>").
+- The game renders with D3D11 (d3d11.dll loaded, no D3D12) and ships no DLSS, FSR or XeSS plugin.
+- OptiScaler 0.9.5 (2026-12-05, installed as dxgi.dll beside UE4SS's dwmapi.dll, offline folder): it loads and its menu
+  (Insert) opens, but it says to pick DLSS or XeSS in the game's options first: it only swaps an upscaler the game
+  already feeds, and there is none (nvngx_dlss missing, no FSR hooks). Frame generation needs DX12 or an upscaler input.
+  All it adds here is an FPS limit, mipmap bias and forced anisotropic filtering. Not useful; no FSR/XeSS for this game.
+- ReShade 6.8.0 + SweetFX CAS.fx (same day, dxgi.dll): loads alongside UE4SS, compiles CAS, works in raids. CAS 1.0 is
+  a subtler sharpen than r.Tonemapper.Sharpen 0.8 (screenshot comparison, ship interior); nothing it does for sharpness
+  that the built-in setting doesn't. Fine for players who want ReShade's other filters; it takes the dxgi.dll slot, so
+  it can't share it with OptiScaler.
+- DirectX 12 (same day): the exe has D3D12RHI; `-dx12` (launch-offline.ps1 forwards args) loads d3d12.dll + D3D12Core.dll
+  and renders title, lobby and raid. stat unit, same spot in the ship: DX11 frame/GPU 11.17/11.20 ms, draw 5.04, RHIT
+  3.02; DX12 11.15/11.16, draw 4.14, RHIT 2.51 (GPU-bound PC, same FPS). Long-play stutter (PSO compiles) untested;
+  launcher option tracked in #648. OptiScaler on DX12: same "select DLSS or XeSS" message, FG inputs need the game's
+  upscaler, so nothing gained.
+- Launcher "DirectX 12 (experimental)" box (#648, Windows only): config/renderer.txt "dx12" -> launch-offline.ps1 adds
+  -dx12. Verified: dx12 -> "Started: -nosplash -dx12", D3D12Core.dll loaded, menu up; dx11 -> no -dx12.
+- Frame hitches, DX11 vs DX12 vs Special K (2026-12-05, Space_Alpha ship interior, idle 120 s after a 15 s settle,
+  FRAME_LOG lines): DX11 worst gaps 33-61 ms, 1 over 50 ms in most 10 s windows, one 1.7 s engine stall; DX12 the same
+  pattern (50-114 ms, one 0.9 s stall; its first window had a 3.9 s director stall in rivalsUpdate as the raid
+  settled); Special K 26.10.10 (local dxgi.dll, 80 fps limiter: held 800 frames/10 s) the same (52-114 ms, one 1.4 s
+  stall). None of the three changes them. Almost every 40-60 ms gap is the director's own worst tick: one FindAllOf
+  scan (RaidSpaceshipInside, MineStaticActor_C, Base_Broken_OneShots_Parent_C, MA_RotatingParent_Simple_C: 43-50 ms
+  each, about every 10-20 s) or rivalsUpdate (26-32 ms). That is the #336 micro-stutter: fix it in Lua (cache or
+  NotifyOnNewObject instead of re-scanning), not with an injector. Special K not recommended for this.
+- Not tried: r.TemporalAA.Algorithm 1 (Gen5 TAA).
+
+## Steady 30-60 ms raid hitches: kept object lists, turret classes from turrets (#336, 2026-12-05; tested in game)
+- Found with the FRAME_LOG lines while testing #628 (same on DX11, DX12 and Special K, so not rendering): almost every
+  10 s window had one 40-60 ms frame, the director's worst tick. Two causes:
+  (1) object scans: FindAllOf RaidSpaceshipInside (levelprops hum, space homeInterior, rivalcombat, launch, and
+  census.lua's FRESH rescans from minimap/rivals), MineStaticActor_C and Small_/Nuclear_NodeMine_C (defuse, missions):
+  43-50 ms each, every 10-20 s;
+  (2) rivals `damageFx` 22-28 ms every 5 s: turretdamage.lua's reload check looked one turret class up by name with
+  StaticFindObject, which searches every object when the class isn't loaded (and unused classes stay unloaded).
+- Fix (1): census.lua WATCH: RaidSpaceshipInside, RaidSubNodeActor (space mines + turrets) and RaidRepActor (station
+  mines) are scanned once per world, then kept current by NotifyOnNewObject; all() never rescans them. Callers moved to
+  Census.all / Census.of(parent, cls) (class name filter, cached per object).
+  NotifyOnNewObject needs the class loaded when it's registered: a Blueprint path for a class not loaded yet
+  (SubNodeActorMine_C) registered fine but never fired (0 of 30); native classes always work and catch Blueprint
+  subclasses (verified across two map loads: notified = FindAllOf counts, 1/1 interiors, 31/31 sub-nodes, 5/5 rep actors).
+- Fix (2): the reload check takes each class from the turrets on your ship and the rivals' ships (GetClass, every 5 s)
+  and checks its default there; no lookups by name after the first-seconds LoadAsset pass.
+- Measured (Space_Alpha ship interior, idle 120 s after a 15 s settle): before, worst gaps 33-61 ms, 7 of 12 windows
+  over 50 ms, director worst 45-60 ms; after both fixes, worst gaps 17-22 ms, 1 of 12 windows over 50 ms (51 ms, not the
+  director), director worst 10-14 ms. Turret damage still set all 10 kinds ("class set again after a reload" seen),
+  engine hum and level props started, no Lua errors.
+- Not tested: a mine actually defused or a Destroy contract on a mine after this change (lists come from the new path),
+  boarding a rival's interior (should be appended by the notify), co-op joiners. Left as is: levelprops' two one-time
+  passes (three ~45 ms scans at 4 s and 30 s into a raid) and rivals newMap at raid start.
+
 ## Fire extinguisher hull repair and a taken ship's key card (2026-11-25; NOT tested in game)
 Reported by the user: the extinguisher (the real ship repair tool; the torch's hull repair from #70 was a stopgap) healed at the wrong
 rate and not at all on a ship you took over, and players lost the taken ship's key card after going through an airlock.

@@ -1538,7 +1538,11 @@ local function hullDamageFx(hull, maxHull)
 end
 
 local function damageFxStep()
-    pcall(function() require("turretdamage").update(S.playerShip) end) -- full turret damage (turretdamage.lua)
+    local ships = {}
+    for _, c in ipairs(S.crews or {}) do
+        if c.ship and c.ship ~= S.playerShip then ships[#ships + 1] = c.ship end
+    end
+    pcall(function() require("turretdamage").update(S.playerShip, ships) end) -- full turret damage (turretdamage.lua)
     S.damageSeen = S.damageSeen or {}
     S.hullSeen = S.hullSeen or {}
     pcall(shipDamageFx, S.homeInside)

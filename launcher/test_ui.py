@@ -28,7 +28,7 @@ saves.CREW = os.path.join(TMP, "crew.lua")
 saves.CREW_RAID_COPY = os.path.join(TMP, "crew.before-last-raid.lua")
 saves.ACTIVE = os.path.join(TMP, "active_save.txt")
 saves.STASH_ROWS = os.path.join(TMP, "stash_rows.txt")
-for name in ("FEMALE_SETTING", "FEMALE_SHARE", "WINDOW_SETTING", "SKIP_INTRO_SETTING", "UNLOCK_LOOKS_SETTING",
+for name in ("FEMALE_SETTING", "FEMALE_SHARE", "WINDOW_SETTING", "DX12_SETTING", "SKIP_INTRO_SETTING", "UNLOCK_LOOKS_SETTING",
              "MINIMIZE_SETTING", "UPDATE_CHECK_SETTING", "RAID_CONDITION", "COOP_HOST", "COOP_JOIN", "COOP_LAST"):
     setattr(L, name, os.path.join(TMP, name.lower() + ".txt"))
 # Settings page (#324): a small schema and the files it edits, all in the temporary folder.
