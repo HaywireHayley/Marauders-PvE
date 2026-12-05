@@ -6305,4 +6305,13 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   game's own settings and survive map travel (verified). Setting one back to the game's own sends the value read before
   the first change (verified for all four). RENDER_SCALE > 0 overrides the game's slider until a restart.
 - Testing hook: bridge/menu_toggle "set Features:<KEY> <value>" (ids are "<tab>:<key>").
-- Not tried: third-party upscalers (OptiScaler FSR/XeSS/DLSS), ReShade CAS, r.TemporalAA.Algorithm 1 (Gen5 TAA).
+- The game renders with D3D11 (d3d11.dll loaded, no D3D12) and ships no DLSS, FSR or XeSS plugin.
+- OptiScaler 0.9.5 (2026-12-05, installed as dxgi.dll beside UE4SS's dwmapi.dll, offline folder): it loads and its menu
+  (Insert) opens, but it says to pick DLSS or XeSS in the game's options first: it only swaps an upscaler the game
+  already feeds, and there is none (nvngx_dlss missing, no FSR hooks). Frame generation needs DX12 or an upscaler input.
+  All it adds here is an FPS limit, mipmap bias and forced anisotropic filtering. Not useful; no FSR/XeSS for this game.
+- ReShade 6.8.0 + SweetFX CAS.fx (same day, dxgi.dll): loads alongside UE4SS, compiles CAS, works in raids. CAS 1.0 is
+  a subtler sharpen than r.Tonemapper.Sharpen 0.8 (screenshot comparison, ship interior); nothing it does for sharpness
+  that the built-in setting doesn't. Fine for players who want ReShade's other filters; it takes the dxgi.dll slot, so
+  it can't share it with OptiScaler.
+- Not tried: r.TemporalAA.Algorithm 1 (Gen5 TAA).
