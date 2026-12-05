@@ -29,6 +29,7 @@ local CFG = {
     STUCK_SLACK = 400,              -- "far behind" = this much past their follow distance
     TRANSIT_GRACE = 15,             -- seconds "nowhere" on foot (an airlock transfer) before their bodies are put away
     LOCK_BRING = 1500,              -- you're in a station airlock and they're this far off (still aboard): they come along
+    LOCK_JOIN = 1.5,                -- ...or you've stood in it this long and they're nearer but not in it with you (#633)
     LEASH = 2800,                   -- a fight this far from you is dropped and they come back
     SPAWN_DELAY = 3,                -- seconds on foot (or after arriving somewhere new) before they join you
     BREACH_RECENT = 15,             -- a pod breach this many seconds old: they follow you in through your hole...
@@ -397,6 +398,10 @@ local function updateBodies(now)
     -- Back aboard your ship from a station's airlock: whoever is still over there comes back with you.
     if where == "ship" and S.lastWhere ~= "ship" then S.boardedAt = now end
     S.lastWhere = where or S.lastWhere
+    -- When you stepped into a station airlock's chamber (nil: you aren't in one); one visit, one bring-in each (#633)
+    local myLock = foot ~= nil and X.rivals.inAirlock(foot:K2_GetActorLocation(), 50) or nil
+    if not myLock then S.lockAt, S.lockSince = nil, nil
+    elseif myLock ~= S.lockAt then S.lockAt, S.lockSince = myLock, now end
     local transit = foot ~= nil and where == nil and S.placeAt ~= nil and now - S.placeAt < CFG.TRANSIT_GRACE
     local wantAny = foot ~= nil and (where ~= nil or transit)
     if wantAny and not S.wantBodies then S.wantBodies, S.joinAt, S.breachIn = true, now + CFG.SPAWN_DELAY, nil end
@@ -422,8 +427,15 @@ local function updateBodies(now)
         elseif e then
             local d = dist(e.bot:K2_GetActorLocation(), foot:K2_GetActorLocation())
             local cycling = X.rivals.inAirlock(foot:K2_GetActorLocation(), 50) -- off the navmesh: wait till you're out
-            if cycling and d > CFG.LOCK_BRING and not e.inCombat and cycling.box then
+            -- Close behind you at the chamber's door they used to stop there: the chamber is off the navmesh, so they
+            -- can't walk in, and once the door started closing they were left outside (#633). Standing in the chamber
+            -- LOCK_JOIN s, anyone not in it with you is put in it behind you, once per chamber visit.
+            local joinLock = cycling and cycling.box and not e.inCombat and e.lockJoined ~= S.lockSince
+                and S.lockSince and now - S.lockSince >= CFG.LOCK_JOIN
+                and X.rivals.inAirlock(e.bot:K2_GetActorLocation(), 0) ~= cycling
+            if cycling and cycling.box and not e.inCombat and (d > CFG.LOCK_BRING or joinLock) then
                 if bringIn(e, foot, cycling) then
+                    e.lockJoined = S.lockSince
                     X.log(("[crew] %s came through the airlock with you (was %.0f m off)"):format(m.name, d / 100))
                 end
             elseif where == "ship" and S.boardedAt and now - S.boardedAt < 3 and d > CFG.LOCK_BRING
