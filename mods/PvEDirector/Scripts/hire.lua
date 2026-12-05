@@ -320,11 +320,14 @@ function H.payWages(pc)
             if paid then
                 D.raid[#D.raid + 1] = r.id
                 X.log(("crew: %s paid %s for this raid"):format(r.name, money(wage)))
-            elseif cash == nil then
+            elseif cash == nil or cash == 0 then
                 -- Your cash couldn't be read (not loaded yet on the first raid after starting the game?): they come
-                -- along unpaid rather than silently staying home (#411: crew missing on the first raid only).
+                -- along unpaid rather than silently staying home (#411: crew missing on the first raid only). A
+                -- profile the game hasn't loaded yet reads $0, not nil, so $0 counts as unread too (#629: crew stopped
+                -- coming with wages in the bank); a player who really has $0 gets that raid's crew for free.
                 D.raid[#D.raid + 1] = r.id
-                X.log(("crew: %s comes along, wage %d not taken (your cash couldn't be read)"):format(r.name, wage))
+                X.log(("crew: %s comes along, wage %d not taken (your cash read %s)"):format(r.name, wage,
+                    tostring(cash)))
             else
                 -- (a message here is never seen: the lobby is about to be replaced by the raid's loading screen)
                 unpaid = unpaid or { names = {}, owed = 0, cash = cashOf(pc) }
