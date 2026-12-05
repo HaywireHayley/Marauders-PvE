@@ -32,9 +32,14 @@ local CFG = {
     DESTROY_CLASSES = { "RaidSubNodeActor", "MineStaticActor_C" },
     DESTROY_TRIES = 10,  -- ...looked for this many times, RESCAN apart, until some are found
     HINT_STALE = 0.5,    -- seconds without M.interact before the "Hold F" hint is taken down (left the pawn, etc.)
+    NEW_SETTLE = 2,      -- seconds after a contract actor is constructed before the rescan (its tags are set by then)
 }
 
 local S -- per-raid state
+-- When a contract actor was last constructed (NotifyOnNewObject, M.init). Space maps stream their stations in as you
+-- fly up to them, so the first scan only holds the stations loaded then; a hold area at a station that loaded later
+-- (Penal Colony's "Hold prison armory", #632) was never watched. A new one makes the list stale: rescanned shortly after.
+local newContractAt
 
 local valid, lib -- main.lua's helpers, from ctx (init)
 local hint -- { host, text, slot, shown }: the "Hold F to inspect" line (per world, dropped by M.reset)
@@ -234,10 +239,19 @@ function M.update(pc, key, pawn)
         if #S.destroy > 0 then X.log(("[missions] %d destroy target actor(s)"):format(#S.destroy)) end
     end
     if not valid(pawn) then return end
-    if #S.list == 0 and now - S.scannedAt >= CFG.RESCAN then
+    local stale = newContractAt and newContractAt > S.scannedAt and now - newContractAt >= CFG.NEW_SETTLE
+    if (#S.list == 0 and now - S.scannedAt >= CFG.RESCAN) or stale then
         S.scannedAt = now
-        S.list = scan()
-        if #S.list > 0 then X.log(("[missions] %d contract actors"):format(#S.list)) end
+        -- An actor already listed keeps its entry (the one you're in or looking at, inspect resends and refusals).
+        local old = {}
+        for _, c in ipairs(S.list) do old[c.path] = c end
+        local list = scan()
+        for i, c in ipairs(list) do list[i] = old[c.path] or c end
+        if #list ~= #S.list then
+            X.log(("[missions] %d contract actors%s"):format(#list, (stale and #S.list > 0) and " (a station streamed in)" or ""))
+            S.ver = (S.ver or 0) + 1
+        end
+        S.list = list
     end
     local l = pawn:K2_GetActorLocation()
     -- Inspect actors (Contract_Int_*): "inside" = the one you're looking at (M.interact). Hold areas
@@ -435,6 +449,9 @@ local DESTROY = "/Script/Engine.Actor:K2_DestroyActor"
 
 function M.init(ctx)
     X = ctx valid = ctx.valid lib = ctx.lib
+    local okn, errn = pcall(NotifyOnNewObject, "/Script/SIGISPlugin.SIGISContractActor",
+        function() newContractAt = os.clock() end)
+    if not okn then X.log("[missions] new contract actor hook failed: " .. tostring(errn)) end
     local okt, errt = pcall(RegisterHook, TURRET_DEATH, function(self)
         local ok, err = pcall(function() destroyed(self:get(), "turret death") end)
         if not ok then X.log("[missions] turret death: " .. tostring(err)) end
