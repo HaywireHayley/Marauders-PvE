@@ -2,6 +2,34 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 5 Dec 2026, build 57 (`public-test-20261205.57`)
+
+Hold-area objectives at stations that load in later count again, F9's Zero to Hero skip works on every step, and
+F9 soldiers spawned with AI frozen are visible. Plus a quick start for playing in VR with UEVR. On build 1 of 17 Nov
+or later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Hold-area objectives (#632, PR #637, thanks spacedork_):** objectives like "Hold prison armory" never counted
+  when their station loaded after the raid started (space maps load stations as you fly up to them). New stations'
+  objective areas are now picked up a couple of seconds after they load.
+- **F9 Skip Zero to Hero step (#630, PR #638, thanks spacedork_):** it refused every "bring back an item" step and
+  couldn't skip weapon steps like the SVT one. It now completes any step through the game's own progress and collect,
+  with the step's rewards, then moves you on to the next one.
+- **F9 spawns with AI frozen (#634, PR #639, thanks spacedork_):** soldiers spawned while Freeze AI was on were
+  invisible. They now get a moment to land and appear before the freeze holds them.
+- **VR (#635, PR #640):** players are raiding in VR with [UEVR](https://github.com/praydog/UEVR). New
+  [docs/VR.md](https://github.com/HaywireHayley/Marauders-PvE/blob/master/docs/VR.md): start the game from the
+  launcher, inject UEVR into `RaidGame-Win64-Shipping`, settings that help. Not tested with a headset by us yet: tell
+  us how it goes and share your UEVR profile.
+
+Tested in game (Space_Alpha): standing in the Rebel Base "Hold the Rebel Base Annex Entrance" area counted up to
+39/60 in about 40 s; F9 skip moved chapter A from step 2 to step 3 and saved the rewards; a soldier spawned with AI
+frozen was frozen and visible. Not tested: the Penal Colony armory itself, and the SVT step itself.
+
+Still looking into: hired crew not coming on raids (#629) and the minimap not showing (#631). Both worked in our
+tests, so if it happens to you, please send the report zip (launcher > REPORT) from that session.
+
 ## Public test, 2 Dec 2026, build 56 (`public-test-20261202.56`)
 
 Linux / Steam Deck: the "Unable to load library steamclient64.dll" box at PLAY should be gone. On build 1 of 17 Nov
