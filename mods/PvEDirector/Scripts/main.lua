@@ -1107,7 +1107,7 @@ local FEMALE_FLAG = PROJECT .. "bridge/female_toggle"
 
 -- Rival crews (rivals.lua), and the modules above that need them --------------------------------------------
 Rivals = require("rivals")
-Census.init({ valid = valid })
+Census.init({ valid = valid, log = log })
 PlayAreas.init({ log = log, valid = valid })
 Bots.init({ CFG = CFG, log = log, valid = valid, dist = dist, dist2d = dist2d, rnd = rnd, lib = lib, navLib = navLib,
     navMesh = navMesh, queryFilter = queryFilter, TREE = TREE, BOT_TEAM = BOT_TEAM, aux = Aux, rivals = Rivals,

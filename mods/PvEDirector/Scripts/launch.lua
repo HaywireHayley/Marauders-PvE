@@ -248,7 +248,7 @@ local function veilUntilAboard(pc, world)
         raid.readyAt = now
         if not joiner then setLoadSpeed(pc, 1) end
         if launchShip then -- still under the loading screen: see Rivals.ownHull
-            for _, i in ipairs(FindAllOf("RaidSpaceshipInside") or {}) do
+            for _, i in ipairs(require("census").all("RaidSpaceshipInside")) do
                 if valid(i) and not i.IsAnAIShip then
                     local fitted, err = pcall(Rivals.ownHull, pc, i, launchShip)
                     if not fitted then log("your ship: " .. tostring(err)) end

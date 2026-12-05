@@ -627,7 +627,7 @@ end
 local function freeInteriorSlot()
     if not S.freeSlots then
         S.freeSlots = {}
-        local insides = FindAllOf("RaidSpaceshipInside") or {}
+        local insides = require("census").all("RaidSpaceshipInside") -- (kept current, no scan: census.lua)
         for _, s in ipairs(FindAllOf("RaidFrigateIntSpawn") or {}) do
             if valid(s) and not s.bForFrigateSpawning then
                 local l, taken = s:K2_GetActorLocation(), false

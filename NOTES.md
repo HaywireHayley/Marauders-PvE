@@ -6320,3 +6320,27 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   launcher option tracked in #648. OptiScaler on DX12: same "select DLSS or XeSS" message, FG inputs need the game's
   upscaler, so nothing gained.
 - Not tried: r.TemporalAA.Algorithm 1 (Gen5 TAA).
+
+## Steady 30-60 ms raid hitches: kept object lists, turret classes from turrets (#336, 2026-12-05; tested in game)
+- Found with the FRAME_LOG lines while testing #628 (same on DX11, DX12 and Special K, so not rendering): almost every
+  10 s window had one 40-60 ms frame, the director's worst tick. Two causes:
+  (1) object scans: FindAllOf RaidSpaceshipInside (levelprops hum, space homeInterior, rivalcombat, launch, and
+  census.lua's FRESH rescans from minimap/rivals), MineStaticActor_C and Small_/Nuclear_NodeMine_C (defuse, missions):
+  43-50 ms each, every 10-20 s;
+  (2) rivals `damageFx` 22-28 ms every 5 s: turretdamage.lua's reload check looked one turret class up by name with
+  StaticFindObject, which searches every object when the class isn't loaded (and unused classes stay unloaded).
+- Fix (1): census.lua WATCH: RaidSpaceshipInside, RaidSubNodeActor (space mines + turrets) and RaidRepActor (station
+  mines) are scanned once per world, then kept current by NotifyOnNewObject; all() never rescans them. Callers moved to
+  Census.all / Census.of(parent, cls) (class name filter, cached per object).
+  NotifyOnNewObject needs the class loaded when it's registered: a Blueprint path for a class not loaded yet
+  (SubNodeActorMine_C) registered fine but never fired (0 of 30); native classes always work and catch Blueprint
+  subclasses (verified across two map loads: notified = FindAllOf counts, 1/1 interiors, 31/31 sub-nodes, 5/5 rep actors).
+- Fix (2): the reload check takes each class from the turrets on your ship and the rivals' ships (GetClass, every 5 s)
+  and checks its default there; no lookups by name after the first-seconds LoadAsset pass.
+- Measured (Space_Alpha ship interior, idle 120 s after a 15 s settle): before, worst gaps 33-61 ms, 7 of 12 windows
+  over 50 ms, director worst 45-60 ms; after both fixes, worst gaps 17-22 ms, 1 of 12 windows over 50 ms (51 ms, not the
+  director), director worst 10-14 ms. Turret damage still set all 10 kinds ("class set again after a reload" seen),
+  engine hum and level props started, no Lua errors.
+- Not tested: a mine actually defused or a Destroy contract on a mine after this change (lists come from the new path),
+  boarding a rival's interior (should be appended by the notify), co-op joiners. Left as is: levelprops' two one-time
+  passes (three ~45 ms scans at 4 s and 30 s into a raid) and rivals newMap at raid start.

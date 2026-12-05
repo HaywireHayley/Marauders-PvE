@@ -29,7 +29,8 @@ local CFG = {
     RESEND = 1.0,        -- seconds between inspect events sent while Use is held (#20)
     -- Destroy contracts (type 3, #333): classes looked through for actors whose Tags name an active Destroy target.
     -- RaidSubNodeActor covers space mines (Small_/Nuclear_NodeMine) and station turrets; MineStaticActor_C station mines.
-    DESTROY_CLASSES = { "RaidSubNodeActor", "MineStaticActor_C" },
+    -- (RaidRepActor: MineStaticActor_C's native parent, which census.lua watches; others there have no target tags)
+    DESTROY_CLASSES = { "RaidSubNodeActor", "RaidRepActor" },
     DESTROY_TRIES = 10,  -- ...looked for this many times, RESCAN apart, until some are found
     HINT_STALE = 0.5,    -- seconds without M.interact before the "Hold F" hint is taken down (left the pawn, etc.)
     NEW_SETTLE = 2,      -- seconds after a contract actor is constructed before the rescan (its tags are set by then)
@@ -137,7 +138,7 @@ end
 local function scanDestroy()
     local list = {}
     for _, cls in ipairs(CFG.DESTROY_CLASSES) do
-        for _, a in ipairs(FindAllOf(cls) or {}) do
+        for _, a in ipairs(require("census").all(cls)) do -- (watched: kept current, no scan)
             if valid(a) then
                 local hit = {}
                 for _, t in ipairs(tagsOf(a)) do if S.destroyTags[t] then hit[#hit + 1] = t end end

@@ -4,6 +4,7 @@
 local PROJECT = require("pveproject")
 local Out = require("outref") -- releases UE4SS's out-param registry refs (outref.lua)
 local Crew = require("crew") -- your crew's per-update work (crew.lua)
+local Census = require("census") -- object scans shared per world (census.lua)
 local M = {}
 
 local CFG, log, valid, lib, dist, Aux, Rivals, Bots, navReadyAt -- from main.lua (M.init)
@@ -304,7 +305,7 @@ end
 
 local function homeInterior(foot)
     local l, best, bd = foot:K2_GetActorLocation(), nil, nil
-    for _, ins in ipairs(FindAllOf("RaidSpaceshipInside") or {}) do
+    for _, ins in ipairs(Census.all("RaidSpaceshipInside")) do -- (kept current, no scan: census.lua, #336)
         if valid(ins) and not ins.IsAnAIShip and valid(ins.SpaceshipToPairTo) then
             local d = dist(l, ins.InSideComp:K2_GetComponentLocation())
             if not bd or d < bd then best, bd = ins, d end

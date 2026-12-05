@@ -27,6 +27,7 @@
 local M = {}
 local X -- log, valid, lib, menuClosed
 local Pockets = require("pockets")
+local Census = require("census") -- object scans shared per world (census.lua)
 
 local CFG = {
     BOARDS = {                       -- board side, hidden charges, seconds, per kind of mine
@@ -565,8 +566,10 @@ function M.update(pc)
         local first = kind == "space" and CFG.SPACE_SCAN_EVERY or CFG.SCAN_EVERY
         sc.at = now + (sc.looks < CFG.SCAN_GIVE_UP and first or math.max(first, CFG.SCAN_LATER))
         sc.list = {}
+        -- (from census.lua's kept lists of their native parents: no object scan, #336)
+        local parent = kind == "space" and "RaidSubNodeActor" or "RaidRepActor"
         for _, cls in ipairs(kind == "space" and { CFG.SPACE_CLASS, CFG.NUCLEAR_CLASS } or { "MineStaticActor_C" }) do
-            for _, m in ipairs(FindAllOf(cls) or {}) do
+            for _, m in ipairs(Census.of(parent, cls)) do
                 if X.valid(m) then sc.list[#sc.list + 1] = m end
             end
         end
