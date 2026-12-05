@@ -122,7 +122,7 @@ local function spawnBot(pc, at, yaw, kind) -- kind: a KINDS entry (the debug men
     if not ctrl then return nil end
     local personality = AI.pickPersonality(AI.power({}) + kind.power)
     local e = { bot = bot, ctrl = ctrl, home = bot:K2_GetActorLocation(), nextPatrol = os.clock() + math.random(2, 8),
-        mind = AI.mind(kind.profile, personality) }
+        mind = AI.mind(kind.profile, personality), born = os.clock() }
     AI.tuneBody(e)
     local female = math.random() < Rivals.CFG.FEMALE
     e.voice = Voice.pick(female)
@@ -236,6 +236,9 @@ function M.parked(e, at)
     -- Debug freeze (F9, #609): every soldier but your crew is parked where it stands, whatever it's doing; once it's
     -- off, the checks below unpark the ones near you as usual.
     if M.frozen and not e.crewmate then
+        -- #634: a soldier frozen the moment it spawned never got its first pose (mesh tick off, dilation 0) and drew
+        -- invisible. Let it land and pose for a moment first.
+        if e.born and os.clock() - e.born < 1.5 then return false end
         if not e.parked then
             e.parked, e.lastAt = true, here
             pcall(M.holdFire, e)
