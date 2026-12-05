@@ -27,6 +27,11 @@ trader patter, contract briefings). It keeps what the game says, what fans have 
 apart. `fragments/` holds short in-world documents, plus `loading_lines.md` and `contracts.md`. None of it is in the game
 yet: how to show it is the lore proposal issue.
 
+## Players
+
+- [VR.md](VR.md): playing in VR with UEVR (community, experimental): quick start, settings, known limits.
+- [COOP.md](COOP.md): co-op setup and troubleshooting.
+
 ## Older references
 
 Two older references still sit at the top of the repo, written by the maintainers: [OFFLINE_AUDIT.md](../OFFLINE_AUDIT.md)

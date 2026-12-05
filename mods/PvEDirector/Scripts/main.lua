@@ -28,10 +28,15 @@ local CFG = {
     -- Senses, spotting time, reaction and accuracy come from ai.lua's profiles (soldiers "soldier"/"guard").
     POINT_BLANK = 300,       -- a noise this close starts a fight at once
     PERCEIVE_RANGE = 7000,   -- bots size up hostile bodies (you, other factions) within this range
+    FIRE_BLIND_MAX = 4000,   -- past this a soldier only shoots at a foe it can see (#605: shots through walls from afar)
+    LOSE_TRACK = 25,         -- seconds a fighting soldier keeps after a far foe (past FIRE_BLIND_MAX) it can't see (#605)
+    FAR_HIT_LOG = 15000,     -- log "[#605]" suspects when you're hurt while a soldier fights you from beyond this
     ANIM_FAR = 6000,         -- bots farther than this from the camera animate the engine's cheap way (not drawn = no pose)
-    ANIM_HZ_LOW = 60,        -- every bot, near or far, runs animate() this many times a second...
-    ANIM_HZ_HIGH = 120,      -- ...or this many while the game runs faster than ANIM_HI_FPS (never more: 120 is the ceiling)
-    ANIM_HI_FPS = 120,
+    ANIM_HZ = 30,            -- animate() calls a second for a bot within ANIM_FAR of the camera (we set rates and targets;
+                             -- the engine animates between our writes, so 30 doesn't snap)...
+    ANIM_HZ_FAR = 15,        -- ...and past ANIM_FAR (not posed anyway: see bots.lua animFar)
+    AIM_HZ = 20,             -- aim upkeep of a fighting bot (the controller keeps its focus between calls)
+    REAP_HZ = 5,             -- dead/destroyed bots leave raid.bots this often (a pawn is destroyed ~3 s after death)
     ANIM_BUDGET = 14,        -- most animate() calls in one frame; bots over it wait for the next frame (a crowd can't stall one)
     ANIM_PEACE_HZ = 15,      -- aim upkeep of a bot at peace (nothing changes until it has a target, which is caught at once)
     -- Parking (bots.lua, parked): a guard or soldier at peace farther than PARK_RANGE from you is frozen and skipped until you
@@ -205,7 +210,7 @@ do
         if alive then
             local ok, at = pcall(address, o)
             at = ok and math.tointeger(at)
-            if at and alive(at) ~= 1 then return false end
+            if at then return alive(at) == 1 end -- same object-array slot + PendingKill/Unreachable check IsValid does, stricter (NOTES #53)
         end
         return o:IsValid()
     end
@@ -713,7 +718,9 @@ local function onTick(ctx)
     if LobbyLabel then pcall(LobbyLabel.tick, ctx:get()) end -- START RAID label (lobbylabel.lua)
     pcall(KeyHelp.consoleKey) -- the console off F10, the AI settings key (keyhelp.lua)
     if tick.menu then
-        local oksum, errsum = pcall(require("raidsummary").lobby, ctx:get(), os.clock() - (tick.menuSince or 0)) -- #390
+        -- The raid summary's panel is made for the lobby's player controller, never for whatever ticks here: in the lobby
+        -- that's the MM_CoreMissions_C widget, and a panel "owned" by a widget crashed the game's GC (#499)
+        local oksum, errsum = pcall(require("raidsummary").lobby, require("cache").menuPc(), os.clock() - (tick.menuSince or 0)) -- #390
         if not oksum and not tick.summaryErr then tick.summaryErr = true log("raid summary: " .. tostring(errsum)) end
         local okv, errv = pcall(Vendors.tick) -- the traders' extra stock (vendors.lua, #384)
         if not okv and not tick.vendorsErr then tick.vendorsErr = true log("vendors: " .. tostring(errv)) end
@@ -787,6 +794,8 @@ local function onTick(ctx)
         end
         ok, err = ppcall("fov", require("fov").tick, ticker, valid) -- field of view and aim zoom (#328)
         if not ok and not raid.fovFailed then raid.fovFailed = true log("fov failed: " .. tostring(err)) end
+        ok, err = ppcall("climb", require("climb").tick, ticker, valid) -- step height (#330)
+        if not ok and not raid.climbFailed then raid.climbFailed = true log("climb failed: " .. tostring(err)) end
         ok, err = ppcall("gatetext", RaidTime.frame)
         if not ok and not raid.gateTextFailed then raid.gateTextFailed = true log("space gate countdown failed: " .. tostring(err)) end
         ok, err = ppcall("minimap", Minimap.tick, ticker)
@@ -1033,6 +1042,7 @@ function resetRaid(worldKey)
     DeathScreen.reset()
     require("player").reset()
     require("raidsummary").reset()
+    require("endscreen").reset()
     KeyHelp.reset()
     require("hints").reset()
     ShipSpeed.reset()
@@ -1311,6 +1321,8 @@ update = function(pc)
         if line and line ~= "" then Debug.command(pc, line) else Debug.toggle(pc) end
     end
     if Loadout.keepProgressAfterDeath(pc) then return end -- died, KEEP_PROGRESS_ON_DEATH (loadout.lua, #361)
+    -- Before the pawn check: an extraction whose pawn is already gone (pod, ship) must still end as ESCAPED (#361)
+    if Loadout.returnAfterExtract(pc) then return end -- extracted (loadout.lua)
     local pawn = pc.Pawn
     raid.pawn = pawn
     if not valid(pawn) then return end
@@ -1326,7 +1338,6 @@ update = function(pc)
 
     if not raid.loadout and Loadout.ensureHud(pc) then raid.loadout = os.clock() Loadout.applyLoadout(pc) end
     if raid.ownOverlay then Loadout.ensureHud(pc) end -- collapses ours once the game's own overlay appears
-    if Loadout.returnAfterExtract(pc) then return end -- extracted (loadout.lua)
     if space then
         local onFoot = pawn:GetClass():GetFName():ToString() == "PlayerPawn_C"
         -- In a breaching or escape pod your body waits hidden, but the guns it carries stayed visible and rode on the pod
@@ -1410,19 +1421,49 @@ end
 -- which spawns the muzzle flash and plays the shot sound, returns early for Authority weapons. pvepatch.dll removes
 -- that check (then bots get the real effects and this stays out of the way); without it, play the weapon's assets.
 -- The same function runs once per shot for the player's gun too, so every shot is also a noise bots can hear (ai.lua).
+-- It runs for every shot from every gun, so it does the least it can: the owner is checked once, a shooter makes at
+-- most one noise per NOISE_GAP (bots can't tell a burst from one shot; a noise lasts 3 s), and recoil.lua's work for
+-- your shots is called from here instead of a second hook on the same function.
 local botClass
+local NOISE_GAP, lastNoise = 0.2, {} -- shooter address -> time of its last gunshot noise
 RegisterHook("/Script/RaidGame.RaidWeapon:ServerMultiSimulateWeaponFire", function(ctx)
     local w = ctx:get()
     local owner = w.MyPawn
-    botClass = botClass or lib("/Script/RaidGame.RaidBot")
-    local isBot = valid(owner) and owner:IsA(botClass)
-    if valid(owner) then
-        local range = AI.gunshotRadius(w, CFG.GUNSHOT_RANGE * (isBot and CFG.BOT_GUNSHOT_SCALE or 1),
-            CFG.CALIBRE_EFFECT, CFG.SUPPRESSED_GUNSHOT)
-        local ok, err = pcall(AI.noise, owner:K2_GetActorLocation(), range, "gunshot", owner:GetAddress())
-        if not ok then log("gunshot noise failed: " .. tostring(err)) end
+    -- #509 (F10 MG42_SOUND_FIX, off by default): pvepatch runs the per-shot fire cosmetics on the authority, so a looped
+    -- gun plays its burst cue (several recorded shots) on every bullet on top of its loop. Once per weapon, clear that
+    -- per-shot cue; guns whose loop and single cue are the same (shotguns, StG) are left alone. Untested in game.
+    if nativeFireFx and raid and require("features").MG42_SOUND_FIX == 1 then
+        raid.loopFixed = raid.loopFixed or {}
+        local addr = w:GetAddress()
+        if not raid.loopFixed[addr] then
+            raid.loopFixed[addr] = true
+            pcall(function()
+                if w.bLoopedFireSound and valid(w.FireLoopSound) and w.FireLoopSound ~= w.FireSound then
+                    w.ShootSoundToUse = nil
+                    log("[#509] per-shot cue cleared on a looped gun")
+                end
+            end)
+        end
     end
-    if valid(owner) and not isBot then raid.playerShotAt = os.clock() end -- (civilians.lua: they run from gunfire)
+    botClass = botClass or lib("/Script/RaidGame.RaidBot")
+    local hasOwner = valid(owner)
+    local isBot = hasOwner and owner:IsA(botClass)
+    if hasOwner then
+        local now, addr = os.clock(), owner:GetAddress()
+        if now - (lastNoise[addr] or -1) >= NOISE_GAP then
+            if lastNoise.n and lastNoise.n > 256 then lastNoise = {} end -- dead shooters' entries
+            lastNoise.n = (lastNoise.n or 0) + (lastNoise[addr] and 0 or 1)
+            lastNoise[addr] = now
+            local range = AI.gunshotRadius(w, CFG.GUNSHOT_RANGE * (isBot and CFG.BOT_GUNSHOT_SCALE or 1),
+                CFG.CALIBRE_EFFECT, CFG.SUPPRESSED_GUNSHOT)
+            local ok, err = pcall(AI.noise, owner:K2_GetActorLocation(), range, "gunshot", addr)
+            if not ok then log("gunshot noise failed: " .. tostring(err)) end
+        end
+        if not isBot then
+            raid.playerShotAt = now -- (civilians.lua: they run from gunfire)
+            pcall(Recoil.onShot, w)
+        end
+    end
     if isBot then
         pcall(DeathScreen.botShot, w, owner)
         local okr, errr = pcall(Bots.botShot, w, owner)
@@ -1529,7 +1570,10 @@ local function toggleDebug()
     Tuning.close(pc) Hire.close(pc)
     Debug.toggle(pc)
 end
-RegisterKeyBind(Key.ESCAPE, function() table.insert(pending, function() if KeyHelp.isOpen() then KeyHelp.close() end end) end)
+RegisterKeyBind(Key.ESCAPE, function() table.insert(pending, function()
+    if KeyHelp.isOpen() then KeyHelp.close() end
+    pcall(require("raidsummary").close) -- (#567: polling Esc on the menu's controller never saw it)
+end) end)
 RegisterKeyBind(Key.F10, function() table.insert(pending, toggleTuning) end)
 -- (the menus' toggles, shared with the lobby's PVE tab, pvemenu.lua #388: kept in its table, not as more locals)
 require("pvemenu").setActions({ ai = toggleTuning, debug = toggleDebug, crew = function()
@@ -1573,6 +1617,7 @@ Defuse.init({ log = log, valid = valid, lib = lib, menuClosed = menuClosed })
 require("ui").init({ log = log, valid = valid, lib = lib }) -- the panels' shared pieces (ui.lua)
 DeathScreen.init({ log = log, valid = valid, lib = lib })
 require("raidsummary").init({ log = log, valid = valid, lib = lib })
+require("endscreen").init({ log = log, valid = valid, lib = lib }) -- the game's own end screen gets the facts (#485)
 require("player").init({ valid = valid, lib = lib }) -- your controller and inventory, kept (player.lua)
 Vendors.init({ log = log, valid = valid, shopAdd = package.loadlib(PATCH_DLL, "pve_shop_add"),
     shopPrice = package.loadlib(PATCH_DLL, "pve_shop_price") })

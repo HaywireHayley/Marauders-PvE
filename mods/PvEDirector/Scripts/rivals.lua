@@ -55,6 +55,8 @@ local CFG = {
     -- Busy start (#459, features.lua BUSY_START): rivals come sooner and one crew comes straight for you.
     BUSY_ARRIVAL = { 0, 15 },       -- ARRIVAL_SPREAD with a busy start
     BUSY_SKIRMISH_FIRST = { 5, 15 },-- SKIRMISH_FIRST with a busy start
+    SPAWN_GRACE = 30,               -- (#559) seconds after a space raid starts in which no rival crew picks your ship as a
+                                    -- target and station turrets aim far wide of it (0 = off)
     BUSY_HUNT_AFTER = 15,           -- seconds of flying your ship before one crew attacks you (a grace to get your bearings)
     STATIONS_PER_RAID = { 2, 4 },   -- each crew raids this many places before extracting
     DOCK_SECONDS = { 200, 450 },    -- time spent inside a station
@@ -232,6 +234,8 @@ local CFG = {
     SPREAD_GAP = 600,               -- pooled points keep this far apart (without it 112 of Asteroid Mine's 160 sat in a
                                     -- few rooms, each within 5 m of a guard, 2026-11-14)
     SPREAD_SEEDS = { "SIGISLootSingleSpawner", "RaidAINodeStart", "SIGISContractActor" }, -- the pool starts at these
+    FIGHT_COOL = 240,               -- a place where bots died stays off limits to spreadPoint picks and noise investigations this long (#557)
+    FIGHT_AVOID = 3000,             -- ...within this distance of it
     GUARD_FIRST_ROAM = 10,          -- guards leave their posts within this many seconds of being taken over...
     GUARD_ROAM = { 60, 150 },       -- ...then move on to another part of the station this often
     ROAM_PATROL = 1200,             -- walking about within this radius of it in between
@@ -260,6 +264,10 @@ local CFG = {
     -- sync load of the parent itself makes the engine finish it first. Hull pawns all derive from Base_Frigate_Ship,
     -- which your own ship has always loaded.
     INSIDE_PARENTS = { ["Scout_Insides/"] = "FrigateInside_DefaultScout", ["Capital/"] = "FrigateInside_Capital" },
+    -- Every interior Blueprint that others derive from, loaded in the lobby before any raid (rivalbodies.preload). The
+    -- game itself loads FrigateInside_Strike_Ai_C (the map's Red Baron frigate) on its own, and a crash showed the same
+    -- race as #192 with that pair: "Could not find SuperStruct FrigateInside_Strike_C" (#522).
+    INSIDE_BASES = { "FrigateInside_DefaultScout", "FrigateInside_Capital", "FrigateInside_Strike" },
     SHIP_STOLEN_FILE = require("pvebackend") .. "ship_stolen.txt",
     -- Only the ship your pod is flying AT gets an interior (every ship within reach used to: three interiors for one
     -- flight, and after PLAYER_BOARD_MAX of them no ship could be boarded for the rest of the raid).
@@ -303,10 +311,16 @@ local CFG = {
     PROVOKE_SECONDS = 4,            -- hit within this long of you firing (and within 1.5 x gun range of you)...
     PROVOKE_CONE = 20,              -- ...while within this many degrees of where you're aiming: they turn on you
     SKIRMISH_HULL = 1,              -- ambient ships' hull x this: their real hull, as when you fight them yourself
+    -- #592 (Busy sky: ships vanished up close, flew past the red barrier, few crewed ships left to board):
+    SKIRMISH_WINNERS_STAY = 1,      -- 1 = a skirmish's survivors stay in the raid as an ordinary crew (one station, then
+                                    -- home) instead of extracting at once; 0 = the old "won their fight" extract
+    EXTRACT_HIDDEN = 25000,         -- a ship never extracts (vanishes) this close to you or your ship: it holds at its exit
+    PLAY_MARGIN = 15000,            -- the play box: every station and ship spawn point, grown by this. Ships' flight targets
+                                    -- are kept inside it and skirmishes start inside it (the map's red barrier isn't read)
     -- Station turrets' aim error (#364): the game's fire routine (exe 0x18aeb63) aims at the target's current spot and adds
     -- a random +-MissRange DEGREES to pitch, yaw and roll. Stock 3 (about +-7 m at their 135 m reach): measured, four
     -- flak nodes took ~4800 hull in 20 s; at 10 none of their shots hit in 20 s. Pods are small: more again.
-    STATION_TURRET_MISS = 7, STATION_TURRET_MISS_POD = 14, STATION_TURRET_EVERY = 0.5,
+    STATION_TURRET_MISS = 7, STATION_TURRET_MISS_POD = 14, STATION_TURRET_MISS_GRACE = 60, STATION_TURRET_EVERY = 0.5,
     PLAYER_BOARD_MAX = 6,           -- interiors spawned per raid (each is a level in memory)
     POD_ALONG = { -300, 1000 },     -- pods aim for the hull's side, this far ahead of the ship's centre: never the engines
     POD_SIDE = 3000,                -- from this far out to the side
@@ -324,6 +338,15 @@ local CFG = {
                                     -- frame (at the helm, in a turret seat or a pod: every frame). 0 = always every frame
     AWAKE_MAX = 16,                 -- bodies awake around you (guards, soldiers, rivals; parked ones don't count) before
                                     -- another crew waits aboard and station top-ups stop; 0 = no cap (F10 How many)
+    -- Retake squads (#581; features.lua RETAKE_SQUADS): once you've cleared most of a station's guards while inside it, a
+    -- squad comes in through an entry point after a delay, in better kits, and hunts you. Once per station a raid.
+    RETAKE_ALIVE_FRAC = 0.25,       -- squad called when this share (or less) of the station's guards is still alive
+    RETAKE_MIN_GUARDS = 4,          -- stations with fewer guards than this never call one
+    RETAKE_DELAY = { 60, 120 },     -- seconds from the call to the squad arriving
+    RETAKE_COUNT = { 0, 2, 3, 4, 6 }, -- squad size by location tier (tiers.lua; tier 3 when LOCATION_TIERS is off)
+    RETAKE_GEAR_BIAS = 0.25,        -- gear grade shift for their rolled kits (gearscale.lua), on top of the tier's
+    RETAKE_PATROL = 1500,           -- they walk about this close to where you were last (refreshed every few seconds)
+    RETAKE_HUNT_EVERY = 5,          -- seconds between those refreshes
     INSIDE_AREA_PER_CREW = 10000,   -- crews walking a station at once: one per this many m2 (at least INSIDE_MIN).
     INSIDE_MIN = 2,                 -- The rest wait aboard and come in through an airlock as a place frees up: 11 crews
                                     -- docked at Colony Cruiser (30k m2, the map's only station) all appeared inside at
@@ -365,13 +388,13 @@ local CFG = {
     ITEM_TABLE = "/SIGISPlugin/ExampleBlueprints/SIGIS_ExampleItemData.SIGIS_ExampleItemData",
     AMMO_STACKS = { 1, 3 }, -- full stacks of the gun's ammo on the body
     AMMO_STACK = 60,
-    MEDS = { 0, 2 },
+    MEDS = { 1, 3 },        -- meds on a rival (marauder) body: at least one (#558, was 0-2)
     -- Station guards keep what they wear; their bags and pockets are rolled (rollCarried): ammo for each gun they hold,
     -- meds, and other items from gear.lua's loot / boxes / parts, priced up to a share of what they wear. Without a bag a bot
     -- has one pocket slot.
     CARRY_AMMO = { 20, 60 },
     CARRY_BAG = { 2, 5 },           -- other items in a bag, after the ammo and meds (the bag's grid takes what fits)
-    POCKET_AMMO = 0.5, POCKET_MED = 0.2, -- no bag: the one pocket item is ammo, a med, or else loot / a part
+    POCKET_AMMO = 0.45, POCKET_MED = 0.3, -- (#558, med was 0.2) no bag: the one pocket item is ammo, a med, or else loot / a part
     CARRY_CAP_MIN = 1500, CARRY_CAP_SHARE = 1.5, CARRY_JACKPOT = 0.05,
     CARRY_BOX = 0.06, CARRY_PART = 0.12, -- chance a pick is a sealed loot box (bags only) / a gun attachment
     BODY_LOOT = 1,          -- (#325) multiplier, 0-3, on the meds and other-item picks in a body's bag and the chance its
@@ -843,6 +866,17 @@ local function updateCrew(c, now, place, playerLoc)
             #kept > 0 and (" (alive in the wreck: " .. table.concat(kept, ", ") .. ")") or ""))
         c.state = valid(c.ship) and "wreck" or "gone"
         if c.state == "wreck" then pcall(Ships.stillTurrets, c) end
+        -- (#584) Nothing keeps aiming from or at the sunk hull: its gun and aim are dropped (fireControl stopped it on
+        -- a kept gun pointer), and other crews' fire, targets and shot-by marks on it go too.
+        if c.firing and valid(c.gun) then pcall(function() c.gun:ServerStopFire() end) end
+        c.gun, c.firing, c.fireAt, c.target, c.aim = nil, false, nil, nil, nil
+        for _, o in ipairs(S.crews) do
+            if o ~= c then
+                if o.target and o.target.crew == c then o.target = nil end
+                if o.shotBy == c then o.shotBy = nil end
+                if c.ship and o.fireAt == c.ship then o.fireAt = nil end
+            end
+        end
         return
     end
     local shipLoc = Ships.shipOk(c) and c.ship:K2_GetActorLocation() or nil
@@ -942,7 +976,13 @@ local function updateCrew(c, now, place, playerLoc)
         end
         if not tgt then
             Combat.disengage(c, now, "target gone")
-            if c.ambient then Ships.startLeaving(c, "won their fight") end
+            if c.ambient and (CFG.SKIRMISH_WINNERS_STAY or 0) >= 1 and Ships.shipOk(c) then
+                -- #592: survivors join the raid (a crewed ship to board) rather than vanishing at their exit
+                c.ambient, c.diehard, c.stationsLeft = false, false, 1
+                c.state, c.station = "travel", Ships.chooseStation(c)
+                X.log(("[rivals] %s won their fight and stays, heading for %s"):format(Crews.crewLabel(c),
+                    c.station and c.station.name or "?"))
+            elseif c.ambient then Ships.startLeaving(c, "won their fight") end
             return
         end
         local tl = tgt:K2_GetActorLocation()
@@ -1099,7 +1139,12 @@ local function updateCrew(c, now, place, playerLoc)
         if stalled then
             X.log(("[rivals] %s stalled %d m from their exit"):format(Crews.crewLabel(c), math.floor(d / 100)))
         end
-        if not c.exitAt or d < 3000 or stalled then
+        if (not c.exitAt or d < 3000 or stalled) and R.nearYou(shipLoc, CFG.EXTRACT_HIDDEN) then
+            if not c.heldExit then
+                c.heldExit = true
+                X.log(("[rivals] %s holds off extracting: within %d m of you"):format(Crews.crewLabel(c), math.floor(CFG.EXTRACT_HIDDEN / 100)))
+            end
+        elseif not c.exitAt or d < 3000 or stalled then
             Ships.dropTurrets(c)
             R.destroy(c.ship)
             c.ship, c.state = nil, "gone"
@@ -1226,6 +1271,49 @@ end
 -- Called from the director's update on space maps once the navmesh is ready. foot = your on-foot character (also
 -- while you fly: it stands at the helm), home = your ship's interior.
 -- Ambient fights (CFG.SKIRMISH_*): only while you're flying your ship, one at a time.
+-- #592: you, on foot or flying, or your ship within d of p.
+function R.nearYou(p, d)
+    if not p then return false end
+    if valid(S.playerShip) and dist(S.playerShip:K2_GetActorLocation(), p) < d then return true end
+    local pawn = S.pc and valid(S.pc) and S.pc.Pawn
+    return pawn and valid(pawn) and dist(pawn:K2_GetActorLocation(), p) < d or false
+end
+
+-- #592: the play box (stations and ship spawn points, grown by PLAY_MARGIN), worked out once per map; nil without both.
+function R.playBox()
+    if S.playBoxFor == S.stations then return S.playBox end
+    local lo, hi
+    local function add(p, e)
+        e = e or { X = 0, Y = 0, Z = 0 }
+        lo = lo or { X = 1e12, Y = 1e12, Z = 1e12 }
+        hi = hi or { X = -1e12, Y = -1e12, Z = -1e12 }
+        for _, k in ipairs({ "X", "Y", "Z" }) do
+            lo[k] = math.min(lo[k], p[k] - e[k])
+            hi[k] = math.max(hi[k], p[k] + e[k])
+        end
+    end
+    for _, st in ipairs(S.stations or {}) do if st.box then add(st.box.c, st.box.e) end end
+    local nSt = lo and 1 or 0
+    for _, p in ipairs(S.shipSpawns or {}) do add(p) end
+    S.playBoxFor, S.playBox = S.stations, nil
+    if nSt == 0 or not lo then return nil end
+    local m = CFG.PLAY_MARGIN
+    S.playBox = { lo = { X = lo.X - m, Y = lo.Y - m, Z = lo.Z - m }, hi = { X = hi.X + m, Y = hi.Y + m, Z = hi.Z + m } }
+    X.log(("[rivals] play box %.0f,%.0f,%.0f to %.0f,%.0f,%.0f"):format(S.playBox.lo.X, S.playBox.lo.Y, S.playBox.lo.Z,
+        S.playBox.hi.X, S.playBox.hi.Y, S.playBox.hi.Z))
+    return S.playBox
+end
+
+-- #592: p moved inside the play box (p itself when it's inside or there's no box), and whether it was moved.
+function R.inPlay(p)
+    local b = p and R.playBox()
+    if not b then return p, false end
+    local q = { X = math.max(b.lo.X, math.min(b.hi.X, p.X)), Y = math.max(b.lo.Y, math.min(b.hi.Y, p.Y)),
+        Z = math.max(b.lo.Z, math.min(b.hi.Z, p.Z)) }
+    if q.X == p.X and q.Y == p.Y and q.Z == p.Z then return p, false end
+    return q, true
+end
+
 local function skirmishSpot(here, yaw)
     for _ = 1, 12 do
         local off = rnd(CFG.SKIRMISH_BEARING) * (math.random() < 0.5 and -1 or 1)
@@ -1233,7 +1321,8 @@ local function skirmishSpot(here, yaw)
         local fwd, side = rnd(CFG.SKIRMISH_AHEAD), (math.random() * 2 - 1) * CFG.SKIRMISH_SIDE
         local p = { X = here.X + math.cos(a) * fwd - math.sin(a) * side, Y = here.Y + math.sin(a) * fwd + math.cos(a) * side,
             Z = here.Z + math.random(-2500, 2500) }
-        local clear = true
+        local _, outside = R.inPlay(p)
+        local clear = not outside -- #592: not out past the barrier, where nobody can reach them
         for _, st in ipairs(S.stations or {}) do
             if inBox(st.box, p, CFG.SKIRMISH_CLEAR) then clear = false end
             for _, b in ipairs(st.berths or {}) do if b.at and dist(b.at, p) < CFG.SKIRMISH_CLEAR * 2 then clear = false end end
@@ -1461,13 +1550,46 @@ local function damageFxStep()
 end
 
 local easeNodeTurrets -- (below, with the station turrets)
+-- Step timing inside R.update (#521): a steady ~240 ms hitch every ~5 s came from this function with no scan to blame.
+-- Each step's time is kept for the frame; a frame over UPDATE_SLOW_MS logs its slowest steps (at most every 30 s).
+local UPDATE_SLOW_MS = 100
+local stepMs, stepAt, slowSaidAt = {}, 0, -math.huge
+local function mark(name)
+    local t = os.clock()
+    stepMs[name] = (stepMs[name] or 0) + (t - stepAt) * 1000
+    stepAt = t
+end
+-- Steps that don't need every update (R.update runs every CFG.UPDATE_SECONDS, 0.5 s): run this one if `sec` passed (#521).
+local function due(key, sec, now)
+    S.dueAt = S.dueAt or {}
+    if now < (S.dueAt[key] or 0) then return false end
+    S.dueAt[key] = now + sec
+    return true
+end
+local function reportSlow(t0)
+    local total = (os.clock() - t0) * 1000
+    if total >= UPDATE_SLOW_MS and t0 - slowSaidAt >= 30 then
+        slowSaidAt = t0
+        local list = {}
+        for k, v in pairs(stepMs) do list[#list + 1] = { k, v } end
+        table.sort(list, function(a, b) return a[2] > b[2] end)
+        local parts = {}
+        for i = 1, math.min(5, #list) do parts[i] = ("%s %.0f"):format(list[i][1], list[i][2]) end
+        X.log(("[rivals] slow update %.0f ms: %s"):format(total, table.concat(parts, ", ")))
+    end
+    for k in pairs(stepMs) do stepMs[k] = nil end
+end
+
 function R.update(pc, worldKey, worldName, foot, homeInside)
     local now = os.clock()
+    stepAt = now
     R.femaleShare()
+    mark("femaleShare")
     if S and S.key == worldKey and S.stations then
         local ok, err = pcall(easeNodeTurrets, now)
         if not ok and not S.turretEaseErr then S.turretEaseErr = true X.log("[rivals] station turret aim: " .. tostring(err)) end
     end
+    mark("nodeTurrets")
     if not S or S.key ~= worldKey then
         S = { key = worldKey, building = {}, pods = {}, startedAt = now }
         shareState()
@@ -1498,6 +1620,10 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
             if valid(S.playerShip) then
                 S.playerShipMaxHull = S.playerShip.MainHullHealth
                 S.playerShipLoc = S.playerShip:K2_GetActorLocation()
+                if CFG.SPAWN_GRACE > 0 then
+                    S.graceUntil = now + CFG.SPAWN_GRACE
+                    X.log(("[rivals] spawn grace: your ship is left alone for %d s (#559)"):format(CFG.SPAWN_GRACE))
+                end
             end
         end
         S.shipSpawns = {}
@@ -1516,6 +1642,7 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
         X.log(("[rivals] %s map, %d player slots: %d rival crews, %d ship spawn points"):format(kind, slots,
             #S.crews, #S.shipSpawns))
     end
+    mark("newMap")
     S.pc = pc
     S.foot = foot
     -- on foot = your character is the pawn (not the helm, a turret seat or a pod): R.frame slows the ships' work
@@ -1533,36 +1660,64 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
         local ok, err = pcall(Ships.armShips, pc, now)
         if not ok then X.log("[rivals] arming: " .. tostring(err)) end
     end
-    Combat.simClashes(math.min(5, now - (S.lastUpdate or now)))
+    mark("arm")
+    if due("clashes", 1, now) then  -- dice for docked crews that meet: once a second is plenty
+        Combat.simClashes(math.min(5, now - (S.lastClash or now)))
+        S.lastClash = now
+    end
     S.lastUpdate = now
+    mark("simClashes")
     local place, playerLoc = playerPlace()
+    mark("playerPlace")
     pcall(Combat.checkStolen)
+    mark("checkStolen")
     local okV, errV = pcall(Combat.rescueFromVoid, os.clock())
     if not okV and not S.voidErr then S.voidErr = true X.log("[rivals] void rescue failed: " .. tostring(errV)) end
+    mark("voidRescue")
     -- First time you walk into a station this raid: it gets its soldiers (the director's garrison).
     if type(place) == "table" and not place.garrisoned then
         place.garrisoned = true
         local ok, err = pcall(Bodies.garrisonStation, pc, place)
         if not ok then X.log("[rivals] garrison failed: " .. tostring(err)) end
     end
+    mark("garrison")
+    if S.graceUntil and now >= S.graceUntil then
+        S.graceUntil = nil
+        X.log("[rivals] spawn grace over")
+    end
     local okB, errB = pcall(R.busyStep, pc, now)
     if not okB and not S.busyErr then S.busyErr = true X.log("[rivals] busy start: " .. tostring(errB)) end
+    mark("busyStep")
     local okS, errS = pcall(skirmishStep, pc, now)
     if not okS then X.log("[rivals] skirmish failed: " .. tostring(errS)) end
+    mark("skirmish")
     if type(place) == "table" and place.garrisoned then
         S.adoptQueue = S.adoptQueue or {}
         local okA, errA = pcall(Bodies.sweepStrays, place, now)
         if not okA and not S.strayErr then S.strayErr = true X.log("[rivals] stray sweep failed: " .. tostring(errA)) end
-        local okR, errR = pcall(Bodies.roamGuards, place, now)
+        mark("sweepStrays")
+        local okR, errR = true, nil
+        if due("roam", 1, now) then okR, errR = pcall(Bodies.roamGuards, place, now) end
         if not okR and not S.roamErr then S.roamErr = true X.log("[rivals] guard roaming failed: " .. tostring(errR)) end
-        local okL, errL = pcall(Bodies.routGuards, place, now, playerLoc)
+        mark("roamGuards")
+        local okL, errL = true, nil
+        if due("rout", 1, now) then okL, errL = pcall(Bodies.routGuards, place, now, playerLoc) end
         if not okL and not S.routErr then S.routErr = true X.log("[rivals] guard rout failed: " .. tostring(errL)) end
+        mark("routGuards")
+        local okT, errT = pcall(Bodies.retakeStep, pc, place, now)
+        if not okT and not S.retakeErr then S.retakeErr = true X.log("[retake] failed: " .. tostring(errT)) end
+        mark("retake")
     end
     Bodies.adoptQueued()
+    mark("adoptQueued")
     Bodies.topUpStep(pc)
-    Bodies.keepDefendersArmed()
-    local okM, errM = pcall(Bodies.keepShipMoving, now)
+    mark("topUp")
+    if due("armed", 1, now) then Bodies.keepDefendersArmed() end
+    mark("keepArmed")
+    local okM, errM = true, nil
+    if due("shipMoving", 1, now) then okM, errM = pcall(Bodies.keepShipMoving, now) end
     if not okM and not S.shipMoveErr then S.shipMoveErr = true X.log("[rivals] ship movement check failed: " .. tostring(errM)) end
+    mark("keepShipMoving")
     for _, c in ipairs(S.crews) do
         local ok, err = xpcall(updateCrew, function(e) return { e = e, tb = debug.traceback() } end, c, now, place, playerLoc)
         if not ok then
@@ -1572,12 +1727,16 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
             c.errors = (c.errors or 0) + 1
             if c.errors > 20 then Bodies.dematerialize(c) c.state = "gone" end
         end
+        mark("crew:" .. tostring(c.state))
     end
     finishBuilding(now)
-    damageFxStep()
+    mark("finishBuilding")
+    if due("damageFx", 1, now) then damageFxStep() end
+    mark("damageFx")
     -- after the crews (their bodies' deaths are noticed there), so the kill stat the game added is still unseen
     local okK, errK = pcall(Kills.update, pc)
     if not okK and not S.killsErr then S.killsErr = true X.log("[kills] " .. tostring(errK)) end
+    mark("kills")
     if now - (S.lastReport or 0) >= 15 then
         S.lastReport = now
         local counts = {}
@@ -1590,6 +1749,7 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
             or type(place) == "table" and (" | you: in " .. place.name) or " | you: in space")
             .. " | turret shots " .. (S.turretShots or 0) .. Ships.turretWhy() .. " | steering: " .. Nav.report() .. ", breakaways " .. (S.seps or 0))
     end
+    reportSlow(now)
 end
 
 -- Your active ship: the raid spawns it from the travel URL's ?SHIP= (the table row), hull and interior, as the live server
@@ -1663,6 +1823,7 @@ end
 function R.busyStep(pc, now)
     if S.busyDone or (require("features").BUSY_START or 0) < 1 or not valid(S.playerShip) then return end
     if not (valid(pc.Pawn) and pc.Pawn:GetAddress() == S.playerShip:GetAddress()) then return end
+    if S.graceUntil then return end -- (#559) the hunt waits out the spawn grace too
     S.busyAt = S.busyAt or now + CFG.BUSY_HUNT_AFTER
     if now < S.busyAt then return end
     S.busyDone = true
@@ -1805,7 +1966,9 @@ easeNodeTurrets = function(now)
         if valid(t) and not t.bIsDying then
             local miss = CFG.STATION_TURRET_MISS
             local a = t.CurrentAimingActor
-            if valid(a) then
+            if S.graceUntil and valid(a) and valid(S.playerShip) and a:GetAddress() == S.playerShip:GetAddress() then
+                miss = CFG.STATION_TURRET_MISS_GRACE -- (#559) spawn grace: wide of your ship
+            elseif valid(a) then
                 local ok, pod = pcall(function() return a.bADropPod end)
                 if ok and pod == true then miss = CFG.STATION_TURRET_MISS_POD end
             end

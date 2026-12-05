@@ -111,8 +111,8 @@ local function arm(bot, ctrl)
     return ctrl
 end
 
-local function spawnBot(pc, at, yaw)
-    local kind = pickKind()
+local function spawnBot(pc, at, yaw, kind) -- kind: a KINDS entry (the debug menu's pick, #609), else weighted random
+    kind = kind or pickKind()
     local cls = lib(kind.path)
     if not valid(cls) then kind = KINDS[1] cls = lib(kind.path) end
     local bot = lib("/Script/AIModule.Default__AIBlueprintHelperLibrary"):SpawnAIFromClass(pc, cls, lib(TREE),
@@ -122,7 +122,7 @@ local function spawnBot(pc, at, yaw)
     if not ctrl then return nil end
     local personality = AI.pickPersonality(AI.power({}) + kind.power)
     local e = { bot = bot, ctrl = ctrl, home = bot:K2_GetActorLocation(), nextPatrol = os.clock() + math.random(2, 8),
-        mind = AI.mind(kind.profile, personality) }
+        mind = AI.mind(kind.profile, personality), born = os.clock() }
     AI.tuneBody(e)
     local female = math.random() < Rivals.CFG.FEMALE
     e.voice = Voice.pick(female)
@@ -185,13 +185,35 @@ end
 -- A dead bot's pawn is destroyed ~3 s after its death (pve_bodies) and freed by the next garbage collection, up to
 -- a minute later. Its entry used to stay in raid.bots with fighting/cover set from its last fight, and the per-frame
 -- peek/hide code kept reading the pawn: once freed, that read crashed inside UE4SS (AV at 0xffffffffffffffff in the
--- UObject __index, walking a garbage class chain; even IsValid reads the object's memory). So each frame, before
+-- UObject __index, walking a garbage class chain; even IsValid reads the object's memory). So CFG.REAP_HZ times a second, before
 -- anything else touches the bots, a dead or destroyed bot's entry drops its object references (other modules see
 -- valid(e.bot) == false: rivals marks the member killed) and leaves the list.
+-- Where bots died lately (#557): the emptiest part of a station is where everyone just got killed, so spread picks and
+-- noise investigations took the next bots straight back to the bodies. raid.fights is a short list of {at, time, n}.
+function M.noteFight(at)
+    local now, list = os.clock(), raid.fights or {}
+    raid.fights = list
+    local avoid = Rivals.CFG.FIGHT_AVOID
+    for _, f in ipairs(list) do
+        if dist(f.at, at) < avoid then f.time, f.n = now, f.n + 1 return end
+    end
+    table.insert(list, { at = at, time = now, n = 1 })
+    if #list > 12 then table.remove(list, 1) end
+end
+
+function M.recentFight(at, minBodies)
+    local cool, avoid = Rivals.CFG.FIGHT_COOL, Rivals.CFG.FIGHT_AVOID
+    local now = os.clock()
+    for _, f in ipairs(raid.fights or {}) do
+        if now - f.time < cool and f.n >= (minBodies or 1) and dist(f.at, at) < avoid then return f end
+    end
+end
+
 local function reapDead()
     for i = #raid.bots, 1, -1 do
         local e = raid.bots[i]
         if not valid(e.bot) or (e.bot.Health or 0) <= 0 then
+            if valid(e.bot) then M.noteFight(e.bot:K2_GetActorLocation()) end
             e.dead, e.bot, e.ctrl, e.hand, e.mesh, e.move = true, nil, nil, nil, nil, nil
             e.fighting, e.inCombat, e.cover, e.investigate, e.holdUntil = false, false, nil, nil, nil
             table.remove(raid.bots, i)
@@ -210,8 +232,27 @@ end
 -- 85% of that, or hurt, it's unparked: updateBots' own wake() branch (dilation below 1) brings it back as it does a
 -- bot the game put to sleep. Returns true while e is parked.
 function M.parked(e, at)
-    local busy = e.rival or e.crewmate or e.fighting or e.inCombat or e.alert or e.investigate
     local here = e.updAt or e.bot:K2_GetActorLocation()
+    -- Debug freeze (F9, #609): every soldier but your crew is parked where it stands, whatever it's doing; once it's
+    -- off, the checks below unpark the ones near you as usual.
+    if M.frozen and not e.crewmate then
+        -- #634: a soldier frozen the moment it spawned never got its first pose (mesh tick off, dilation 0) and drew
+        -- invisible. Let it land and pose for a moment first.
+        if e.born and os.clock() - e.born < 1.5 then return false end
+        if not e.parked then
+            e.parked, e.lastAt = true, here
+            pcall(M.holdFire, e)
+            pcall(function()
+                e.ctrl:StopMovement()
+                e.bot.CustomTimeDilation = 0
+                e.ctrl.CustomTimeDilation = 0
+                e.bot.CharacterMovement:SetComponentTickEnabled(false)
+                e.bot.Mesh:SetComponentTickEnabled(false)
+            end)
+        end
+        return true
+    end
+    local busy = e.rival or e.crewmate or e.fighting or e.inCombat or e.alert or e.investigate
     if e.parked then
         local hurt = e.hp ~= nil and (e.bot.Health or 0) < e.hp
         if busy or hurt or (CFG.PARK_RANGE or 0) <= 0 or (at and dist(here, at) < CFG.PARK_RANGE * 0.85) then
@@ -245,6 +286,14 @@ local function setEnemy(e, pawn)
     if e.reloadUntil and os.clock() < e.reloadUntil then return end -- (reloading: no new reaction time cuts it short)
     -- A knife or truncheon only swings once it's in reach (M.meleeHints): with an enemy set the tree swings at any range.
     if M.isMelee(e) and not e.meleeClose then return end
+    -- #605: the tree fires at its Enemy regardless of sight, so a far foe it can't see was shot through walls from
+    -- across the map. Past CFG.FIRE_BLIND_MAX it needs sight first (combatHints sets it again once it sees).
+    local far = valid(e.bot) and dist(e.bot:K2_GetActorLocation(), pawn:K2_GetActorLocation()) > CFG.FIRE_BLIND_MAX
+    if far and not ctrl:LineOfSightTo(pawn, { X = 0, Y = 0, Z = 0 }, false) then
+        e.blindHeld = pawn
+        return
+    end
+    e.blindHeld = nil
     ctrl.BlackboardComp:SetValueAsObject(FName("Enemy"), pawn)
     ctrl.MyEnemy = pawn
 end
@@ -329,6 +378,8 @@ local function investigate(e, now)
         if p.sneaky and not e.bot.bIsCrouched then e.bot:Crouch(false) end
         if now < inv["until"] then return end
         if not p.search then return endInvestigation(e) end
+        -- a spot where several bots just died is not worth another body (#557)
+        if M.recentFight(inv.at, 2) then return endInvestigation(e) end
         local dest = reachableNear(e, inv.at, 250)
         if not dest then return endInvestigation(e) end
         inv.state, inv.dest, inv.run = "go", dest, math.random() < p.sprintSearch
@@ -512,10 +563,14 @@ releaseCover = function(e, why)
     e.cover = nil
 end
 
--- The tree shoots at its Enemy regardless of sight, and the controller at MyEnemy: clear both to hold fire.
+-- The tree shoots at its Enemy regardless of sight, and the controller at MyEnemy: clear both to hold fire. And let go
+-- of the trigger: a shoot task cut off mid-burst (its target died, the crew mate was called back) left the gun firing
+-- at wherever the bot faced, for good (#518). The tree presses it again when it has an Enemy.
 local function holdFire(e)
     e.ctrl.BlackboardComp:ClearValue(FName("Enemy"))
     e.ctrl.MyEnemy = nil
+    local gun = valid(e.bot) and e.bot.CurrentWeapon
+    if gun and valid(gun) then pcall(function() gun:ServerStopFire() end) end
 end
 
 -- Pity (#417): when you call out on F7 or F8 (the game's voice lines), a soldier fighting you nearby now and then holds
@@ -849,6 +904,14 @@ local function combatHints(e, pawn, playerLoc)
     bb:SetValueAsBool(FName("HasLosToEnemy"), los)
     ctrl.bCanSeePlayer = los
     e.los = los -- trackTargets() keeps LastKnownPlayerPosition current every frame while this holds
+    -- #605: lost sight of a far foe -> hold fire; seen again -> fire again (setEnemy)
+    if los and e.blindHeld == pawn then
+        setEnemy(e, pawn)
+    elseif not los and not e.blindHeld and dist(e.bot:K2_GetActorLocation(), playerLoc) > CFG.FIRE_BLIND_MAX then
+        holdFire(e)
+        e.blindHeld = pawn
+    end
+    e.blindSince = e.blindHeld and (e.blindSince or os.clock()) or nil
     if los and e.cover and e.cover.state == "peeking" then e.cover.peekSaw = true end
     if los then e.lastSeen = playerLoc end
     local now = os.clock()
@@ -943,6 +1006,9 @@ local function updateBots(pc)
     local pawn = valid(raid.target) and raid.target or pc.Pawn
     local alive = valid(pawn) and (pawn.Health or 0) > 0
     local playerLoc = alive and pawn:K2_GetActorLocation() or nil
+    -- At the helm (#473): you fly the ship and your body stays at the helm. Boarders sent at you hold where they came in
+    -- (they still fight whoever they see) instead of walking up to the pilot; they come for you once you leave it.
+    local piloting = alive and valid(pc.Pawn) and pc.Pawn:GetAddress() ~= pawn:GetAddress()
     reapDead()
     -- Did something just hurt you? (a taunting Chad that is fighting you takes credit, below)
     local playerHurt = alive and raid.pHp ~= nil and pawn.Health < raid.pHp
@@ -1030,6 +1096,14 @@ local function updateBots(pc)
             if fighting and not routed then
                 pcall(Care.step, e, now, hp, fighting, holdFire, here, playerLoc, e.foeEntry == PLAYER)
             end
+            -- #605 (tested 2 Dec: out of sight past 40 m it held fire, but "fighting" for good): a foe far off and unseen
+            -- for CFG.LOSE_TRACK seconds is let go; the bot is back to patrolling and will spot or hear you as usual.
+            if fighting and e.blindSince and now - e.blindSince > CFG.LOSE_TRACK and not hurt then
+                log(("%s lost track of its foe (unseen %.0f s)"):format(e.bot:GetFName():ToString(), now - e.blindSince))
+                e.inCombat, e.foeEntry, e.cover, e.alert, e.blindHeld, e.blindSince = false, nil, nil, nil, nil, nil
+                fighting = false
+                pcall(function() holdFire(e) end)
+            end
             if routed and (fighting or e.alert or e.investigate) then
                 e.inCombat, e.foeEntry, e.cover, e.alert, e.investigate = false, nil, nil, nil, nil
                 fighting = false
@@ -1038,10 +1112,11 @@ local function updateBots(pc)
             -- Size up every hostile body within range: the first spotted (nearest first) is the foe; otherwise
             -- the nearest one heard.
             local spotted, heard
-            if not fighting and not e.alert and not routed then
+            local holding = piloting and e.alert
+            if not fighting and (not e.alert or holding) and not routed then
                 local cands = {}
                 for _, b in ipairs(bodies) do
-                    if b.faction ~= mine then
+                    if b.faction ~= mine and not (holding and b.entry == PLAYER) then
                         local d = dist(here, b.at)
                         if d < CFG.PERCEIVE_RANGE then cands[#cands + 1] = { b = b, d = d } end
                     end
@@ -1064,7 +1139,7 @@ local function updateBots(pc)
                 return o == PLAYER and "the player" or (o.rival and o.rival.name
                     or o.crewmate and ("your " .. o.crewmate.name) or "a soldier")
             end
-            if not fighting and e.alert and alive then
+            if not fighting and e.alert and alive and not piloting then
                 engage(e, pawn, PLAYER)
                 fighting, e.lastSeen, e.alert = true, playerLoc, nil -- boarders know where you are
                 log(who() .. " knows where the player is")
@@ -1141,6 +1216,19 @@ local function updateBots(pc)
                 pcall(Voice.say, e, calls[math.random(#calls)])
             end
             if playerHurt and fighting and e.foeEntry == PLAYER and Banter.isTaunter(e) then Banter.taunt(e, now) end
+            -- #605 diagnostics: you were hurt while this soldier fights you from far away. Suspects, not proof (a
+            -- nearer one may have hit you); "equipped=false" points at the silent no-weapon ShootEnemy path.
+            if playerHurt and fighting and e.foeEntry == PLAYER and now >= (raid.farHitLogAt or 0) then
+                local d = dist(here, playerLoc)
+                if d > CFG.FAR_HIT_LOG then
+                    raid.farHitLogAt = now + 2
+                    local gun = e.bot.CurrentWeapon
+                    log(("[#605] hurt while %s fights you at %.0f m, los=%s, gun=%s, equipped=%s, rival=%s"):format(
+                        e.bot:GetFName():ToString(), d / 100, tostring(e.los),
+                        valid(gun) and gun:GetFName():ToString() or "none",
+                        tostring(valid(gun) and gun.MyPawn == e.bot), tostring(e.rival ~= nil)))
+                end
+            end
             e.fighting = fighting and foe ~= nil
             if e.fighting then combatHints(e, foe, foe:K2_GetActorLocation()) end
             if e.fighting then -- every update: how fighting soldiers spend their time (logged with the status line)
@@ -1356,22 +1444,22 @@ end
 
 local function trackTargets()
     if not raid.spawned then return end
-    reapDead()
-    -- Every bot animates ANIM_HZ_LOW times a second, ANIM_HZ_HIGH while the game runs faster than ANIM_HI_FPS: the
-    -- pose follows the director's inputs (gait, speed, posture) as often as it can be told apart. The frame rate is
-    -- measured here (smoothed, with a margin so it doesn't flip between the two). A call is ~a dozen engine reads and
-    -- writes (~1.2 ms a frame and 3 MB of garbage a second for 20 bots every frame, profile.txt 2026-11-14), so at
-    -- most ANIM_BUDGET run in one frame, starting where the last frame stopped so no bot starves.
-    -- reapDead has just checked every bot in raid.bots is valid and alive and dropped the rest, and nothing is freed
-    -- before the frame ends: the loops below don't ask the engine again (two calls per bot per loop, every frame).
+    -- reapDead at REAP_HZ, not every frame: it's two engine reads per bot. Safe because a dead pawn is
+    -- destroyed ~3 s after its death (pve_bodies) and freed later still, so a bot is reaped long before its pawn can
+    -- be freed; the loops below still don't ask the engine whether each bot is valid.
     local now = os.clock()
-    local dt = now - (raid.trackAt or now)
-    raid.trackAt = now
-    if dt > 0 and dt < 0.25 then raid.fps = raid.fps and (raid.fps + (1 / dt - raid.fps) * 0.05) or 1 / dt end
-    local fps, hz = raid.fps or 60, raid.animHz or CFG.ANIM_HZ_LOW
-    if fps > CFG.ANIM_HI_FPS + 5 then hz = CFG.ANIM_HZ_HIGH elseif fps < CFG.ANIM_HI_FPS - 5 then hz = CFG.ANIM_HZ_LOW end
-    raid.animHz = hz
-    local bots, step = raid.bots, 1 / hz
+    if now >= (raid.reapNext or 0) then
+        raid.reapNext = now + 1 / CFG.REAP_HZ
+        reapDead()
+    end
+    -- Each bot animates ANIM_HZ times a second within ANIM_FAR of the camera, ANIM_HZ_FAR past it (e.animFar). A call
+    -- is ~a dozen engine reads and writes (~1.2 ms a frame and 3 MB of garbage a second for 20 bots at every frame,
+    -- profile.txt 2026-11-14). Everything it writes is a rate or a target the engine animates towards between calls
+    -- (GlobalAnimRateScale, smoothed by elapsed time; MaxWalkSpeed; crouch; montage play rate), never a per-frame
+    -- position, so 30 Hz doesn't show. At most ANIM_BUDGET run in one frame, starting where the last frame stopped
+    -- so no bot starves. (It used to be 60, or 120 above 120 fps.)
+    local hz = CFG.ANIM_HZ
+    local bots = raid.bots
     local n, left, from = #bots, CFG.ANIM_BUDGET, raid.animFrom or 0
     local nextFrom = from + 1
     for k = 1, n do
@@ -1381,6 +1469,7 @@ local function trackTargets()
             if left <= 0 then nextFrom = from + k - 1 break end
             left = left - 1
             -- on a grid of 1/hz (not now + 1/hz), so a rate near the frame rate isn't halved by rounding up to a frame
+            local step = 1 / (e.animFar and CFG.ANIM_HZ_FAR or hz)
             e.animNext = due > now - step and due + step or now + step
             animate(e, now)
         end
@@ -1406,14 +1495,14 @@ local function trackTargets()
             local pawn = foeOf(e)
             if e.inCombat and pawn and state ~= "hiding" and not sprinting then setEnemy(e, pawn) end
         end
-        -- Aim upkeep, hz a second (focus is kept by the controller between calls), or at once when what the bot
+        -- Aim upkeep, AIM_HZ a second (focus is kept by the controller between calls), or at once when what the bot
         -- should be doing changes. Only the aiming pose follows the aim up and down, and only it plays the arms' firing
         -- montage. The native shooting code turns it on now and then: from the hip a bot shoots at you with its gun
         -- level or pointing down.
         local want = (e.fighting and not sprinting and state ~= "hiding") and true or false
         if alive and (now >= (e.aimNext or 0) or want ~= e.aimWant) then
             -- (at peace: ANIM_PEACE_HZ; nothing changes until want does, which is caught at once)
-            e.aimNext, e.aimWant = now + 1 / ((want or e.fighting) and hz or CFG.ANIM_PEACE_HZ), want
+            e.aimNext, e.aimWant = now + 1 / ((want or e.fighting) and CFG.AIM_HZ or CFG.ANIM_PEACE_HZ), want
             local pawn = foeOf(e)
             local aiming = (want and pawn) and true or false
             if e.bot:IsTargeting() ~= aiming then e.bot:ServerSetTargeting(aiming) end
@@ -1470,7 +1559,9 @@ local function spawnQueued(pc)
 end
 
 M.PLAYER = PLAYER
+M.KINDS = KINDS -- the debug menu's enemy picker (#609)
 M.arm, M.engage, M.spawnBot, M.spawnRaidBots = arm, engage, spawnBot, spawnRaidBots
+M.holdFire = holdFire -- crew.lua, when it ends a fight itself (#518)
 M.updateBots, M.trackTargets, M.spawnGarrison, M.spawnQueued = updateBots, trackTargets, spawnGarrison, spawnQueued
 
 return M

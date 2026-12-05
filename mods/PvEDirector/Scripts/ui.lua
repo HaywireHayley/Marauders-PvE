@@ -19,8 +19,16 @@ M.INK = { R = 0.02, G = 0.022, B = 0.028, A = 0.9 }
 
 function M.init(ctx) X = ctx end
 
+-- pc must be a real PlayerController: WidgetBlueprintLibrary:Create takes it as the panel's owning player. The director's
+-- tick also runs for the lobby widget MM_CoreMissions_C, and a panel made with that widget as its "player" kept a
+-- widget where the engine expects a controller: the garbage collector later walked it with the wrong layout and the
+-- game crashed in the lobby (#499, reproduced and bisected to the raid summary's panel 2026-11-26).
+local PC_CLASS
 function M.host(pc)
     if not X.valid(pc) then return nil end
+    PC_CLASS = (PC_CLASS and X.valid(PC_CLASS)) and PC_CLASS or X.lib("/Script/Engine.PlayerController")
+    local okPc, isPc = pcall(function() return pc:IsA(PC_CLASS) end)
+    if not (okPc and isPc) then return nil end
     local cls = X.lib(HOST)
     if not X.valid(cls) then
         pcall(LoadAsset, (HOST:match("^[^.]+")))
@@ -91,12 +99,18 @@ function M.card(pc, spec)
         local lx = l.x or 0
         M.place(root, t, x0 + pad + 4 + lx, y0 + pad + ROW * (i - 1), l.w or (W - 2 * (pad + 4) - lx), ROW)
     end
+    -- HitTestInvisible: a card shows text only. Its host's canvas covers the whole screen, so at the default visibility it
+    -- took every click while it was up: the raid summary blocked the lobby (#567)
+    pcall(function() h:SetVisibility(4) end)
     h:AddToViewport(spec.z or 5010)
     return h
 end
 
 function M.remove(h)
-    if h and X.valid(h) then pcall(function() h:RemoveFromParent() end) end
+    if h and X.valid(h) then
+        pcall(function() h:SetVisibility(1) end) -- (collapsed first: gone from view even if the removal doesn't take)
+        pcall(function() h:RemoveFromParent() end)
+    end
 end
 
 return M

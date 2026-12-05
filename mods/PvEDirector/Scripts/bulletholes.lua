@@ -28,7 +28,12 @@ local CFG = {
 }
 M.CFG = CFG
 
-local EVERY = 0.1     -- seconds between looks at the pool (500 flag reads each; a hole shows within a tenth of a second)
+local EVERY = 0.1     -- seconds between looks at the pool while shooting (500 flag reads each; a hole shows within a tenth of a second)
+local IDLE = 0.5      -- seconds between looks when no new impact for BUSY seconds: the first hole of a quiet spell is up to 0.5 s late.
+                      -- Nothing is missed: offline an actor is never handed back (ReturnToPoolTime is client code), so a new impact
+                      -- is either a never-used actor turning bInUse on or a used one moving, and both stay visible until the next look
+                      -- (an actor would have to be reused twice in 0.5 s, 500 impacts in the pool's round robin).
+local BUSY = 2        -- seconds after the last new impact that the pool is looked at every EVERY
 local REFRESH = 10    -- seconds between re-reading the pool's list
 local PER_PASS = 12   -- most holes in one look; the rest are picked up on the next
 local MOVED = 2       -- cm: an actor already in use that moved this far is a new impact (reused before it was returned)
@@ -49,21 +54,60 @@ local function fresh(addr)
         mats = nil, matsAt = 0, seen = {}, made = 0 }
 end
 
--- Every BulletImpactDecal material the game has loaded, by family. One scan of the material instances, then cached
--- (a FindAllOf walks every object): rescanned at most every 30 s while a family is missing.
-local function loadMaterials(s, now)
-    if s.mats and now < s.matsAt then return end
-    s.matsAt = now + 30
-    local mats = {}
-    local n = 0
-    for _, m in ipairs(FindAllOf("MaterialInstanceConstant") or {}) do
-        local ok, name = pcall(function() return m:GetFName():ToString() end)
-        local family = ok and name:match("^BulletImpactDecal_(.-)%d+_MIC")
-        if family and X.valid(m) then
-            mats[family] = mats[family] or {}
-            table.insert(mats[family], m)
-            n = n + 1
+-- Every BulletImpactDecal material the game has loaded, by family. A FindAllOf walks every object (~300 ms on a space
+-- map, #514's log), so it runs only when needed:
+-- - paths found by a scan are kept for the session (PATHS), and later raids look them up with StaticFindObject (38
+--   cheap lookups) instead of scanning again;
+-- - a rescan (every 30 s, at most 5) happens only while a family the pool's surfaces use (SURF) is still missing,
+--   not every time as before.
+local PATHS = {} -- family -> list of object paths, kept across raids
+local function needed(mats)
+    for _, f in pairs(SURF) do if not mats[f] then return true end end
+    return false
+end
+
+local function fromPaths()
+    local mats, n = {}, 0
+    for family, list in pairs(PATHS) do
+        for _, path in ipairs(list) do
+            local ok, m = pcall(StaticFindObject, path)
+            if ok and m and X.valid(m) then
+                mats[family] = mats[family] or {}
+                table.insert(mats[family], m)
+                n = n + 1
+            end
         end
+    end
+    return mats, n
+end
+
+local function loadMaterials(s, now)
+    if s.mats and (now < s.matsAt or (s.matTries or 0) >= 5 or not needed(s.mats)) then return end
+    s.matsAt = now + 30
+    local mats, n = {}, 0
+    if not s.mats and next(PATHS) then mats, n = fromPaths() end
+    if n == 0 or needed(mats) then
+        s.matTries = (s.matTries or 0) + 1
+        mats, n = {}, 0
+        for _, m in ipairs(FindAllOf("MaterialInstanceConstant") or {}) do
+            local ok, name = pcall(function() return m:GetFName():ToString() end)
+            local family = ok and name:match("^BulletImpactDecal_(.-)%d+_MIC")
+            if family and X.valid(m) then
+                mats[family] = mats[family] or {}
+                table.insert(mats[family], m)
+                n = n + 1
+            end
+        end
+        local paths = {}
+        for family, list in pairs(mats) do
+            paths[family] = {}
+            for _, m in ipairs(list) do
+                local ok, full = pcall(function() return m:GetFullName() end)
+                local path = ok and full and full:match("^%S+ (.+)$")
+                if path then table.insert(paths[family], path) end
+            end
+        end
+        if n > 0 then PATHS = paths end
     end
     s.mats = mats
     if not s.matsLogged then
@@ -155,7 +199,7 @@ function M.frame(pc)
     if not S or S.addr ~= addr then S = fresh(addr) end
     local s = S
     if now < s.nextAt then return end
-    s.nextAt = now + EVERY
+    s.nextAt = now + ((now < (s.busyUntil or 0)) and EVERY or IDLE)
     readPool(pc, s, now)
     if not s.mats and #s.pool > 0 then loadMaterials(s, now) end -- on the first quiet pass, not on the first shot
     local budget = PER_PASS
@@ -175,6 +219,8 @@ function M.frame(pc)
                     fire = true
                 end
                 if fire then
+                    s.busyUntil = now + BUSY
+                    s.nextAt = now + EVERY
                     if budget <= 0 then break end -- the rest next pass: their state is left as it was
                     budget = budget - 1
                     kml = kml or StaticFindObject("/Script/Engine.Default__KismetMathLibrary")
@@ -189,7 +235,7 @@ function M.frame(pc)
                         X.log("bullet holes: first " .. sfc .. " impact: " .. res)
                     end
                 end
-                s.at[key] = { X = p.X, Y = p.Y, Z = p.Z }
+                if old then old.X, old.Y, old.Z = p.X, p.Y, p.Z else s.at[key] = { X = p.X, Y = p.Y, Z = p.Z } end
             else
                 s.at[key] = nil
             end

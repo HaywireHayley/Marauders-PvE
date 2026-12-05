@@ -15,6 +15,8 @@ of Marauders on Steam.
 
 ## What's new compared to the original game
 
+A one-page, easy-to-share summary: **[How Marauders PvE differs from the original](docs/WHATS_DIFFERENT.md)**.
+
 Most of the work so far has gone into getting the original game working offline: its servers, raids, stations,
 salvage and docking. Along the way the mod has also added things the live game never had:
 
@@ -247,6 +249,11 @@ Play a raid with a friend: one of you hosts, the other joins and comes aboard th
    connects from the title screen by itself.
 
 The full guide, with troubleshooting, is [docs/COOP.md](docs/COOP.md). Early and lightly tested: tell us how it goes.
+
+### VR (community, experimental)
+
+Players are raiding in VR with [UEVR](https://github.com/praydog/UEVR): start the game from the launcher, run
+`UEVRInjector.exe`, pick `RaidGame-Win64-Shipping` and press Inject. Quick start and settings: [docs/VR.md](docs/VR.md).
 
 ### Raid conditions (events)
 

@@ -129,7 +129,7 @@ end
 -- same card back (Server_AddItem with its id and info; verified to open the station side of the airlock again).
 -- A card of another crew in the slot is left alone: that's yours to use on their ship.
 -- check every 2 s; ask the game for a missing card 6 s after boarding, at most 3 times
-local CARD = { CHECK = 2, GRACE = 6, ASKS = 3 }
+local CARD = { CHECK = 2, GRACE = 6, ASKS = 3, SWAP = 10 } -- SWAP: seconds your card may be out before it comes back (#536)
 
 local function playerInventory()
     for _, inv in ipairs(FindAllOf("SIGISInventoryComponent") or {}) do
@@ -138,12 +138,24 @@ local function playerInventory()
     end
 end
 
+-- Your inventory, found once per raid. Not found (a joiner, or no controller yet): look again on each call three
+-- times, then every 20 s; each look is a FindAllOf, a hitch.
+local function cardInventory()
+    if raid.cardInv and valid(raid.cardInv) then return raid.cardInv end
+    local now = os.clock()
+    if now < (raid.cardInvAt or 0) then return nil end
+    raid.cardInv = playerInventory()
+    raid.cardInvMiss = raid.cardInv and 0 or (raid.cardInvMiss or 0) + 1
+    raid.cardInvAt = raid.cardInvMiss >= 3 and now + 20 or 0
+    return raid.cardInv
+end
+
 local function guardKeyCard(pc)
     -- found once per raid: FindAllOf walks every object in the game, a hitch every time it ran
-    if not (raid.cardInv and valid(raid.cardInv)) then raid.cardInv = playerInventory() end
+    cardInventory()
     local inv = raid.cardInv
     if not inv then return end
-    local mine, slotted, slotAtt, slotCards = false, nil, nil, {}
+    local mine, slotted, other, slotAtt, slotCards = false, nil, false, nil, {}
     inv.StashedItems:ForEach(function(_, e)
         local it = e:get()
         if valid(it) and it.ItemData:ToString() == "KEYCARD" then
@@ -157,7 +169,7 @@ local function guardKeyCard(pc)
                 slotted = guid
                 slotCards[#slotCards + 1] = guid
                 pcall(function() slotAtt = it.Attachments:ToString() end)
-            end
+            elseif not (raid.card and guid == raid.card.guid) then other = true end -- another card in your bags
         end
     end)
     -- What the slot holds, logged when it changes (2026-11-25: a taken ship's card was reported lost after an airlock; this is how
@@ -187,11 +199,23 @@ local function guardKeyCard(pc)
         log(("key card: none %ds after boarding; asked the game for one (%d)"):format(CARD.GRACE, raid.cardAsked))
         return
     end
-    if not k or mine then return end
+    if not k or mine then raid.cardGoneAt = nil return end
     if slotted then
         if raid.cardNote ~= slotted then raid.cardNote = slotted log("key card: yours is gone, another crew's is in the slot") end
         return
     end
+    -- Swapping cards (#536): you take yours out of the slot to put another crew's in. While you carry another card,
+    -- or for CARD.SWAP seconds after yours went, yours stays out; it only comes back if it's still gone after that with
+    -- no other card on you (the shut-out case it's for: #33, #311).
+    if other then
+        if raid.cardNote ~= "other" then raid.cardNote = "other" log("key card: yours is out and you carry another crew's: left as it is") end
+        raid.cardGoneAt = nil
+        return
+    end
+    local now = os.clock()
+    raid.cardGoneAt = raid.cardGoneAt or now
+    if now - raid.cardGoneAt < CARD.SWAP then return end
+    raid.cardGoneAt = nil
     inv:Server_AddItem(FName("KEYCARD"), 1, k.cond, "KeyCard", { X = 0, Y = 0 }, false, k.guid, 0, k.att, 0)
     log("key card: it was gone from your inventory; put it back")
 end
@@ -207,7 +231,7 @@ local function shipCardAtt(inside, shipName, row)
     if inside and valid(inside) then pcall(function() uuid = inside.KeyCardUUID end) end
     local captain = "Captain"
     pcall(function()
-        local n = FindFirstOf("MainPlayerController_C").PlayerState.PlayerNamePrivate:ToString()
+        local n = require("cache").raidPc().PlayerState.PlayerNamePrivate:ToString()
         if n ~= "" then captain = n end
     end)
     return ("%s!%s!%s!%s"):format(captain, shipName or "Ship", tostring(uuid), row or "")
@@ -215,7 +239,7 @@ end
 
 local function cardForShip(inside, shipName, row)
     if not valid(inside) then return log("key card: the taken ship has no interior") end
-    if not (raid.cardInv and valid(raid.cardInv)) then raid.cardInv = playerInventory() end
+    if not cardInventory() then raid.cardInv = playerInventory() end -- a one-off: look now even while backing off
     local inv = raid.cardInv
     if not inv then return log("key card: no inventory for the taken ship's card") end
     local att = shipCardAtt(inside, shipName, row)
@@ -416,6 +440,7 @@ local function updateSpace(pc, worldName)
     raid.spawned = true -- aim tracking runs for rivals' bodies
     local P, t0 = _G.PVE_PROF, os.clock()
     Rivals.update(pc, raid.world, worldName, foot, raid.home)
+    raid.rivalsUp = true -- the loading screen waits for this (launch.lua veilUntilAboard)
     if P then
         local ms = (os.clock() - t0) * 1000
         P.rivalsUpdate = (P.rivalsUpdate or 0) + ms

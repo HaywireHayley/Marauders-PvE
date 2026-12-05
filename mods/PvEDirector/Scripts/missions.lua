@@ -32,9 +32,14 @@ local CFG = {
     DESTROY_CLASSES = { "RaidSubNodeActor", "MineStaticActor_C" },
     DESTROY_TRIES = 10,  -- ...looked for this many times, RESCAN apart, until some are found
     HINT_STALE = 0.5,    -- seconds without M.interact before the "Hold F" hint is taken down (left the pawn, etc.)
+    NEW_SETTLE = 2,      -- seconds after a contract actor is constructed before the rescan (its tags are set by then)
 }
 
 local S -- per-raid state
+-- When a contract actor was last constructed (NotifyOnNewObject, M.init). Space maps stream their stations in as you
+-- fly up to them, so the first scan only holds the stations loaded then; a hold area at a station that loaded later
+-- (Penal Colony's "Hold prison armory", #632) was never watched. A new one makes the list stale: rescanned shortly after.
+local newContractAt
 
 local valid, lib -- main.lua's helpers, from ctx (init)
 local hint -- { host, text, slot, shown }: the "Hold F to inspect" line (per world, dropped by M.reset)
@@ -113,7 +118,7 @@ local function destroyTags(pc)
     end
     for _, e in ipairs(pc:GetAllMissionsForRaid() or {}) do add(e:get()) end
     pcall(function()
-        local gi = FindFirstOf("SIGIS_ExampleGameInstance_C") -- (pc:GetGameInstance() throws from Lua)
+        local gi = require("cache").gameInstance() -- (pc:GetGameInstance() throws from Lua)
         local c = gi.PrologueChapter
         local rows = pc:GetAllMissionsForChapters(c.Chapter:ToString())
         local e = rows and rows[c.ChapterStage + 1]
@@ -234,10 +239,19 @@ function M.update(pc, key, pawn)
         if #S.destroy > 0 then X.log(("[missions] %d destroy target actor(s)"):format(#S.destroy)) end
     end
     if not valid(pawn) then return end
-    if #S.list == 0 and now - S.scannedAt >= CFG.RESCAN then
+    local stale = newContractAt and newContractAt > S.scannedAt and now - newContractAt >= CFG.NEW_SETTLE
+    if (#S.list == 0 and now - S.scannedAt >= CFG.RESCAN) or stale then
         S.scannedAt = now
-        S.list = scan()
-        if #S.list > 0 then X.log(("[missions] %d contract actors"):format(#S.list)) end
+        -- An actor already listed keeps its entry (the one you're in or looking at, inspect resends and refusals).
+        local old = {}
+        for _, c in ipairs(S.list) do old[c.path] = c end
+        local list = scan()
+        for i, c in ipairs(list) do list[i] = old[c.path] or c end
+        if #list ~= #S.list then
+            X.log(("[missions] %d contract actors%s"):format(#list, (stale and #S.list > 0) and " (a station streamed in)" or ""))
+            S.ver = (S.ver or 0) + 1
+        end
+        S.list = list
     end
     local l = pawn:K2_GetActorLocation()
     -- Inspect actors (Contract_Int_*): "inside" = the one you're looking at (M.interact). Hold areas
@@ -364,12 +378,14 @@ end
 function M.version() return S and S.ver or 0 end
 
 -- Skip the current Zero to Hero step (#440, F9 menu): some chapter steps wait on events that never happen offline.
--- The chapter state is never written from Lua: the step's own event goes through Client_CheckMissionEvent, so its
--- progress, the next step and the rewards take the game's own path. Kill / Destroy / Raid and the rest count +1 per
--- event (sent need - progress times); Guard (6) counts 1 a second while bInChapterVolume is set, so the flag is set and
--- one event starts its timer; Inspect (5) only counts while Use is held at the object, so it isn't skipped here.
+-- The chapter state is never written from Lua: the game's own SIGISPlayerController functions do it. IncrementChapterMission
+-- adds 1 to the step's progress (sent need - progress times), then CollectChapterMission hands it in: next step, rewards
+-- (XP, faction, points) and the save, as the lobby's collect does. Before #630 the skip sent the step's own event
+-- instead, which refused every step without actor tags (the Retrieve steps, type 1: the item is in ContractRequiredItem)
+-- and couldn't count weapon steps (type 7: the game checks the gun in your hands, e.g. the SVT step). Verified in game
+-- (2026-12-05, chapter A step 1, retrieve 3 JunkScrap): 0/3 -> 3/3, collect -> step 2 with XP/faction/points written.
 local function chapterStep(pc)
-    local gi = FindFirstOf("SIGIS_ExampleGameInstance_C") -- (pc:GetGameInstance() throws from Lua)
+    local gi = require("cache").gameInstance() -- (pc:GetGameInstance() throws from Lua)
     if not valid(gi) then return nil end
     local c = gi.PrologueChapter
     local chapter, stage, progress = c.Chapter:ToString(), c.ChapterStage, c.Progress
@@ -402,32 +418,20 @@ function M.skipChapterStep()
     if not ok or not st then return "No chapter step to skip" end
     local what = ("chapter %s step %d (type %s, %s/%s, tags %s)"):format(st.chapter, st.stage + 1, tostring(st.type),
         tostring(st.progress), tostring(st.need), table.concat(st.tags, ","))
-    local tag = st.tags[1]
-    if not tag or tag == "" or tag == "None" then
-        X.log("[missions] skip: no tag on " .. what)
-        return "This step has no tag: can't skip"
-    end
-    if st.type == 5 then
-        X.log("[missions] skip: inspect step, not skipped: " .. what)
-        return "Inspect step: hold Use at it instead"
-    end
-    if st.type == 6 then
-        pcall(function() pc.bInChapterVolume = true end)
-        local okE, err = pcall(function() pc:Client_CheckMissionEvent(FName(tag), 6) end)
-        X.log(("[missions] skip: Guard %s sent for %s (%s)"):format(tag, what, okE and "ok" or tostring(err)))
-        if not okE then return "Event failed (see log)" end
-        return ("Holding: done in about %d s"):format(math.max(0, (st.need or 0) - (st.progress or 0)))
-    end
-    local n = math.max(1, math.min(100, (st.need or 1) - (st.progress or 0)))
+    local n = math.max(0, math.min(1000, (st.need or 0) - (st.progress or 0)))
     for _ = 1, n do
-        local okE, err = pcall(function() pc:Client_CheckMissionEvent(FName(tag), st.type) end)
-        if not okE then
-            X.log("[missions] skip: event failed: " .. tostring(err))
-            return "Event failed (see log)"
+        local okI, err = pcall(function() pc:IncrementChapterMission() end)
+        if not okI then
+            X.log("[missions] skip: increment failed: " .. tostring(err) .. " on " .. what)
+            return "Skip failed (see log)"
         end
     end
-    X.log(("[missions] skip: sent %s x%d for %s"):format(tag, n, what))
-    return ("Step %d: sent %d event(s)"):format(st.stage + 1, n)
+    local okC, errC = pcall(function() pc:CollectChapterMission() end)
+    local after = chapterStep(pc)
+    X.log(("[missions] skip: +%d and collect on %s -> step %s (%s)"):format(n, what,
+        after and tostring(after.stage + 1) or "?", okC and "ok" or tostring(errC)))
+    if not okC then return "Collect failed (see log)" end
+    return ("Skipped step %d: now on step %s"):format(st.stage + 1, after and tostring(after.stage + 1) or "?")
 end
 
 local TURRET_DEATH ="/Script/RaidGame.RaidSubNodeActor_Turret:NetOnDeathEvent"
@@ -435,6 +439,9 @@ local DESTROY = "/Script/Engine.Actor:K2_DestroyActor"
 
 function M.init(ctx)
     X = ctx valid = ctx.valid lib = ctx.lib
+    local okn, errn = pcall(NotifyOnNewObject, "/Script/SIGISPlugin.SIGISContractActor",
+        function() newContractAt = os.clock() end)
+    if not okn then X.log("[missions] new contract actor hook failed: " .. tostring(errn)) end
     local okt, errt = pcall(RegisterHook, TURRET_DEATH, function(self)
         local ok, err = pcall(function() destroyed(self:get(), "turret death") end)
         if not ok then X.log("[missions] turret death: " .. tostring(err)) end

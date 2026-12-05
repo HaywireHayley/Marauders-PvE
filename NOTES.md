@@ -864,6 +864,17 @@ tools/offline-audit/ (live read-only; name pool at RVA 0x58ceb40, GUObjectArray 
 - Screenshots: an always-on-top window masks the game for computer-use; use the console `shot` (bridge) ->
   %LOCALAPPDATA%/RaidGame/Saved/Screenshots/WindowsNoEditor/. bridge/t_view.lua / t_view2.lua aim the player's ship
   (possessed via pc:Possess) as a camera.
+- 2026-11-29 (#592, Busy sky: few boardable ships, ships vanishing up close, all blown up or past the red barrier).
+  Read from the code, NOT tested in game: (1) a leaving ship was destroyed ("extracted") wherever it reached or stalled
+  near its exit, even right beside you; now it holds while within EXTRACT_HIDDEN (25000) of you or your ship (logs
+  "holds off extracting"). (2) Nothing knew the play area: dogfight runs, break-aways and skirmish spawns (14-26 km
+  behind you) could lie past the barrier. Now a play box (station boxes + ship spawn points + PLAY_MARGIN 15000, logged
+  "[rivals] play box") clamps every flyTo target and rejects skirmish spots outside it. The red barrier actor itself
+  isn't read (unknown class): if the box is too big/small, the barrier's class is the next thing to find.
+  (3) Skirmish survivors extracted at once ("won their fight"); with Busy sky's 8 skirmishes that is most ships made
+  and gone. SKIRMISH_WINNERS_STAY = 1 keeps them as ordinary crews (one station, then home). Not added: a minimum
+  count of crewed ships (respawning). Suspected, unconfirmed: ships "disappearing" may also be ambient skirmish
+  ships dying fast (diehard, 4v4) - a Busy sky last_game.log's [rivals] lines would tell.
 
 ## Progression / missions — survey (2026-10-31)
 - All on ASIGISPlayerController (client-side system): StartMission, IncrementMission, IncrementChapterMission,
@@ -1171,6 +1182,7 @@ tools/offline-audit/ (live read-only; name pool at RVA 0x58ceb40, GUObjectArray 
   way: never run trailer/front.ps1 for a capture, use the console's `HighResShot 1`
   (%LOCALAPPDATA%/RaidGame/Saved/Screenshots/WindowsNoEditor), which needs no focus.
 
+**Meds on rival bodies raised (2026-11-27, #558).** Players asked for more healing items on marauders. `rivals.lua` CFG: `MEDS` 0-2 -> 1-3 (every rival body carries at least one med) and the bagless pocket roll `POCKET_MED` 0.2 -> 0.3 (`POCKET_AMMO` 0.5 -> 0.45). Station guards' bags use the same `MEDS` range, scaled by `BODY_LOOT`. Checked with luacheck only, not in game.
 ## Giant shapes in the space sky (2026-11-06)
 - Cause: raid interiors are always-loaded sublevels at their real coordinates, each wrapped in a black shell of thin Cube
   meshes (M_FullyBlack, ~200 m), plus fog cubes and large light panels. Their small props cull with distance, these big
@@ -1445,6 +1457,12 @@ tools/offline-audit/ (live read-only; name pool at RVA 0x58ceb40, GUObjectArray 
   entry first (and falls back to your interior class if the parent won't load). Tested: fresh game, Space_Alpha,
   bridge/rivals_prep -> "interior for the Rusty Mule (Assault Scout) loading" and "ready", no crash. The race itself
   was not reproduced, so this is the fix by reasoning, not a before/after.
+- Strike pair (2026-11-25, #522): a player crash, same hash 5EB5779D..., read "Could not find SuperStruct
+  FrigateInside_Strike_C to create FrigateInside_Strike_Ai_C". The mod never loads Strike_Ai (the map's Red Baron AI
+  frigate brings it), so the per-interior fix above couldn't cover it. Now rivalbodies.preload loads and roots every
+  parent interior (CFG.INSIDE_BASES: DefaultScout, Capital, Strike) in the lobby before the looks, so no raid map's
+  async loader can find a parent half loaded. Rooting a class is safe (its outer is its package, not a world).
+  The crash session's log wasn't in the zip, so what loaded the child that time is unknown; not tested in game.
 
 ## Keeping a stolen ship (2026-11-06)
 - Works, by the game's own path: extracting at the gate while piloting a stolen hull goes through Client_GetOutWithLootAndShip, and the lobby (after the return to the menu) PUTs an inventory item:
@@ -1723,6 +1741,18 @@ Measured live in a Navy Outpost raid, with WoW in front for all of it, so frame 
   Guide_Widget) is closed by lobbylabel.lua with ForceCloseTheGuideWidget if it shows within 60 s of the session's
   first lobby (it opened ~15 s in). Tested on a fresh save: "lobby: closed the new-player guide", clean lobby.
 
+**Levels in the launcher (2026-11-27, #561).** The Give items dialog also sets player level and trader XP, so a lost save can be rebuilt. lobby.lua writes the game's XP table (`GetXPForLevel(1..)`, comma list) to `config/xp_levels.txt` the first time it reads the level in the menu; the launcher turns a level into XP with it (level n = XP >= table[n], new player is level 0), or edits raw XP until that file exists. `factions` is `a-b-c-d-e` faction XP; the trader order shown (United, Republic, Kingdom, Pirate, Guild, from DT_FactionShops) is **assumed, not checked**, and the faction XP needed per trader level is unknown (MAX writes 999999 each). Tested with a scratch script and test_ui.py; not in game.
+**Damaged saves (2026-11-27, #555).** `saves.listing()` called a save DAMAGED when only meta.json was missing or broken; it now writes a plain meta.json (name from the folder, cheat off) and lists the save normally. When state.json itself doesn't read but the slot's `before-last-raid.json` does, Undo last raid stays enabled and restores it; the broken state.json is kept as `state.damaged.json` for diagnosis. Tested with a scratch script (meta missing, state truncated with and without a before-raid copy) and `launcher/test_ui.py` (30 ok). What actually damaged spacedork_'s save is still unknown (needs their folder).
+## Key card swap (#536, 2026-11-26; tested in game)
+- guardKeyCard put your card back the moment the KeyCard slot was empty, so taking it out to slot another crew's card
+  was undone at once (spacedork_, build 39: "put it back" 8 times in 4 minutes). Now yours stays out while you carry
+  any other KEYCARD (bags, pockets, or the slot), and otherwise comes back only after CARD.SWAP (10 s) with the slot
+  still empty. Any number of looted cards is fine while yours is in the slot (it always was).
+- Tested on Space_Delta through the bridge (Server_RemoveItem / Server_AddItem on the player's SIGISInventoryComponent):
+  your card out, nothing else -> back after 11 s; a second card in PocketLeft, your card out -> left out (36 s watched),
+  log "yours is out and you carry another crew's: left as it is".
+- Trade-off: if your own card vanished by itself while you carried a looted one, it isn't put back.
+
 ## Space_Solo_02 stations, Rebel Base lid, key card guard (2026-11-07, later)
 - User report: big black cube in the sky at Rebel Base, rivals leaving/gone right at the start, poor loot at Rebel Base, locked out of own ship (captain's ID gone).
 - Stations: Space_Solo_02's interiors (Rebel Base, Penal Colony, Mini Mine, Asteroid, Moon Base, Capital Ship) have no Navy/Spaceport airlock names and no anchors, so rivals.lua survey named none: "stations: none", every crew "nowhere to go" and extracted at once; with no station no garrison either, so the only enemies were the base's own native NPCs (native loot). Fix: unnamed nav volumes are named after the LevelStreamingVolume around them (CFG.VOLUME_NAMES) and matched to Node_* RaidDockingComponents by key5 (rebel, penal, minim, capit). Two nav volumes in one streaming volume: the bigger wins. No airlock (Mini Mine): entries are RaidAINodeStart spots. Verified: "Penal Colony (5 entries, 4 berths), Mini Mine (7, 1)" and on another run "Rebel Base (6 entries, 4 berths)"; crews head for them. Fights and loot there not watched.
@@ -1771,6 +1801,9 @@ Measured live in a Navy Outpost raid, with WoW in front for all of it, so frame 
 ## Seamless female body (2026-11-07, later)
 - User: the body visibly switched to female after each menu click (the lobby pass ran every 3 s after the game's own re-dress). female.lua now post-hooks /Script/Engine.SkinnedMeshComponent:SetSkeletalMesh (native hook): when the owner is MM_PlayerChar_C or PlayerPawn_C, the mesh is replaced by M.version(mesh, playerOn()) inside the same call (re-entry guarded), and R_* fields are kept in step. Applies both ways: with the setting off it enforces the male version. The timed passes stay as a fallback.
 - Verified (bridge t_lobbydress.lua, t_pawndress.lua): the lobby character's "PGOS RefreshCrewApperance" and a direct SetSkeletalMesh(male) both leave BodieF on; in a raid head, body, vest and bag stay female after setting the male meshes. Not watched by eye while clicking menus.
+- 2026-11-25 (perf audit, luacheck only, NOT tested in game): afterSetMesh (post-hook on every SetSkeletalMesh) caches
+  the owner's class name by class address, so the name string is built once per class. To check: women's bodies and
+  gear still get their meshes, bot material refits still happen.
 
 ## Flying stutter and the minimap in new-map stations (2026-11-07, later)
 - Measured on Space_Beta with bridge/profile_on (profile.txt now also counts gaps between frames, the whole game's hitches): every FindAllOf costs 40-50 ms on these maps. While flying, rivals.lua ran FindAllOf(InGame_BowGun_50Cal_C) to find guns it had summoned (about every second while crews launched) and FindAllOf(RaidCharacterTurrent) per ship fitted: pairs of them = the 100-159 ms freezes. Fixed: bow guns spawned with SpawnActor (CFG.GUN_PATH, GUNS_PER_STEP 2) and handed over directly; a hull's own turrets read from ARaidFrigate.SpawnedTurretArray. The PgosOverlay sweep now stops once the loading veil lifts on space maps. The key card guard keeps its inventory component (raid.cardInv). After: director never over 10 ms after boarding, no scans during the flight; frame gaps 0 at rest. Flying was tested by teleport steps (bridge/t_step.lua), which add their own ~50 ms gaps.
@@ -2061,6 +2094,13 @@ Co-op joining is blocked (see above), so teammates are AI stand-ins.
   cover code the time a soldier's move stalled. A crewmate in a cover fight made main.lua:1480 do arithmetic on a
   position: "update failed: main.lua:1479: attempt to perform arithmetic on a table value (field 'stuckAt')", which
   ended that whole update() pass (seen 3 times in a player's log, 16 Nov, Space_Beta). crew.lua's is e.stuckPos now.
+
+- Stop firing (2026-11-25, #518; NOT tested in game): a crew mate kept shooting where it faced after the boarders it
+  fought were killed (komrade_ax3, build 38; the report zip held only a lobby session). holdFire only cleared the
+  blackboard Enemy and MyEnemy, never the trigger, so a shoot task cut off mid-burst left the gun firing. holdFire now
+  also calls CurrentWeapon:ServerStopFire() (the tree presses it again when it has an Enemy), and crew.lua's own
+  fight exits (rejoin, the lock-bring teleport, the leash) call Bots.holdFire: they cleared inCombat, which also
+  switched off bots.lua's "foe gone" cleanup, so the blackboard Enemy stayed set.
 
 ## Hiring your crew, nametags (2026-11-07, late night; hire.lua, crew.lua)
 Replaces the free random crew above: crewmates are now hired, persistent and optional.
@@ -2377,6 +2417,12 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   ClientMessage went to the lobby controller a moment before travel, so nobody ever saw it. Now hire.lua keeps the unpaid
   list (H.unpaidNote) and crew.lua says it 6 s into the raid: "Nell and Hollis stayed home: wages of $1,600 unpaid (you
   have $166)". Seen in the log of both test raids. The rule itself (no pay, no crew) is unchanged.
+- Bank at $0, crew stayed home (2026-12-01, #604, code reading only): the mod's only deduction is hire.lua spend()
+  (hire fee, per-raid wages), which refuses rather than overdraw, so it can't zero the bank. The game's own spending
+  (shop, insurance, repairs) only reaches the stand-in's playerstats/cash write, which logged nothing. Now: spend() logs
+  the reason and refusals, the stand-in logs every cash change to server.log ("cash A -> B (+/-N)"), the hire menu's cash
+  line warns when wages due exceed your cash, and the in-raid "stayed home" line is said twice, 20 s apart.
+  Not tested in game.
 - Boarding misses (11-09 log: three interiors loaded during one pod flight, then "That hull had no way in"):
   playerBoarding ran every 0.5 s from update and gave EVERY ship within 150 m an interior, up to PLAYER_BOARD_MAX 4 a
   raid; after that nothing was boardable, and a pod could reach a hull between two looks or before its interior was in,
@@ -2477,6 +2523,11 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
 - Open: 7 "move ended short" (baked spot maybe unreachable/other floor: filter by path?); minimap.lua:135 errors every
   frame on raid maps (valid(home) with home = false, pre-existing). Next steps from the plan: exposure-scored routes,
   cover-to-cover advancing (the "open unseen" approach samples), reactive peeks (read your aim, keep aim between peeks).
+- 2026-11-25 (perf audit, luacheck only, NOT tested in game): M.step's budget 2 ms -> 1 ms per frame, and a frame is
+  skipped when more than 25 ms passed since the last step (os.clock gap: the game is struggling). Baked cells now wait in
+  S.pending and are appended with one file open per 8 cells or 5 s (flush; also called by M.reset before the next map's
+  S replaces it, and from step once 5 s pass). load() and the file format are unchanged. Not verified: cells baked in the
+  last few seconds before quitting the game are lost (no quit hook); they are simply re-baked next time.
 
 ## Stutter found: PGOS friends refresh; mid-flight freeze: pilot names ran out (2026-11-13, ~19:30, live in the user's raid)
 - First clean measurement (game in front, no WoW/Roblox, 10 GB RAM free, ~85 fps): 10-13 frame gaps of 50-100 ms per
@@ -2898,6 +2949,15 @@ Space_Charlie after a bridge launch; the relaunch was fine.
   nothing is freed mid-frame): four engine calls per bot per frame fewer. Parked bots are skipped in both.
 - updateBots reads each bot's location once per update (o.updAt) for the perception list, Aux.parked and its own
   loop; it used to read it three times (each read is a new table).
+- 2026-11-25 (perf/bot-anim-rate, frame-time audit): animate() ran at 60 Hz (120 above 120 fps) for every bot. Now
+  CFG.ANIM_HZ 30 within ANIM_FAR of the camera, CFG.ANIM_HZ_FAR 15 past it (e.animFar); the fps measurement that only
+  chose 60/120 is gone. Fighting aim upkeep (IsTargeting, K2_SetFocus, K2_GetActorLocation) runs at CFG.AIM_HZ 20
+  (peace stays ANIM_PEACE_HZ 15; a change of want is still caught at once). reapDead runs at CFG.REAP_HZ 5, not every
+  frame: safe because a dead pawn is destroyed ~3 s after death, so it's reaped well before it can be freed; a dead
+  bot may get up to 0.2 s more animate/aim calls on its still-valid pawn. animate() writes only rates and targets
+  (GlobalAnimRateScale, already smoothed by elapsed time; MaxWalkSpeed; crouch; montage play rate), no positions.
+  Verified: luacheck only. NOT tested in game: look for smooth walk/run/crouch gaits and aim tracking, and bots
+  leaving the list cleanly on death.
 - Test: Space_Solo_01, Fortress, 14-16 guards and 8 crews, everyone's senses off (ai.lua PROFILES sight 1, hearing 0,
   from bridge/dir_eval.lua) so both runs are at peace; master's scripts vs this branch's, 120 s in the station.
   Per 10 s: rivals frame 554 -> 134 ms, aim 276 -> 233 ms, director total ~1000 -> ~550 ms, allocated 16.6 -> 11.3 MB.
@@ -3471,8 +3531,18 @@ to the floor at 60230,114665,-1203", inside a wall.
   odd and pc+8 all 0 without a crash. 0.30 us per call, same as IsValid().
 - Not covered: a direct `:IsValid()` or any other method on a kept reference elsewhere (shipnav/cover/killstats ones are
   CDOs or fresh reads). Not reproduced in a raid yet.
+- 2026-11-25 (frame-time audit, perf/native-alive-cache): every check was a VirtualQuery syscall; pve_bot_read made ~8
+  per bot per call. It now keeps a readable-region cache (8 entries) on its own stack for that one call only, so reads
+  into the same actor/component region skip the syscall. Never cached across calls: the reads aren't under SEH (GCC, no
+  __try), so a stale hit on a page freed since would crash; within one game-thread call nothing frees UObject memory.
+  main.lua valid() no longer calls `o:IsValid()` after pve_alive says 1: UE4SS's IsValid is the same InternalIndex ->
+  object array lookup (disassembly above) and pve_alive is stricter (says 0 right after K2_DestroyActor while IsValid
+  still says true). IsValid is still the answer when there's no pvepatch.dll or no address. Built clean with WinLibs GCC
+  (-Wall -Wextra); NOT tested in game, call savings not measured.
 
 ## Your shots at bots: armour, shotguns, meshes (2026-11-18; botdamage.lua, issue #123 follow up to the hit zones)
+
+- Shotgun range falloff (2026-11-27, #556): each pellet's damage is 100 % up to 15 m, falls linearly to 30 % at 40 m, and stays 30 % beyond (botdamage.lua FALL_NEAR/FALL_FAR/FALL_MIN, applied before armour). The numbers are a balance choice, not the game's. Before this, a pellet at 49 m hit as hard as one at 5 m. Bot pellets are untouched: they use the game's own native pellet trace. Checked with luacheck only, NOT tested in game.
 - Every number below, and the full per piece tables (all 24 vests, all 30 helmets, damage per zone, base damage per gun, shotgun volleys, how it was measured, what is still unknown), is in docs/internals/DAMAGE_REFERENCE.md at the repo root. Update that file when a rating or a base damage changes.
 - hitzones.lua gives a bot the player's capsules, so the game's damage function reads a zone. Three things were still missing on a bot, and botdamage.lua does them. main.lua requires it, passes it the raid's bots and calls `BotDamage.frame(ticker)` every frame after the aim section (profiler section "damage"). CFG.PLAYER_DAMAGE = false turns all of it off and leaves the game's flat damage.
 - Armour. The function takes the victim's armour rating off each hit, flat, before the zone multiplier: ((shot damage minus armour) x projectiles) x limb multiplier. A bot has no armour items, only a helmet mesh (component "Helemt") and a vest mesh ("ChestSlot"), so every hit did the full damage. The game's own rifle damage cannot be changed from Lua, so a hit that did exactly a known gun's base damage times 4, 3.5 or 1 (tolerance 0.03) gets min(rating, base) x that multiplier handed back as health. Head is 3.5 on soldiers and raiders, 4.0 was seen on guards. A hit times 0.5 (a leg) is never refunded, see the zones below.
@@ -3495,6 +3565,10 @@ to the floor at 60230,114665,-1203", inside a wall.
 - Still unknown: why a bare head takes the multiplier twice; the soldier's leg multiplier (0.5 in the dump, 0.25 on the raider dummies); the guard head multiplier from the dump; each shotgun's real pellet count, damage and spread (10 x 18 is from the Guilds 1.0 notes for all of them); range falloff for guns other than the SPP1; base damage of the Heavy MG42 and Heavy Thompson (they use their base gun's family number); explosions, fire and melee against armour. This code has not run in game on build 8 yet.
 - Tested: the ratings, the zone coverage and the shotgun armour above were measured in game on a test install of an earlier build with the same logic as this file. This file is that logic without the test code, rebuilt on build 8's modules, and has passed scripts/luacheck.py and a stubbed load only. Not yet run in game on build 8: the first things to look at are a rifle hit on a helmeted soldier (the refund), shotguns counting twice, looting a body, and a helmet shot doing zone damage.
 - Left out on purpose (a second pass): launchers and grenades (the 40mm shell explodes at the muzzle offline), mines, melee, shields, the blow torch, the fire extinguisher, and damage to the player from bots.
+- 2026-11-25 (perf audit, luacheck only, NOT tested in game): B.frame caches the gun's class name by weapon address
+  (was GetClass():GetFName():ToString() every frame), skips the Health read for parked bots unless you just fired
+  (dmgH cleared so a stale value can't feed a refund), and calls launchers.frame through a hoisted function instead of
+  a new closure each frame. To check: shotgun pellets/refunds and launcher blasts unchanged.
 
 ## Crew gunner reach, swing and click (issue 88; rivals.lua GUNNER_*, crew.lua ORDER_CONE)
 - Reports: a level 3 and a level 4 gunner "only kept shooting ahead and not turning the turret", clicking a target didn't
@@ -4001,6 +4075,13 @@ reference with flowcharts: [docs/internals/SALVAGE_CHAIN.md](docs/internals/SALV
 - Open: Tinplate, snow and ground impacts (no map tried; the log names any surface that has no hole once); whether the game's own
   marks double up with ours on some surface (none reported); some shotgun gunshot sounds are silent from one spot (the weapon's
   own sound, not looked at); the F3 Effects tab and the main.lua wiring are only checked by luacheck until the next restart.
+- Adaptive poll (2026-11-25, perf/bulletholes-poll, frame-time audit): the pool was read every 0.1 s all raid (500 `bInUse`
+  reads plus a `K2_GetActorLocation`, about 4 ms for 500, and a fresh table for every in-use actor, and offline the actors are
+  never handed back so in-use only grows). Now every 0.1 s for 2 s after the last new impact, else every 0.5 s; the last location
+  table is updated in place. Why 0.5 s can't skip an impact: offline `ReturnToPoolTime` never runs (IMPACT_SOUNDS.md), so a new
+  impact is a never-used actor turning in use or a used one moving, and both persist until looked at; skipping one needs the same
+  actor reused twice inside 0.5 s (500 impacts). Checked by luacheck only, NOT tested in game: holes on every surface, and the first
+  shot after a quiet spell (hole up to 0.5 s late, not missing).
 
 ## Co-op join: the login never creates a player (2026-11-18; native/pvetrace.dll, tools/profile/dump_image.py)
 
@@ -4965,6 +5046,10 @@ Setup: host on a throwaway save (stand-in started first with `--dir backend\join
   after a swap it likely walked the whole inventory every second all raid. Now: skipped unless the controller's
   bShowMouseCursor is on (a menu open), and timed as section "invsync" in the frames line. Cause inferred from the log,
   NOT reproduced; next report's frames line will show invsync's share.
+- Perf (2026-11-25, perf/lobby-inventory): click-triggered checks are coalesced: at most one per second (CLICK_GAP);
+  a release while one is pending or within the gap schedules it at the gap's end, so the last move of a burst is still
+  checked. The 10 s periodic check is unchanged. No cheap "drag in progress" state was found to gate on (in the lobby
+  the stash grid is always shown). Only luacheck run: NOT tested in game (check that moving items still clears stale cells).
 
 ## Places you board with a pod had no guards handling (#187, #42; 2026-11-20; rivals.lua pointsOfInterest)
 - A station (S.stations) needs a named interior AND docking nodes under its name, or an AI frigate. The Capital Ship on
@@ -5479,6 +5564,22 @@ Stacked on the Lua hot-paths branch (PR #377). Behaviour meant to be unchanged.
   death with a finished contract has been watched), nor whether DISCONNECT pays a finished contract's cash. It cuts the
   death screen short. NOT tested in game: check the log line "KEEP_PROGRESS_ON_DEATH" and playerstats after a death.
 
+## Forced extraction and quitting vs contract progress (#361 first pass, 2026-11-27, NOT tested in game)
+- F9 "Extract now" (debugactions.lua `extract` -> loadout.extractNow) calls the inventory's Client_GetOutWithLoot; the hook
+  sets raid.extractedAt and writes ship_lost; loadout.returnAfterExtract then calls
+  ClientReturnToMainMenuWithTextReason(FText("ESCAPED")) after CFG.EXTRACT_SECONDS: the same path as a gate extraction.
+  So the code path was already right.
+- One gap closed: main.lua's update called returnAfterExtract after `if not valid(pawn) then return end`, so an extraction
+  whose pawn was already gone (pod / ship hand-off) never reached ESCAPED and fell back to nothing until a pawn existed.
+  It now runs before the pawn check (next to keepProgressAfterDeath). Not reproduced; a plausible cause of "0 missions
+  completed" after a debug extract, not a proven one. Other candidates left unchecked: LastMatchResult not set when the
+  open-map fallback is used (ESCAPED call failing), mission progress not yet flushed.
+- Quit Game (quit.lua) already ends a raid as DISCONNECT first (section above), which writes contracts like ESCAPED.
+  An explicit "extract and quit" choice was NOT added: it would need a second button/confirm and would pay out loot
+  the player did not extract (ExtractedLoot) and skip the ship-lost rules; whether DISCONNECT pays a *finished*
+  contract's cash/XP is still unverified, so the first step is to test that with a finished contract. Alt+F4/crash
+  still lose progress; handing progress over during the raid remains an option.
+
 ## Crew kept per save, and Undo last raid restores it (2026-11-23, Discord report on build 24)
 - Report (spacedork_): crewmates stayed dead after the launcher's "Undo last raid". Cause: the mod's crew (hire.lua
   SAVE_FILE, backend/crew.lua: hired crewmates, pool, deaths) lives outside state.json, and save slots only ever
@@ -5536,6 +5637,17 @@ Stacked on the Lua hot-paths branch (PR #377). Behaviour meant to be unchanged.
   launch option as typed, probably) and game_command swapped the first RaidGame.exe, so the game ran with Steam's chain
   as arguments: that's the error box. game_command now runs only the last whole command and says so in the log.
   Tested by test_pvemode.py; not under real Proton.
+- 2026-12-02, root cause (a player's report, CachyOS, Wineland 11.0; same on every Proton): the box comes from UE4SS,
+  not steamclient. UE4SS's init calls SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) + AddDllDirectory
+  (UE4SS issue #345, same "steamclient64.dll" box in other UE4SS games on Deck); Wine's loader then fails the game's own
+  LoadLibraryExW("steamclient64.dll", LOAD_WITH_ALTERED_SEARCH_PATH). The player renamed UE4SS.dll's three KERNEL32
+  imports (SetDefaultDllDirectories, AddDllDirectory, RemoveDllDirectory -> GetCurrentProcess / GetStdHandle /
+  GetCurrentProcess; the name starts after the 2-byte hint, writing over the hint corrupts the next names) and the game
+  started, with server.log answering /v2/account etc. for the first time. Folder.offline() now does that rename to the
+  game folder's copy on Linux (patch_ue4ss_for_wine; tools/ue4ss stays stock, Windows untouched). Our patch gives the
+  player's exact file (sha256 205bcc58..., 51 bytes). Caveat: a UE4SS C++ mod needing AddDllDirectory for its deps
+  would fail to load them; ours are Lua. The steamclient64.dll move-aside (above) is left as it was: the player's
+  working run had it too. Not tested here under Proton.
 
 ## Mod keys off the game's voice lines (2026-11-24)
 - The game binds Voice01-08 to F1-F8 (Saved/Config/WindowsNoEditor/Input.ini ActionMappings); NPCs react to those lines
@@ -5607,6 +5719,10 @@ Stacked on the Lua hot-paths branch (PR #377). Behaviour meant to be unchanged.
   ends (done, stopped, failed), after 8 s regardless, and dropped untouched on a world change; never rooted.
   `features.lua` SORT_FADE (F10 Features) turns it off. Only luacheck run: NOT tested in game (full-screen anchors via
   SetAnchors/SetOffsets are in a pcall with an 8000 px size as fallback; unverified which one takes).
+- Perf (2026-11-25, perf/lobby-inventory): Q.tick keeps the inventory component between frames (re-found when invalid
+  or on a world change); shop state and search text are read every 0.25 s (and at once when a job starts/ends), and
+  SELL SHOWN's SetIsEnabled is called only on change. IsPressed polling (pressed) stays per frame for clicks. Only
+  luacheck run: NOT tested in game (check SORT / SELL SHOWN buttons, search box, shop open/close).
 
 ## Field of view (#328)
 - 2026-11-25, NOT tested in game. Features tab: FOV (0 = the game's own, 70-120) and ADS_ZOOM (1 = the game's aim zoom,
@@ -5633,6 +5749,76 @@ Stacked on the Lua hot-paths branch (PR #377). Behaviour meant to be unchanged.
   kept per bot until its address changes; the montage is asked for only when the rate moved or every 0.25 s. Log:
   "aim: native bot reads on" (off: the old UE4SS reads). To check in game: the frames line's gc count and 100 ms gaps in
   a fight with 10+ bots, before and after.
+
+## rivalsUpdate hitch every ~5 s: step timing (#521, 2026-11-25; NOT tested in game)
+- Player report 20261125-2320 (build 38, merchant/fortress space map): from 02:52 to the end of the raid nearly every
+  10 s line had "over 200 ms: 2" with rivalsUpdate max 230-270 ms, often with "scans 0", so not a timed FindAllOf.
+  Same in a station, on your ship or in space; crews docked 1-2, travel 1-2, wreck 8. gc 5-9 per 10 s.
+- R.update now times each step (mark() in rivals.lua) and a frame over 100 ms logs "[rivals] slow update N ms: <top 5
+  steps>" at most every 30 s; crews are grouped by state ("crew:wreck"). A GC pause lands in whichever step runs, so the
+  same step every time = that step; a different one each time = the collector (see the #336 aim section above).
+- R.update runs every CFG.UPDATE_SECONDS (0.5 s, main.lua), not per frame, so the 5 s hitch is 1 call in 10. Audit of
+  its steps: only femaleShare (a small file read) is on an exact 5 s timer; sweepStrays (8 s) is the only timed
+  FindAllOf. Now on 1 s via due(): simClashes (dt since its own last run), roamGuards, routGuards, keepDefendersArmed,
+  keepShipMoving (it already waits 2 s itself) and damageFxStep (turretdamage.update was already 1 s). Left at 0.5 s:
+  playerPlace, checkStolen, rescueFromVoid (boarding) and the crews. Kills.update stays: it reads the game's
+  InMatchStats diff right after the crews' deaths, and allocates a table per entry (worth a cheaper read later).
+
+## Co-op join to a host that doesn't answer (#532, 2026-11-26; tested in game)
+- A join (config/coop_join.txt, launcher JOIN) to a host not in a raid left the menu empty ~3 minutes: the engine's own
+  connect timeout. launch.lua now cancels the pending connection with the console command `cancel` if the menu is still
+  up JOIN_GIVE_UP (20) s after the join, and logs why.
+- Tested: join to 10.255.255.1:7777 (no host), "join cancelled" 23 s later, the lobby's tabs were added 1 s after and the
+  stand-in saw the menu's account calls. Not tested: a join that connects slowly but within 20 s (a real host far away).
+
+## Item display names (#538, 2026-11-26)
+- The launcher's give-items picker listed row IDs only, so "Hard Hat" (SafetyHelmet) and "Mk4" (SterlingRifle,
+  "Mk4 Short" SterlingRifle_Short) couldn't be found. The names are the row struct's ItemName FText at +0x30
+  (FInventoryDatASIGISInventoryItemStruct, listed with ForEachProperty on /Script/SIGISPlugin.InventoryDatASIGISInventoryItemStruct;
+  DataTable:ForEachRow isn't in this UE4SS). The FText's data object holds the display FString pointer at +8.
+- tools/offline-audit/itemnames.py <DataTable hex> writes assets/saves/item_names.json (408 of 433 rows; the rest
+  are test rows). The picker shows "Name  (Row)" and searches both. launcher/test_ui.py ItemNames checks it.
+
+## The hitch every ~5 s was turretdamage's class lookup (#521, 2026-11-26; tested in game)
+- Build 39's step timing named damageFx (98 % of every slow rivals update, 146-320 ms). Timed from the bridge on
+  Space_Delta: StaticFindObject of the 10 turret classes took 140 ms with 5 of them unloaded. A missing object's
+  lookup falls back to a search of every object (~28 ms each), and turretdamage.update's CDO check did all 10 every
+  5 s (since #513, build 38).
+- Now a found class is kept (checked with valid()), and at most one missing class is looked up per pass, in turn.
+  Tested, same save and map, before -> after: frames over 100 ms per 10 s 1-2 -> 0, worst gap 155-161 -> 38-66 ms,
+  rivalsUpdate max ~150 -> ~30 ms. The first update of a raid still takes ~190 ms (under the raid start).
+- Rule: never StaticFindObject something that may not be loaded on a timer; keep what you found.
+
+## Lobby crash after a raid (#499): the raid summary's panel was owned by a widget (2026-11-26; fixed, tested in game)
+- Crash: EXCEPTION_ACCESS_VIOLATION reading 0, hash 03C1C3FF..., on a GC worker thread (TFastReferenceCollector
+  ProcessObjectArray at +1be1b67): a GC token for a TArray<UObject*> at +0xF8 read on memory that wasn't one. In the
+  loaded classes only UWidget.NativeBindings and SIGISInventoryComponent.ShipItems are such arrays at 0xF8.
+- Reproduced from the bridge alone: press the captain's launch button (Crew_LaunchToMatchBtn_SubWidget_C's
+  BndEvt__Btn_Main_..._OnButtonPressedEvent, no params), bridge/debug_cmd "extract", repeat; crashed 2 of 2 runs, in
+  the lobby within seconds of the first or second return. Bisected with Features switches (config/ai_tuning.txt
+  Features:X=0): RAID_SUMMARY off -> survives; snapshot off -> still crashes; lobby panel off -> survives.
+- Cause: main.lua called RaidSummary.lobby(ctx:get()) in the lobby, and there only the MM_CoreMissions_C widget's tick
+  reaches that line (the controller's returns earlier). So ui.lua made the panel with
+  WidgetBlueprintLibrary:Create(widget, cls, widget): a widget as the owning PlayerController.
+- Fix: the summary gets cache.menuPc(); ui.lua host() refuses anything that isn't a PlayerController (every panel).
+  Tested: 3 raids and returns with everything on, no crash; the panel showed, owned by MenuPlayerController_C.
+- Rule: anything driven from onTick gets `ctx:get()`, which in the lobby can be a widget, not a controller.
+
+## Frame-time audit: how often things run (2026-11-25, from #521; NOT tested in game)
+- onTick runs every frame (MainPlayerController_C / MM_CoreMissions_C ReceiveTick); update() every 0.5 s; interaction
+  checks every 0.1 s. Read-only audit of every per-frame, per-tick and per-shot path, by what a player could notice.
+- Fixed in perf/polling-throttles: minimap gates() FindAllOf (the ~75 ms every ~20 s) backs off to 2 min after 3
+  empty looks; debug menu buttons share one FindFirstOf("PlayerController") per second (was ~11 per menu refresh,
+  ~800 ms); bullet-hole material FindAllOf stops after 5 scans; hire's bridge/crew_cmd file every 2 s (was 0.5 s);
+  key card inventory FindAllOf backs off to 20 s after 3 misses (cardForShip still looks at once). Launchers per-shot
+  hook: PR #525. Rivals update steps: #521.
+- Left, ranked (bigger, or they change what players see): bot animate at ANIM_HZ 60-120 per bot (main.lua:32) and aim
+  upkeep while fighting; bullet holes poll ~500 pool flags every 0.1 s (could follow the shot hooks); two per-shot
+  hooks on ServerMultiSimulateWeaponFire (main.lua, recoil.lua) to merge, gunshot radius per weapon cached, bot noise
+  per shooter capped; valid()/pve_bot_read do a VirtualQuery per object (cache the region in C); InvQol widget reads
+  every lobby frame; invsync's full check on every lobby left-click release; cover baking 2 ms a frame; BotDamage.frame
+  gun class string every frame; female.lua's SetSkeletalMesh hook builds a class string per mesh; minimap/census
+  survey every 5 s until found; bridge polling (0.25 s Lua, 0.2 s native thread).
 
 ## 40mm round explodes in your hands (#360, 2026-11-25; tested in game)
 - Mini Thumper on Spaceport_01 (bridge `raid`, throwaway cheat save). A post-hook on RaidWeapon:ServerFireProjectile
@@ -5870,6 +6056,241 @@ mounted one test turret of each kind on the Rustbucket and fired each one throug
   and overlap ours (boost, sky hide, god mode last helm rule, Strike interiors). shipspeed.lua and skyhide.lua are ours alone.
 - Related and still open on our side: pod flash, extinguisher damage, why the native impact TakeDamage never lands (turret damage is
   worked around on fix/ship-turrets, see NOTES there).
+
+## Boarders and the helm (#473, 2026-11-26, rivalbodies.lua breachSpots, bots.lua)
+- Verified in game (Space_Delta, starter frigate): the helm lookup finds FrigateHelm; the 7 BreachTransforms are 22-53 m
+  from it. Navmesh (bridge/t_helmnav.lua, K2_ProjectPointToNavigation on a 1 m grid round the helm): the cockpit floor is
+  at the helm component's height, and a separate nav patch sits 2.3-3.1 m up on the cockpit roof, all within 4.1 m of the
+  helm, so BREACH_HELM_CLEAR (600) excludes it. A bot's actor Z is ~90 above its feet: "dz 98" to the helm is the floor.
+- The game starts you on foot in your ship (pc.Pawn is PlayerPawn_C), 16 m from the helm. While you fly it (pc.Pawn is
+  not your body), boarders sent at you (e.alert) now hold where they came in and fight only bots they see; they come
+  for you when you leave the helm. NOT tested while flying: every test run was on foot.
+
+## Raid hitches from players' frames: lines (#336, 2026-11-26; partly tested in game)
+- Read the `frames:` lines in nine player report zips (builds 38-40) and profiled a Space_Delta raid. Ranked by what a
+  player feels: (1) rivals `newMap` 0.3-6.8 s once a raid, ~2 s AFTER the loading screen lifted (the looks catalog loads
+  every head/body the lobby preload hadn't reached: a quick START RAID; then the station survey); (2) rivals `roamGuards`
+  150-220 ms every few seconds inside a station (growSpots ran from roamGuards and every spreadPoint, navmesh queries
+  with no budget, forever when a pool couldn't fill); (3) FindFirstOf MainPlayerController_C / the game instance,
+  30-60 ms each, several a minute.
+- Fixes: launch.lua's veil also waits for `raid.rivalsUp` (set in space.lua after the first Rivals.update; joiners don't
+  wait; VEIL_MAX still caps it). growSpots runs at most every 0.25 s per station and stops after 24 misses in a row once
+  seeded. cache.lua `raidPc()` / `gameInstance()` replace the direct finds (defuse F/R key, invqol K/J in raids,
+  key-card captain name, debuggive, missions).
+- Tested in game: quick START RAID, `newMap 6526` ran and "aboard after 28s" was logged right after it (the freeze is
+  under the loading screen now); frames afterwards worst gap 36 ms. NOT tested: the roamGuards budget inside a station
+  (no walk into a station this run), the cached controller in co-op.
+- Left: invsync up to ~1 s per check in the lobby (players' logs), blowtorch's RaidLockedDoor FindAllOf every 30 s
+  (~80 ms), mine and ship-interior FindAllOfs (bounded, but each ~50-70 ms), garrisonStation ~120 ms on entering a station.
+- 2026-11-27, invsync (PR after #550): the stale-cell check walked every cell of every shown grid in one frame (424
+  cells in the lobby, each read through UE4SS): up to ~1 s (invsync max 987 ms in players' logs). It now walks a 2 ms
+  slice a frame (`InventorySlots[i]` returns the slot itself: no `:get()`), and since the inventory may change between
+  slices, it re-reads the truth once before clearing a cell that looks stale. Tested in the lobby: invsync max 2-4 ms a
+  frame over several minutes, no errors. NOT tested: an actual stale cell being cleared (the test save had no items).
+- 2026-11-29, stutter pass before the release (perf/stutter-pass, refs #514 #369; NOT tested in game): read the
+  director's FindAllOf/FindFirstOf call sites. Almost all are already throttled, backed off or cached. Changed: invqol's
+  raid K/J (`raidInventory`) tried a `FindAllOf("MainPlayerController_C")` (30-60 ms) on every press; it now asks
+  `cache.raidPc()` first and scans only if that isn't the local controller (co-op). Left alone: bulletholes'
+  MaterialInstanceConstant scan (up to 5 tries, 30 s apart, ~300 ms each: the 327 ms in #514's log), cover baking at
+  1 ms a frame, endscreen polling two class names once a second for up to 8 s, rivalsUpdate spikes. Nothing found in
+  the Lua that explains #514's 54 s gap (the director's worst section was under 1 s) or #369's loot-menu freeze.
+
+## Stash size of an existing save (2026-11-27, #565; launcher tested headless, NOT in game)
+A save's stash height lives only in its meta.json (`stash_rows`). #555's `_rebuild_meta` wrote a meta.json without it,
+so a recovered save fell back to 15 rows (reported: 20 -> 15, build 45).
+- `saves.rows_in_use(state)`: the rows the stash items reach (Grid footprints). `_rebuild_meta` and, for a meta.json
+  with no size (already rebuilt by build 45), `_repair_rows` in `listing()` set `stash_rows` to max(15, that), capped at
+  STASH_MAX; written once.
+- `saves.set_stash_rows(sid, rows)`: 10-25, refused below the rows in use. Launcher: "Stash rows" + SET ROWS in the
+  "Give items, cash or levels" dialog. Takes effect at the next play (activate writes config/stash_rows.txt).
+- Tested: launcher/test_ui.py (31 OK, new test_stash_rows_kept_and_changed). Not tested: the game showing the new size.
+
+## Raid summary blocked the lobby (2026-11-27, #567; NOT run in game)
+Reported (build 45): the Raid summary panel stayed on the lobby screen, nothing behind it could be clicked, Esc did
+nothing. `ui.lua M.card` (raidsummary, deathscreen, hints, keyhelp) added its full-screen DebugInfo_Widget host at the
+default visibility, so it took every click. Now: `SetVisibility(4)` (HitTestInvisible) before AddToViewport;
+`M.remove` collapses (1) before RemoveFromParent. Esc closes the summary from main.lua's ESCAPE key bind
+(`raidsummary.close`); the `IsInputKeyDown` poll on the menu controller is left as a fallback. Why the 12 s timeout
+didn't remove it is not known: it now can't block even if it stays. Longer term: #485 (the game's own end screen).
+
+
+## The game's own end screen gets the raid facts (2026-11-27, #485; first pass, NOT tested in game)
+Maintainer direction: improve the game's results widget (SIGIS_EndMatch: kills, XP, missions) instead of separate mod
+panels. New `endscreen.lua` (feature `END_SCREEN`, F10 Features tab). raidsummary's `finish` hands it the summary
+lines (`setSummary`: outcome/map/time, kills by kind, crew, loot value, contract events) and deathscreen's `died` hands
+it the death lines (`setDeath`: killer, weapon, distance, hits taken; also `deathscreen.lines()`). `poll()` (raidsummary's
+lobby frame, deathscreen's raid frame; once a second, only while something waits) looks for `FindAllOf("SIGIS_EndMatch_C")`
+(then `"SIGIS_EndMatch"`) whose full name contains "Transient", reads `WidgetTree`, `ScrollBox_Kills`,
+`ScrollBox_Missions` (property reads, `valid()` first) and `AddChild`s `UI.text` rows (outer = the widget's own tree).
+Kills/crew/death rows go to the kills box, loot/events to the missions box. Rows are added once (the data is consumed).
+A death's rows join the lobby summary when the raid ended in death and the end screen only came up after the map change.
+- Panels: while rows are pending the raid-summary panel (lobby) and the death panel (raid, held back) wait; "done" drops
+  them, 8 s without an end screen (`WAIT_SECONDS`) shows them as before. END_SCREEN = 0 changes nothing.
+- Kills by rival crew are not separate: rival kills are already filed under K_Human ("Marauders") by killstats.
+- Verify in game (log lines `end screen: found <path>`, `rows added`, `not filled`): (1) the class name and the
+  property names exist; (2) whether AddChild rows show and look right (font, colour, scroll); (3) whether the end screen
+  appears offline at all after death/extraction, and in the raid or in the lobby (decides if the death panel is ever
+  suppressed); (4) that `FindAllOf` for a missing class returns nil without a fault; (5) no GC crash after returning to
+  the lobby (nothing rooted, no references kept).
+
+## Full crew: dismiss and "comes on raids" (#359, 2026-11-27; hire.lua, launcher Crew gear; NOT tested in game)
+- Report (Discord, spacedork_): with a full crew there seems to be no way to dismiss anyone or keep them out of a raid.
+- Read, not reproduced: the controls never depend on a free slot. hire.lua's YOUR CREW tab builds one card per
+  `CFG.MAX_CREW` (hire.lua:543) with COMES ALONG / STAYS HOME, MAKE GUNNER and DISMISS (:556-558), all shown whenever
+  the crewmate exists (refresh, :600) and handled in H.tick's card loop (:777-785) with no free-slot test; only
+  `hire()` (:252) and the HIRE buttons (:592) need room. The cards end at y 650 of the 896 px panel, so nothing is off
+  screen. What a full crew did lose was the way in: no free "+" lobby slot to click, and the HIRE tab just greyed out
+  (the same finding as the issue's closing comment; #386 asks for a proper page). The lobby's CREW tab (pvemenu.lua),
+  F11 and a click on a filled slot all open YOUR CREW.
+- Changes: a line under the tabs when the crew is full ("Crew full: dismiss someone on YOUR CREW to hire another" on
+  HIRE; "DISMISS makes room to hire; STAYS HOME keeps one off raids" on YOUR CREW), and hire()'s refusal now says
+  where to dismiss. Launcher Crew gear dialog: a "Comes on raids" checkbox per crewmate (saves.set_crew_bring writes
+  `bring` in the save's crew.lua, same field the mod reads; saves.crew_gear returns it). test_ui.py CrewGear covers it.
+- Checked: luacheck hire.lua (124 locals spare), py_compile, ruff, launcher/test_ui.py (32 ok). Not run in game: the
+  new line's placement (PY+88, between the tabs and the first row) and a click through full-crew dismiss.
+
+## Bots piling onto the first fight's bodies (2026-11-27, #557)
+- Report (Discord, no zip): on some maps more bots keep heading to the spot of the first fight, so its bodies can't be looted.
+- Cause (from reading the code; no capture): spreadPoint picks the pooled point furthest from every *living* bot, and dead
+  bots leave the list, so the place everyone just died is the emptiest part of the station: roamGuards, top-up spawns and
+  crews' new search areas all chose it. Separately, a noise heard at peace sent each bot to look at the same gunfire.
+- Change: bots.lua `noteFight` records where a bot died (raid.fights, max 12, merged within FIGHT_AVOID 30 m, refreshed by
+  each new death). spreadPoint skips pooled points within FIGHT_AVOID of a fight younger than FIGHT_COOL 240 s (nil if all
+  16 tries are hot: callers already fall back to stationPoint). investigate() ends the "go" step when the noise is within
+  FIGHT_AVOID of a fight with 2+ deaths in the last FIGHT_COOL (they still freeze and watch). Constants in rivals.lua CFG.
+- Not in game yet. luacheck only. Check: after a first fight, guards' roam targets and new top-ups/crews stay 30 m off
+  the bodies for 4 minutes. Charging personalities and anyone who sees you still engage as before.
+
+## Crash after a rival ship sinks (#584, 2026-11-27)
+- Build 46, Space_Beta: a rival sank in a 1v1 ("went down with their ship"), the winner broke off and extracted, and the
+  game crashed 1-2 s later with the #191 hash (freed UObject read from Lua, onTick).
+- Audit of what still held the wreck's actors. Already guarded: shipOk, hullThere, stillTurrets, disengage, fireTurrets
+  (valid(t.actor)), swingAimed (AIMED entries), navIgnore, hostileShips/pickShip/shipInPlay (flyingShip), gunnerFire
+  (valid(S.gunTarget)), glideShips, playerBoarding/rescueFromVoid (hullThere).
+- Fixed (no single clear culprit found):
+  - rivalcombat.lua fireControl called `c.gun:ServerStartFire/StopFire` on the kept gun with no valid() (only pcall,
+    which can't catch a native fault); a sunk crew with `c.firing` set hit it. Now valid(c.gun) first.
+  - rivals.lua, when a ship sinks: its gun is stopped (if valid) and dropped, with c.firing/fireAt/target/aim; other
+    crews' `target.crew`, `shotBy` and `fireAt` pointing at it are cleared.
+  - shipnav.lua blocked(): ignore-list entries checked with `i:IsValid()`, now X.valid(i).
+- Not verified in game; luacheck only. If it recurs, look outside the rival modules (salvage airlock scan, node turrets).
+
+## Location tiers (#579, 2026-11-28)
+- `tiers.lua` rates stations 1 (easy) to 5 by the names rivals.lua's survey gives (`st.name`): Mini Mine, Asteroid
+  Mine 1; Penal Colony, Spaceport 2; Moon Base/Terraformer, Colony Cruiser, Merchant Ship 3; Navy Outpost, Capital Ship,
+  Planet Killer 4; Fortress, Red Baron 5 (the Red Baron name is a guess; no station by that name was seen). Rebel Base
+  is left out (neutral). Unknown stations are tier 3, and tier 3 is exactly the old behaviour.
+- Guard count: rivalbodies.lua `garrisonStation` multiplies MIN_DEFENDERS x size scale by COUNT {0.7, 0.85, 1, 1.2, 1.4}
+  (Penal Colony x1.3 more); AWAKE_MAX still caps it. The station's own placed NPCs are never removed, so a low tier only
+  means fewer top-ups. One `tiers:` log line per station.
+- Gear: only the rolled fallback kit in `topUpKit` (template rows unreadable) and nothing else: top-ups normally copy the
+  station's own guards' gear, which is the level's. There GEAR {-0.2..+0.2} shifts the gearscale.lua grade. bots.lua
+  garrison soldiers' kits are not touched. AI accuracy not changed.
+- Switch: features.lua LOCATION_TIERS (F10 Features). Luacheck only; untested in game.
+
+## Retake squads (#581, 2026-11-28)
+- Players said Spaceport's SAS fight like prisoners and asked for squads that come in to retake a station. Chosen over
+  the smaller alternative (tier-5 kits for Spaceport) because the top-up queue already does the hard, crash-prone part.
+- rivalbodies.lua `retakeStep(pc, st, now)`, called from rivals.lua's update only while you're in a garrisoned station.
+  Guards are counted per station by `e.guardOf` (set on adopted placed defenders and their top-ups; `st.guardsSeen`
+  is the running total). Once the station has had RETAKE_MIN_GUARDS (4) or more, its adoption queue and top-ups are
+  done, and RETAKE_ALIVE_FRAC (25 %) or fewer are alive, a squad of RETAKE_COUNT[tier] (tiers.lua: 0/2/3/4/6 for tiers
+  1-5; tier 3 with LOCATION_TIERS off) is scheduled RETAKE_DELAY (60-120 s) later. `st.retake` makes it once per
+  station a raid. Logged as `[retake]` on schedule and arrival; the arrival also shows "Reinforcements are coming to
+  retake the <station>" (ClientMessage, as rivals.lua `say`).
+- The squad is a normal S.topUps job with `retake = true`: one spawn per update, capped by AWAKE_MAX at arrival time,
+  the station's own guards' looks (`st.templates`), but kits rolled by GearScale.roll(RETAKE_GEAR_BIAS 0.25 + tier
+  bias). Spawn point: the station entry (`st.entries`) furthest from you, if at least SPAWN_AWAY off, via
+  reachableNear; else defenderSpot. Hunting: `e.roamSt = false` keeps roamGuards off them, and every
+  RETAKE_HUNT_EVERY s their patrol centre (`e.home`) is set to where you are, with RETAKE_PATROL radius; bots.lua's
+  normal perception takes over once they see or hear you.
+- Not covered: stations with no placed defenders (bots.lua X.garrison soldiers aren't tagged, so they never trigger
+  it); a station whose templates are empty falls back to X.garrison soldiers, which don't hunt. routGuards may count
+  the squad as the station's group. If you leave before the delay ends, the squad waits until you're back inside.
+- Switch: features.lua RETAKE_SQUADS (F10 Features). Luacheck only; untested in game.
+
+## Handler briefings on the contracts page (#333 / #272 option 7, 2026-11-21)
+- briefings.lua holds 9 briefings (docs/lore/contracts.md, the 3 fan-theory ones left out) and `briefingFor(row, text)`
+  (by row prefix Spaceport / Merchant / Fortress (= Navy Outpost, a guess), else a place name in the text).
+  `apply(tb, row)` appends the briefing below the TextBlock's own text (`Text` property read, `SetText(FText)`).
+  Switch: features.lua BRIEFINGS (F3 > Features). lobbylabel.lua calls `PveBriefings.tick` each check, but only
+  once `PveBriefings.TARGETS` has an entry (it is empty): the contracts page's widgets are NOT known from the code or
+  these notes (nothing names a contract card class or its text fields). Not tested in game (luacheck only).
+- The probe that is needed (lobby open, contracts tab showing, `scripts/send.sh "lua ..."`, read bridge/out.txt):
+  1. List widget classes: `for _,w in ipairs(FindAllOf("UserWidget") or {}) do local n=w:GetFullName(); if n:find("Contract") or n:find("Mission") or n:find("Task") then print(n) end end`
+     (look for Transient instances; FindAllOf("Contract...") once a class name shows up).
+  2. For the contract card class, read plain properties only (no UFunction FString returns): its TextBlock children's
+     `.Text:ToString()` via StaticFindObject(<card path>..".WidgetTree.TextBlock_N"), to find the description block and
+     whether a property (FName/FString/struct) holds the row name (Spaceport_C2...).
+  3. Put { class, desc = "WidgetTree.TextBlock_N", row = "<property>" } into briefings.lua TARGETS. Also check which
+     row prefixes the 134 rows use (bridge/contracts_table.txt) to map the other places in BY_PREFIX.
+- Unverified: that the text survives the page's own refresh (apply is repeated each second, idempotent), that the
+  description box is tall enough for the extra lines.
+
+## Linux: the steamclient64 message box found in the exe (#161, 2026-11-29)
+- Three Proton logs (Experimental, dwproton 11.0-14, Proton-EM 10.0-34) all stop the same way: UE4SS loads,
+  SteamAPI_Init loads Proton's C:/Program Files (x86)/Steam/steamclient64.dll OK, the overlay loads, then comctl32 +
+  msimg32 (a message box) and the main thread goes quiet until exit 0.
+- Static read of RaidGame-Win64-Shipping.exe (capstone + pefile; the code is in the obfuscated .xcode section): at RVA
+  0xb4d28c5 it calls LoadLibraryExW("steamclient64.dll", 0, LOAD_WITH_ALTERED_SEARCH_PATH) and, on null,
+  MessageBoxW("Unable to load library steamclient64.dll", "Error"). A sibling at 0xb4d1922 tries
+  "<dir>\Plugins\x86_64\steam_api64.dll" with LoadLibraryW, then "steam_api64.dll" the same way.
+- Proton's copy in Binaries/Win64 (builds 26-49) didn't help. steam-run now moves the game's own copy aside for the
+  offline start (config/linux_steamclient.txt: "remove" default, "proton" old behaviour, "off"); Folder.online()
+  restores it. Tested: test_pvemode.py (Windows). NOT tested under Proton. Why the stock (EAC) start passes this check
+  is unknown. A WSL + Wine repro was started and abandoned.
+
+## Spawn grace for your ship in space (#559, 2026-11-29; NOT tested in game)
+- Report: on default settings the player's ship is disabled moments after spawning. Rival crews already waited
+  BUSY_HUNT_AFTER (15 s) for the busy-start hunt, but any crew in SHIP_SIGHT could still pick your ship in
+  lookForFights, and station flak turrets at MissRange 7 can strip a hull fast (#364 measured ~4800 hull in 20 s at 3).
+- rivals.lua CFG.SPAWN_GRACE (30 s, 0 = off): S.graceUntil is set when the raid's state finds your ship
+  (homeInside.SpaceshipToPairTo); "[rivals] spawn grace" / "spawn grace over" in the log. While it runs:
+  rivalcombat.lua lookForFights doesn't offer your ship as a target, R.busyStep waits, and easeNodeTurrets sets
+  MissRange CFG.STATION_TURRET_MISS_GRACE (60 degrees) on a station turret whose CurrentAimingActor is your ship (the
+  same property it already writes). Unchanged: a crew you shoot at still turns on you (ambient provoke), F4 provoke.
+- The game's own AI frigates were NOT touched: no property or function already used in the code holds them off.
+- NOT tested in game: whether 60 degrees really keeps flak off the hull, and whether the grace clock (starts at raid
+  setup, not at the helm) is long enough when the player walks to the helm slowly.
+
+## Bullet-hole material search made cheaper (2026-11-29; bulletholes.lua; NOT tested in game)
+- The FindAllOf("MaterialInstanceConstant") scan (~300 ms on a space map, the 327 ms spike in #514's log) ran up to 5
+  times a raid, 30 s apart, whether or not anything was missing. Now: it rescans only while a family the pool's
+  surfaces use (SURF) is missing; the found materials' paths are kept for the session, and later raids look them up
+  with StaticFindObject (38 lookups) and scan only if one is gone. Only luacheck run.
+
+## Far hits through cover, no gunshot (2026-12-01, #605, code reading only)
+- Spotting needs sight within PERCEIVE_RANGE (70 m), but once engaged nothing capped range or sight: setEnemy set the
+  BB Enemy / MyEnemy unconditionally and the tree "shoots at its Enemy regardless of sight". A fight ended only when
+  the foe died. Bots whose gun was never ServerEquipWeapon'd shoot through native ShootEnemy with no sound or tracer
+  (see the bot weapons section), which fits "no gunshot sound".
+- Now (bots.lua): past CFG.FIRE_BLIND_MAX (40 m) a soldier sets its Enemy only with LineOfSightTo; combatHints holds
+  fire when it loses sight of a far foe (e.blindHeld) and sets the Enemy again once it sees. When you're hurt while a
+  soldier fights you from beyond CFG.FAR_HIT_LOG (150 m), the log gets a "[#605]" line (name, distance, los, gun,
+  equipped = gun.MyPawn is the bot, rival), at most every 2 s. Not tested in game; 40 m is a guess.
+
+
+## MG42 sound flag and climb height switched on (2026-12-01, #509, #330)
+- #509: main.lua's ServerMultiSimulateWeaponFire hook, behind features MG42_SOUND_FIX (default 0), clears
+  ShootSoundToUse once per looped weapon (bLoopedFireSound, FireLoopSound ~= FireSound) when pvepatch's fire FX are on.
+  Logs "[#509] per-shot cue cleared". Not tried in game: a nil sound may fault natively, hence off by default.
+- #330: climb.lua is now ticked from main.lua next to fov; features CLIMB_HEIGHT defaults to 1.5 (MaxStepHeight x1.5),
+  F10 "Step height" 1-2. Not tested in game; doesn't change the native vault height.
+
+## F9: spawn a chosen enemy type, freeze AI (2026-12-01, #609)
+- debugactions.lua: "Spawn a <soldier|guard|military>" (bots.lua KINDS, now exported; spawnBot takes an optional kind),
+  "Next enemy type" cycles it, "Freeze AI" toggles Bots.frozen. The freeze reuses M.parked's park (dilation 0, movement
+  and mesh ticks off, holdFire) for every bot but your crew; it lands on each bot's next update. Turning it off lets
+  the usual park checks unpark nearby bots. Not tested in game (rival bodies' own loops not audited).
+- #464 (trader grid) researched, not done: bridge/out.txt shows SHOPMainCon has its own StashScroll (NOTES' "no
+  ScrollBox" checked only the parents). Candidate: a pve_shop_rows export like pve_stash_rows for the "Shop" key of
+  InventoryContainerSizes, then rebuild the Transient SHOPMainCon grid like lobby.lua does the stash. Unverified that
+  the shop reads that key.
+- Tested in game (2026-12-02, Spaceport_01, bridge/t605.lua: player hp 100000, a guard spawned 15 m ahead, then the
+  player moved 70 m back out of sight): before, the guard held fire past 40 m (no hits) but stayed "fighting" for good,
+  the Discord "never breaks aggro". Now combatHints stamps e.blindSince while blindHeld, and after CFG.LOSE_TRACK (25 s)
+  unseen and unhurt the bot drops the fight ("lost track of its foe"), back to patrolling; brought back 15 m in front
+  of it, it engaged and hit again. (The ~15k hp drop in both runs came at the teleport: fall damage, no bot had sight.)
 
 ## Fire extinguisher hull repair and a taken ship's key card (2026-11-25; NOT tested in game)
 Reported by the user: the extinguisher (the real ship repair tool; the torch's hull repair from #70 was a stopgap) healed at the wrong

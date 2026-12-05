@@ -369,7 +369,7 @@ end
 local function lookForFights(c, shipLoc, now, hurt)
     c.seen = c.seen or {}
     local cands = {}
-    if valid(S.playerShip) and (S.playerShip.MainHullHealth or 0) > 0 then
+    if not S.graceUntil and valid(S.playerShip) and (S.playerShip.MainHullHealth or 0) > 0 then -- (#559) spawn grace
         local d = dist(shipLoc, S.playerShip:K2_GetActorLocation())
         if d < CFG.SHIP_SIGHT then table.insert(cands, { key = "player", t = { player = true }, d = d }) end
     end
@@ -453,7 +453,7 @@ local function fireControl(now, dt)
         if want ~= (c.firing or false) then
             c.firing = want
             if want then c.bursts = (c.bursts or 0) + 1 end
-            pcall(function() if want then c.gun:ServerStartFire() else c.gun:ServerStopFire() end end)
+            if valid(c.gun) then pcall(function() if want then c.gun:ServerStartFire() else c.gun:ServerStopFire() end end) end
         end
     end
 end

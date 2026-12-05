@@ -229,11 +229,14 @@ local function cashOf(pc)
     return ok and tonumber(c) or nil
 end
 
-local function spend(pc, amount)
+local function spend(pc, amount, why)
     local cash = cashOf(pc)
-    if not cash or cash < amount then return false, cash end
+    if not cash or cash < amount then
+        X.log(("crew: can't pay %d for %s (cash %s)"):format(amount, why or "?", tostring(cash)))
+        return false, cash
+    end
     pc:TakeCash(amount)
-    X.log(("crew: paid %d (cash %d -> %s)"):format(amount, cash, tostring(cashOf(pc))))
+    X.log(("crew: paid %d for %s (cash %d -> %s)"):format(amount, why or "?", cash, tostring(cashOf(pc))))
     return true
 end
 
@@ -249,9 +252,9 @@ local inLobby = false
 local function hire(pc, key)
     local r, i = find(D.pool, key)
     if not r then return "No such recruit" end
-    if #D.crew >= CFG.MAX_CREW then return ("Your crew is full (%d)"):format(CFG.MAX_CREW) end
+    if #D.crew >= CFG.MAX_CREW then return ("Your crew is full (%d): dismiss someone on YOUR CREW first"):format(CFG.MAX_CREW) end
     local fee = CFG.FEE[r.level]
-    local ok, cash = spend(pc, fee)
+    local ok, cash = spend(pc, fee, "hiring " .. r.name)
     if not ok then return ("%s wants %s to sign on; you have %s"):format(r.name, money(fee), cash and money(cash) or "?") end
     table.remove(D.pool, i)
     r.bring = true
@@ -313,7 +316,7 @@ function H.payWages(pc)
     for _, r in ipairs(D.crew) do
         if r.bring then
             local wage = CFG.WAGE[r.level]
-            local paid, cash = spend(pc, wage)
+            local paid, cash = spend(pc, wage, r.name .. "'s wage")
             if paid then
                 D.raid[#D.raid + 1] = r.id
                 X.log(("crew: %s paid %s for this raid"):format(r.name, money(wage)))
@@ -539,6 +542,8 @@ local function build(pc)
         ui.pool[i] = row
         y = y + RH
     end
+    -- (a full crew's cards end at PY + 104 + MAX_CREW * CH = 650 of the panel's 896: every card, with its COMES ALONG /
+    -- DISMISS buttons, is on screen at any size the crew can be; a bigger MAX_CREW would need a scroll or a second page)
     y = PY + 104
     for i = 1, CFG.MAX_CREW do
         local x = PX + 16
@@ -560,6 +565,9 @@ local function build(pc)
         ui.crew[i] = card
         y = y + CH
     end
+    -- a full crew has no free "+" slot to click, and the HIRE buttons grey out: say where the way to make room is (#359)
+    ui.full = text(" ", 11, C_ACCENT)
+    place(ui.full, PX + 20, PY + 88, PW - 40, 16)
     ui.empty = text("Nobody hired yet. Recruits are on the HIRE tab.", 14, C_DIM)
     place(ui.empty, PX + 24, PY + 120, 600, 24)
     ui.status = text(" ", 12, C_DIM)
@@ -568,9 +576,24 @@ local function build(pc)
     return true
 end
 
+-- Wages of everyone set to come along, against your cash: in the lobby, before launch, so a crewmate who'll stay home
+-- unpaid is visible here and not only in a short message in the raid (#604).
+local function wagesDue()
+    local owed = 0
+    if D.enabled then
+        for _, r in ipairs(D.crew) do
+            if r.bring then owed = owed + CFG.WAGE[r.level] end
+        end
+    end
+    return owed
+end
+
 local function refresh(pc)
     local cash = cashOf(pc)
-    ui.cash:SetText(FText(inLobby and ("$ " .. (cash and money(cash) or "?")) or "in a raid"))
+    local owed = wagesDue()
+    local short = inLobby and cash and owed > cash
+    ui.cash:SetText(FText(inLobby and ("$ " .. (cash and money(cash) or "?")
+        .. (short and ("  (wages $" .. money(owed) .. ": not everyone can come)") or "")) or "in a raid"))
     ui.tabCrew.text:SetText(FText(("YOUR CREW  %d/%d"):format(#D.crew, CFG.MAX_CREW)))
     tint(ui.tabHire, ui.tab == "hire" and C_ACCENT or C_GREY)
     tint(ui.tabCrew, ui.tab == "crew" and C_ACCENT or C_GREY)
@@ -618,6 +641,12 @@ local function refresh(pc)
         end
     end
     show(ui.empty, not hiring and #D.crew == 0)
+    local full = #D.crew >= CFG.MAX_CREW
+    show(ui.full, full)
+    if full then
+        ui.full:SetText(FText(hiring and "Crew full: dismiss someone on YOUR CREW to hire another"
+            or "Crew full: DISMISS makes room to hire; STAYS HOME keeps one off raids"))
+    end
 end
 
 function H.isOpen() return ui ~= nil and ui.open == true end
@@ -729,7 +758,7 @@ function H.tick(pc)
     tickPc = pc
     local now = os.clock()
     if now >= nextCmd then
-        nextCmd = now + 0.5
+        nextCmd = now + 2 -- a testing hook (bridge/crew_cmd): no need to open it twice a second
         local f = io.open(CMD_FILE, "r")
         if f then
             local lines = {}

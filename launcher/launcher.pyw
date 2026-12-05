@@ -788,7 +788,7 @@ class App(tk.Tk):
         for b in (self.b_rename, self.b_copy, self.play):
             b.enable(ok)
         self.b_delete.enable(live)
-        self.b_undo.enable(ok and s.get("can_undo"))
+        self.b_undo.enable(live and bool(s.get("can_undo")))  # a damaged save too: back to its copy from before the raid
         self.b_backup.enable(ok)
         self.b_give.enable(ok)
         self.b_kits.enable(ok)
@@ -801,8 +801,11 @@ class App(tk.Tk):
         self.d_name.config(text=s["name"])
         if s.get("damaged"):
             self.d_mode.config(text="Can't read this save")
-            self.d_info.config(text=f"Its files in backend\\saves\\{s['id']}\nare missing or damaged. Share them on the\n"
-                                    "Discord if you'd like help, or delete it.")
+            self.d_info.config(text=(f"Its files in backend\\saves\\{s['id']}\nare missing or damaged. Undo last raid brings\n"
+                                     "back its copy from when the last raid started."
+                                     if s.get("can_undo") else
+                                     f"Its files in backend\\saves\\{s['id']}\nare missing or damaged. Share them on the\n"
+                                     "Discord if you'd like help, or delete it."))
             self.cheat_var.set(False)
             return
         self.d_mode.config(text="Infinite money is on" if s.get("cheat") else "Normal save")
@@ -1267,7 +1270,8 @@ class App(tk.Tk):
         tk.Label(d.body, wraplength=wrap(520), text="Makes one zip on your Desktop with the logs from your last game, for a Discord post or a "
                  "GitHub issue. Your Windows user name, Steam IDs and in-game name are taken out first.",
                  bg=PANEL, fg=TEXT, font=font(11), justify="left").pack(anchor="w")
-        with_save = tk.BooleanVar(value=False)
+        cur = self.current()
+        with_save = tk.BooleanVar(value=bool(cur and cur.get("damaged")))  # (#555) a damaged save is what's needed
         with_dump = tk.BooleanVar(value=True)
         for text, var in (("Include the selected save (helps with stash and progress problems)", with_save),
                           ("Include the last crash dump (helps most with crashes; it holds part of the game's memory)", with_dump)):
@@ -1360,8 +1364,11 @@ class App(tk.Tk):
             return
         sid = s["id"]
         rows = saves.item_rows()
-        d = Dialog(self, "Give items or cash")
-        tk.Label(d.body, text=f"Into {s['name']}'s stash. Type to search the item list.", bg=PANEL, fg=MUTED,
+        names = saves.item_names()  # players know items by these ("Hard Hat", "Mk4"), not by row (#538)
+        label = {r: f"{names[r]}  ({r})" if names.get(r) and names[r] != r else r for r in rows}
+        rows = sorted(rows, key=lambda r: label[r].lower())
+        d = Dialog(self, "Give items, cash or levels")
+        tk.Label(d.body, text=f"Into {s['name']}'s stash. Type to search by name (Hard Hat, Mk4) or row.", bg=PANEL, fg=MUTED,
                  font=font(11)).pack(anchor="w")
         search = entry(d.body, 13)
         search.pack(fill="x", ipady=4, pady=(4, 6))
@@ -1377,10 +1384,10 @@ class App(tk.Tk):
 
         def filter_list(_=None):
             text = search.get().strip().lower()
-            shown[:] = [r for r in rows if text in r.lower()]
+            shown[:] = [r for r in rows if text in label[r].lower()]
             pick.delete(0, "end")
             for r in shown:
-                pick.insert("end", r)
+                pick.insert("end", label[r])
             if shown:
                 pick.selection_set(0)
 
@@ -1397,8 +1404,70 @@ class App(tk.Tk):
         cash = entry(cash_line, 13, 12)
         cash.pack(side="left", ipady=3, padx=(8, 8))
         cash.insert(0, str(s["cash"]))
+        # Levels (#561): put back a lost save's player level and trader standing.
+        tk.Frame(d.body, bg=LINE, height=1).pack(fill="x", pady=(12, 10))
+        lv = saves.levels(sid)
+        table = saves.xp_table()
+        lvl_line = tk.Frame(d.body, bg=PANEL)
+        lvl_line.pack(fill="x")
+        tk.Label(lvl_line, text="Player level" if table else "Player XP", bg=PANEL, fg=MUTED, font=font(11)).pack(side="left")
+        level = entry(lvl_line, 13, 8)
+        level.pack(side="left", ipady=3, padx=(8, 8))
+        level.insert(0, str(saves.level_for(lv["xp"], table) if table else lv["xp"]))
+        fac_line = tk.Frame(d.body, bg=PANEL)
+        fac_line.pack(fill="x", pady=(6, 0))
+        tk.Label(fac_line, text="Trader XP", bg=PANEL, fg=MUTED, font=font(11)).pack(side="left")
+        fac = entry(fac_line, 13, 28)
+        fac.pack(side="left", ipady=3, padx=(8, 8))
+        fac.insert(0, "  ".join(str(v) for v in lv["factions"]))
+        # Stash size (#565): change an existing save's stash rows. Larger is always fine; smaller only above its items.
+        rows_line = tk.Frame(d.body, bg=PANEL)
+        rows_line.pack(fill="x", pady=(6, 0))
+        tk.Label(rows_line, text="Stash rows", bg=PANEL, fg=MUTED, font=font(11)).pack(side="left")
+        rows_box = entry(rows_line, 13, 6)
+        rows_box.pack(side="left", ipady=3, padx=(8, 8))
+        rows_box.insert(0, str(s["stash_rows"]))
+        tk.Label(d.body, text=("Trader XP is one number per trader: " + ", ".join(saves.FACTIONS) + "."
+                               + ("" if table else "  Play once to the main menu to set the level by number instead of XP.")),
+                 bg=PANEL, fg=MUTED, font=font(10), justify="left", wraplength=wrap(400)).pack(anchor="w", pady=(4, 0))
         note = tk.Label(d.body, text="", bg=PANEL, fg=ORANGE, font=font(11), justify="left", wraplength=wrap(400))
         note.pack(anchor="w", pady=(10, 0))
+
+        def set_levels(max_traders=False):
+            try:
+                n = int(level.get().strip().replace(",", ""))
+                vals = [saves.FACTION_XP_MAX] * len(lv["factions"]) if max_traders else \
+                    [int(v) for v in fac.get().replace(",", " ").split()]
+            except ValueError:
+                note.config(text="Levels: enter whole numbers only.")
+                return
+            if table and not 0 <= n <= len(table):
+                note.config(text=f"Player level: enter a number from 0 to {len(table)}.")
+                return
+            if len(vals) != len(lv["factions"]):
+                note.config(text=f"Trader XP: enter {len(lv['factions'])} numbers, one per trader.")
+                return
+            xp = (table[n - 1] if n else 0) if table else n
+            saves.set_levels(sid, xp=xp, factions=vals)
+            self.refresh()
+            if max_traders:
+                fac.delete(0, "end")
+                fac.insert(0, "  ".join(str(v) for v in vals))
+            note.config(text=f"Set: {'level ' + str(n) if table else str(xp) + ' XP'}, traders {' / '.join(map(str, vals))}.")
+
+        def set_rows():
+            try:
+                n = int(rows_box.get().strip())
+            except ValueError:
+                n = 0
+            try:
+                got = saves.set_stash_rows(sid, n)
+            except (OSError, ValueError) as e:
+                note.config(text=f"Stash rows: {e}.")
+                rows_box.focus_set()
+                return
+            self.refresh()
+            note.config(text=f"Stash set to {got} rows. It takes effect the next time you play this save.")
 
         def add():
             sel = pick.curselection()
@@ -1420,8 +1489,10 @@ class App(tk.Tk):
                 note.config(text=f"Couldn't add it: {e}")
                 return
             self.refresh()
-            note.config(text=f"Added {got} {row}." if got == n else
-                        f"Added {got} of {n} {row}: the stash is full." if got else "No room in the stash for that.")
+            what = label[row]
+            note.config(text=f"Added {got} {what}." if got == n else
+                        f"Added {got} of {n} {what}: the stash is full." if got else
+                        "No room in the stash for that: make space in the game, or start a save without the gear.")
 
         def set_money():
             try:
@@ -1438,6 +1509,10 @@ class App(tk.Tk):
 
         Button(line, "ADD TO STASH", add, "main", 11, (12, 4)).pack(side="left")
         Button(cash_line, "SET CASH", set_money, "main", 11, (12, 4)).pack(side="left")
+        Button(lvl_line, "SET LEVELS", set_levels, "main", 11, (12, 4)).pack(side="left")
+        Button(fac_line, "MAX", lambda: set_levels(True), size=11, pad=(10, 4)).pack(side="left")
+        Button(rows_line, "SET ROWS", set_rows, "main", 11, (12, 4)).pack(side="left")
+        rows_box.bind("<Return>", lambda e: set_rows())
         r = d.row()
         Button(r, "Close", d.destroy, size=11, pad=(14, 6)).pack(side="left")
         search.bind("<KeyRelease>", filter_list)
@@ -1562,6 +1637,10 @@ class App(tk.Tk):
                                                                                            pady=2)
             holders[slot] = tk.Frame(slots, bg=PANEL)
             holders[slot].grid(row=i, column=1, sticky="w", padx=(8, 0), pady=2)
+        bring = tk.BooleanVar()
+        tk.Checkbutton(d.body, text="Comes on raids (off: stays home, keeps their gear)", variable=bring, bg=PANEL,
+                       fg=TEXT, selectcolor=INK, activebackground=PANEL, activeforeground=TEXT, font=font(11),
+                       highlightthickness=0, bd=0).pack(anchor="w", pady=(8, 0))
         note.pack(anchor="w", pady=(8, 0))
         r = d.row()
 
@@ -1573,6 +1652,7 @@ class App(tk.Tk):
             c = chosen()
             if not c:
                 return
+            bring.set(c["bring"])
             for slot in saves.CREW_SLOTS:
                 for w in holders[slot].winfo_children():
                     w.destroy()
@@ -1605,11 +1685,13 @@ class App(tk.Tk):
                 if key == "keep" or (key is None and not c["gear"].get(slot)):
                     continue
                 change[slot] = key
-            if not change:
+            if not change and bring.get() == c["bring"]:
                 note.config(text="Nothing to change.")
                 return
             try:
-                why = saves.set_crew_gear(sid, c["id"], change)
+                why = saves.set_crew_bring(sid, c["id"], bring.get()) if bring.get() != c["bring"] else None
+                if not why and change:
+                    why = saves.set_crew_gear(sid, c["id"], change)
             except (OSError, ValueError, KeyError, IndexError) as e:
                 why = f"Couldn't change it: {e}"
             if why:
@@ -1622,7 +1704,7 @@ class App(tk.Tk):
             who.selection_set(min(at, len(crew) - 1))
             show()
             self.refresh()
-            note.config(text=f"{c['name']} is kitted out: it's on them next raid.")
+            note.config(text=f"{c['name']} is updated: it applies next raid.")
 
         for c in crew:
             who.insert("end", f"{c['name']}  (Lv {c['level']})")

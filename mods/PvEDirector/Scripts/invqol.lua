@@ -67,13 +67,17 @@ local function stashCon()
 end
 
 -- The menu player's inventory component (the one the stash belongs to).
+-- Kept between frames (perf: the component lookup builds an array and wrappers); found again only when it goes invalid.
+local invKeep = {}
 local function inventory()
     local pc = require("cache").menuPc()
     if not X.valid(pc) then return nil end
+    if invKeep.pc == pc and invKeep.c and X.valid(invKeep.c) then return invKeep.c, pc end
+    invKeep.pc, invKeep.c = nil, nil
     local comps = pc:K2_GetComponentsByClass(X.lib("/Script/SIGISPlugin.SIGISInventoryComponent"))
     for i = 1, #comps do
         local c = comps[i]:get()
-        if X.valid(c) then return c, pc end
+        if X.valid(c) then invKeep.pc, invKeep.c = pc, c return c, pc end
     end
 end
 
@@ -528,15 +532,24 @@ end
 -- Ammo box crates (#448): K did nothing there while Ctrl+click worked. Only SlotMasterType 3 and 4 counted as loot, so a
 -- container of another type was never searched. Now any shown container that isn't one of yours (SlotMasterType not
 -- 0) is loot, and an item you don't own (not in your inventory component) is taken with Ctrl+click's call.
-local function raidInventory()
-    for _, pc in ipairs(FindAllOf("MainPlayerController_C") or {}) do
-        if X.valid(pc) and pc:IsLocalController() then
-            local comps = pc:K2_GetComponentsByClass(X.lib("/Script/SIGISPlugin.SIGISInventoryComponent"))
-            for i = 1, #comps do
-                local c = comps[i]:get()
-                if X.valid(c) then return c, pc end
-            end
+-- The cached raid controller (cache.lua) is tried first: a FindAllOf here was 30-60 ms on every K/J press in a raid.
+-- The scan stays as the fallback (co-op, where the cached one may not be the local controller).
+local function invOf(pc)
+    if X.valid(pc) and pc:IsLocalController() then
+        local comps = pc:K2_GetComponentsByClass(X.lib("/Script/SIGISPlugin.SIGISInventoryComponent"))
+        for i = 1, #comps do
+            local c = comps[i]:get()
+            if X.valid(c) then return c, pc end
         end
+    end
+end
+
+local function raidInventory()
+    local c, p = invOf(require("cache").raidPc())
+    if c then return c, p end
+    for _, pc in ipairs(FindAllOf("MainPlayerController_C") or {}) do
+        c, p = invOf(pc)
+        if c then return c, p end
     end
 end
 
@@ -620,7 +633,7 @@ end
 function Q.hotkey(what)
     if Q.typing() then return end
     if not (ui and ui.search) then
-        local w = FindFirstOf("MainPlayerController_C")
+        local w = require("cache").raidPc()
         if X.valid(w) then raidHotkey(what) end -- in a raid (#209)
         return
     end
@@ -807,7 +820,10 @@ function Q.tick(ticker)
     end
     local wk = tickSeen.wk
     local lobby = wk ~= nil
-    if wk ~= worldKey then worldKey, ui, job, paths.con, lastQuery, veil = wk, nil, nil, nil, nil, nil end
+    if wk ~= worldKey then
+        worldKey, ui, job, paths.con, lastQuery, veil = wk, nil, nil, nil, nil, nil
+        invKeep.pc, invKeep.c = nil, nil
+    end
     veilTick()
     if veil and not (job and job.kind == "sort") then veilOff() end
     if not lobby then return end
@@ -844,11 +860,17 @@ function Q.tick(ticker)
         say("Sorting...")
         veilOn(pc)
     end
-    local isShop = shopOpen(con)
-    local query = ui.search:GetText():ToString()
-    ui.sell.b:SetIsEnabled(isShop and not job and query:match("%S") ~= nil)
+    -- Shop state and the search text are read four times a second, not every frame; the button's enabled state is set
+    -- only when it changes. Button presses (pressed: IsPressed edges) stay per frame so clicks aren't missed.
+    if not ui.readAt or now >= ui.readAt or ui.wasJob ~= (job ~= nil) then
+        ui.readAt, ui.wasJob = now + 0.25, job ~= nil
+        ui.isShop = shopOpen(con)
+        ui.query = ui.search:GetText():ToString()
+        local en = ui.isShop and not job and ui.query:match("%S") ~= nil
+        if en ~= ui.sellEnabled then ui.sellEnabled = en ui.sell.b:SetIsEnabled(en) end
+    end
     if pressed(ui.sell) and not job then
-        local list = matching(con, query)
+        local list = matching(con, ui.search:GetText():ToString())
         if #list == 0 then say("Nothing in the stash matches the search")
         elseif ui.sellArmed and now < ui.sellArmed and ui.sellCount == #list then
             ui.sellArmed = nil

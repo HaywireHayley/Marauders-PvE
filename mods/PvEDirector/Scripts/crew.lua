@@ -51,7 +51,7 @@ local CFG = {
     FIRE_KEY = "LeftMouseButton",
     TAG_HEIGHT = 115,               -- nametag this far above a crewmate's middle
     TAG_FAR = 6000,                 -- not drawn beyond this (cm)
-    HUD_X = 24, HUD_Y = 320,        -- the crew health readout's top left (widget units, #391)
+    HUD_X = 24, HUD_Y = 470,        -- the crew health readout's top left (widget units, #391); below the minimap panel (y 34-452, #573)
     HUD_EVERY = 0.25,               -- ...refreshed this often (s)
 }
 C.CFG = CFG
@@ -235,6 +235,32 @@ local function finishBuilding()
     end
 end
 
+-- Who was fighting a crewmate when they went down (#537): "dropped dead out of combat" was soldiers shooting from
+-- out of the player's sight, but the log only said "is down". Names every live bot locked on them, nearest first.
+local function logKiller(m, e)
+    local here = valid(e.bot) and e.bot:K2_GetActorLocation()
+    local foes = {}
+    for _, b in ipairs(X.raid().bots or {}) do
+        if b ~= e and b.foeEntry == e and valid(b.bot) and (b.bot.Health or 0) > 0 then
+            local d
+            if here then
+                local p = b.bot:K2_GetActorLocation()
+                d = math.sqrt((p.X - here.X) ^ 2 + (p.Y - here.Y) ^ 2 + (p.Z - here.Z) ^ 2) / 100
+            end
+            local who = b.rival and b.rival.name or b.crewmate and ("your " .. b.crewmate.name)
+                or b.bot:GetFName():ToString()
+            foes[#foes + 1] = { who = who, d = d or 1e9 }
+        end
+    end
+    table.sort(foes, function(a, b) return a.d < b.d end)
+    local parts = {}
+    for i = 1, math.min(#foes, 3) do
+        parts[i] = foes[i].d < 1e9 and ("%s at %.0f m"):format(foes[i].who, foes[i].d) or foes[i].who
+    end
+    X.log(("[crew] %s went down; fighting them: %s"):format(m.name, #parts > 0 and table.concat(parts, ", ")
+        or "nobody (not shot by a bot: the player, a turret, a fall or a hazard)"))
+end
+
 local function bodyOf(m)
     local e = m.entry
     if e and valid(e.bot) and (e.bot.Health or 0) > 0 then return e end
@@ -243,6 +269,7 @@ local function bodyOf(m)
         if m.alive and (e.dead or not valid(e.bot) or (e.bot.Health or 0) <= 0) then
             m.alive = false
             say(m.name .. " is down")
+            pcall(logKiller, m, e)
             pcall(X.hire.died, m.id)
         end
     end
@@ -302,6 +329,7 @@ local function rejoin(e, foot)
     local to = reachable(foot:K2_GetActorLocation(), CFG.REJOIN_AWAY, 200)
     if not to then return false end
     e.inCombat, e.foeEntry, e.cover, e.investigate = false, nil, nil, nil
+    pcall(require("bots").holdFire, e) -- out of the fight: stop shooting too (#518)
     pcall(function() e.ctrl:StopMovement() end)
     e.bot:K2_TeleportTo({ X = to.X, Y = to.Y, Z = to.Z + 100 }, foot:K2_GetActorRotation())
     e.followTo = nil
@@ -352,6 +380,7 @@ local function bringIn(e, foot, lock)
         x, y = b.c.X + lx * c - ly * sn, b.c.Y + lx * sn + ly * c
     end
     e.inCombat, e.foeEntry, e.cover, e.investigate = false, nil, nil, nil
+    pcall(require("bots").holdFire, e) -- out of the fight: stop shooting too (#518)
     pcall(function() e.ctrl:StopMovement() end)
     e.bot:K2_TeleportTo({ X = x, Y = y, Z = lock.floor.Z + 100 }, foot:K2_GetActorRotation())
     e.followTo, e.stuckPos, e.stuckSince = nil, nil, nil
@@ -405,6 +434,7 @@ local function updateBodies(now)
             elseif d > CFG.REJOIN then if not cycling then rejoin(e, foot) end
             elseif e.inCombat and d > CFG.LEASH then
                 e.inCombat, e.foeEntry = false, nil -- too far from you: back to following
+                pcall(require("bots").holdFire, e) -- and stop shooting (#518)
             elseif not e.inCombat and now >= (e.nextDefend or 0) then
                 e.nextDefend = now + 0.5
                 defend(e, foot)
@@ -762,12 +792,14 @@ function C.update(pc, worldKey)
             or "nobody (none hired, unpaid, or crew off)"))
         -- Crewmates you couldn't pay stayed home: said once you can see the screen (the user took it for a bug: crew
         -- alive, set to come along, and nobody there).
-        S.unpaidNote, S.unpaidAt = X.hire.unpaidNote(), now + 6
+        S.unpaidNote, S.unpaidAt, S.unpaidRepeat = X.hire.unpaidNote(), now + 6, nil
     end
     S.pc = pc
     if S.unpaidNote and now >= S.unpaidAt then
         say(S.unpaidNote)
-        S.unpaidNote = nil
+        -- said twice, 20 s apart: once was easy to miss in the raid's first seconds (#604)
+        S.unpaidRepeat = not S.unpaidRepeat
+        if S.unpaidRepeat then S.unpaidAt = now + 20 else S.unpaidNote = nil end
     end
     local ok, err = pcall(updateBodies, now)
     if not ok then X.log("[crew] update failed: " .. tostring(err)) end

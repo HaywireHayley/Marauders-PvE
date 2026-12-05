@@ -198,11 +198,19 @@ local ZONE = { [1] = 3.5, [2] = 1, [3] = 1, [4] = 1, [5] = 0.5, [6] = 0.5 } -- A
 local pushQ = {} -- { bot, v, at, left, nudged }: a volley's throw, applied over the next moments
 
 -- One bot's share of a volley: damage ApplyDamage with the armour off and the zone multiplier on (area is nil for a hit on a mesh).
-local function pelletHit(ctx, e, area)
+-- Range falloff (#556): full damage to 15 m, then down to 30 % at 40 m and beyond (cm; balance numbers, not the game's).
+local FALL_NEAR, FALL_FAR, FALL_MIN = 1500, 4000, 0.3
+local function falloff(d)
+    if not d or d <= FALL_NEAR then return 1 end
+    if d >= FALL_FAR then return FALL_MIN end
+    return 1 - (1 - FALL_MIN) * (d - FALL_NEAR) / (FALL_FAR - FALL_NEAR)
+end
+
+local function pelletHit(ctx, e, area, d)
     local a = armour(e)
     -- (the vest covers the body and the arms, the helmet the head, nothing covers the legs: measured with every piece)
     local rating = (area == 1) and a.head or ((area == 2 or area == 3 or area == 4) and a.body or 0)
-    local dmg = math.max(0, PELLET_DAMAGE - rating) * (ZONE[area] or 1)
+    local dmg = math.max(0, PELLET_DAMAGE * falloff(d) - rating) * (ZONE[area] or 1)
     return pcall(function() ctx.gs:ApplyDamage(e.bot, dmg, ctx.pc, ctx.weapon, ctx.dtype) end)
 end
 
@@ -234,7 +242,7 @@ local function pellets(pc, pawn, gun, volleys, bots)
                         local ok, v = pcall(function() return comp.AreaHitType end)
                         if ok and type(v) == "number" then area = v end
                     end
-                    local ok, err = pelletHit(ctx, e, area)
+                    local ok, err = pelletHit(ctx, e, area, out.Distance)
                     if not ok then warn("pellet", "a shotgun pellet's damage failed: " .. tostring(err)) end
                     local p = push[e]
                     if not p then p = { n = 0, x = 0, y = 0, z = 0, d = 0 } push[e] = p end
@@ -337,6 +345,9 @@ local function meshes(now, bots)
 end
 
 local last = {} -- the gun and its clip as of the last frame, and when the clip last dropped
+local gunClass = {} -- weapon address -> its class name (built once per gun, not every frame)
+local frameArgs = {} -- launchers.frame's arguments, so the pcall below needs no new closure each frame
+local function launchersFrame() require("launchers").frame(frameArgs.pc, frameArgs.bots, frameArgs.now) end
 
 -- Every frame, from the director's tick, with the player's controller.
 function B.frame(pc)
@@ -347,7 +358,12 @@ function B.frame(pc)
     local gun, clip
     if valid(pawn) then
         local g = pawn.CurrentWeapon
-        if valid(g) then gun, clip = g:GetClass():GetFName():ToString(), g.CurrentAmmoInClip end
+        if valid(g) then
+            local a = g:GetAddress()
+            gun = gunClass[a]
+            if not gun then gun = g:GetClass():GetFName():ToString() gunClass[a] = gun end
+            clip = g.CurrentAmmoInClip
+        end
     end
     if #pushQ > 0 then pushStep(now) end
     if clip and last.clip and gun == last.gun and clip < last.clip then
@@ -361,7 +377,9 @@ function B.frame(pc)
     local shot = gun and last.shotAt and now - last.shotAt < REFUND_WINDOW
     for _, e in ipairs(bots) do
         local bot = e.bot
-        if valid(bot) then
+        if e.parked and not shot then
+            e.dmgH = nil -- parked (far off, bots.lua): no Health read; a stale value must not feed a later refund
+        elseif valid(bot) then
             local h = bot.Health
             if shot and type(h) == "number" and e.dmgH and h < e.dmgH - 0.001 then
                 local ok, back = pcall(refund, e, e.dmgH - h, gun)
@@ -371,7 +389,9 @@ function B.frame(pc)
         end
     end
     if now >= nextMeshes then meshes(now, bots) end
-    local okL, err = pcall(function() require("launchers").frame(pc, bots, now) end)
+    frameArgs.pc, frameArgs.bots, frameArgs.now = pc, bots, now
+    local okL, err = pcall(launchersFrame)
+    frameArgs.pc, frameArgs.bots = nil, nil
     if not okL then warn("launchers", "the launcher blast failed: " .. tostring(err)) end
 end
 

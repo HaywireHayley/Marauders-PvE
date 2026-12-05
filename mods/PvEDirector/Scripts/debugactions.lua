@@ -48,8 +48,13 @@ local function toggleGodMode()
 end
 
 -- The debug menu's buttons (they used to be F4-F9). when() says whether one can be used where you are.
+-- refresh() asks every button at once: one FindFirstOf (it walks every object) serves them all for a second
+local footPc, footPcAt = nil, -math.huge
+local spawnKind = 1 -- the F9 menu's enemy type, an index into Bots.KINDS (#609)
 local function onFootIn(kind)
-    local pc = FindFirstOf("PlayerController")
+    local now = os.clock()
+    if now - footPcAt > 1 or not valid(footPc) then footPc, footPcAt = FindFirstOf("PlayerController"), now end
+    local pc = footPc
     return valid(pc) and valid(pc.Pawn) and (kind == "land" and raid.navReady or kind == "any")
 end
 
@@ -57,6 +62,13 @@ function M.init(ctx)
     log, valid, Aux = ctx.log, ctx.valid, ctx.aux
     local lib, CFG, RAID_OPTS, Rivals = ctx.lib, ctx.CFG, ctx.RAID_OPTS, ctx.rivals
     local Bots, Loadout = ctx.bots, ctx.loadout
+    -- (#609 hotfix: this was at the top level, where Bots is nil, so drawing the F9 menu threw and the menu was gone)
+    local KIND_NAMES = { BotPawn_C = "soldier", BotPawnGuard_C = "guard", BotPawnMilitary_C = "military" }
+    local function kindName()
+        local k = Bots and Bots.KINDS and Bots.KINDS[spawnKind]
+        local n = k and k.path:match("([%w_]+)$") or "?"
+        return KIND_NAMES[n] or n
+    end
     Debug.init({ log = log, valid = valid, lib = lib, menuClosed = ctx.menuClosed, actions = {
         { id = "god", label = function() return "God mode: " .. (godMode() and "ON" or "off") end,
           help = "You can't be hurt. Stays on until you turn it off",
@@ -99,14 +111,27 @@ function M.init(ctx)
               local name, why = Rivals.quickDeploy()
               return name and ("Deployed to " .. name) or why
           end },
-        { id = "soldier", label = "Spawn a soldier", help = "Appears 15 m in front of you",
+        { id = "soldier", label = function() return "Spawn a " .. kindName() end, help = "Appears 15 m in front of you",
           when = function() return onFootIn("land") end, unusable = "Not available here",
           run = function()
               local pc = FindFirstOf("PlayerController")
               local l, r = pc.Pawn:K2_GetActorLocation(), pc.Pawn:K2_GetActorRotation()
               local y = math.rad(r.Yaw)
-              Bots.spawnBot(pc, { X = l.X + 1500 * math.cos(y), Y = l.Y + 1500 * math.sin(y), Z = l.Z }, r.Yaw + 180)
-              return "Soldier spawned"
+              Bots.spawnBot(pc, { X = l.X + 1500 * math.cos(y), Y = l.Y + 1500 * math.sin(y), Z = l.Z }, r.Yaw + 180,
+                  Bots.KINDS[spawnKind])
+              return "Spawned a " .. kindName()
+          end },
+        { id = "soldiertype", label = "Next enemy type", help = "Soldier, guard or military, for Spawn (#609)",
+          run = function()
+              spawnKind = spawnKind % #Bots.KINDS + 1
+              return "Next spawn: " .. kindName()
+          end },
+        { id = "freeze", label = function() return "Freeze AI: " .. (Bots.frozen and "ON" or "off") end,
+          help = "Every soldier stops moving and shooting; your crew doesn't (#609)",
+          run = function()
+              Bots.frozen = not Bots.frozen or nil
+              log("AI freeze " .. (Bots.frozen and "ON" or "OFF") .. " (debug menu)")
+              return "AI " .. (Bots.frozen and "frozen" or "unfrozen")
           end },
         { id = "gun", label = "Give me a gun", help = "A soldier's gun, with ammo",
           when = function() return onFootIn("land") and not raid.donor end, unusable = "Not available here",

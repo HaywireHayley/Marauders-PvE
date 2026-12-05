@@ -2,6 +2,348 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 5 Dec 2026, build 57 (`public-test-20261205.57`)
+
+Hold-area objectives at stations that load in later count again, F9's Zero to Hero skip works on every step, and
+F9 soldiers spawned with AI frozen are visible. Plus a quick start for playing in VR with UEVR. On build 1 of 17 Nov
+or later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Hold-area objectives (#632, PR #637, thanks spacedork_):** objectives like "Hold prison armory" never counted
+  when their station loaded after the raid started (space maps load stations as you fly up to them). New stations'
+  objective areas are now picked up a couple of seconds after they load.
+- **F9 Skip Zero to Hero step (#630, PR #638, thanks spacedork_):** it refused every "bring back an item" step and
+  couldn't skip weapon steps like the SVT one. It now completes any step through the game's own progress and collect,
+  with the step's rewards, then moves you on to the next one.
+- **F9 spawns with AI frozen (#634, PR #639, thanks spacedork_):** soldiers spawned while Freeze AI was on were
+  invisible. They now get a moment to land and appear before the freeze holds them.
+- **VR (#635, PR #640):** players are raiding in VR with [UEVR](https://github.com/praydog/UEVR). New
+  [docs/VR.md](https://github.com/HaywireHayley/Marauders-PvE/blob/master/docs/VR.md): start the game from the
+  launcher, inject UEVR into `RaidGame-Win64-Shipping`, settings that help. Not tested with a headset by us yet: tell
+  us how it goes and share your UEVR profile.
+
+Tested in game (Space_Alpha): standing in the Rebel Base "Hold the Rebel Base Annex Entrance" area counted up to
+39/60 in about 40 s; F9 skip moved chapter A from step 2 to step 3 and saved the rewards; a soldier spawned with AI
+frozen was frozen and visible. Not tested: the Penal Colony armory itself, and the SVT step itself.
+
+Still looking into: hired crew not coming on raids (#629) and the minimap not showing (#631). Both worked in our
+tests, so if it happens to you, please send the report zip (launcher > REPORT) from that session.
+
+## Public test, 2 Dec 2026, build 56 (`public-test-20261202.56`)
+
+Linux / Steam Deck: the "Unable to load library steamclient64.dll" box at PLAY should be gone. On build 1 of 17 Nov
+or later, the launcher's orange **!** installs this one for you, keeping your saves (on Linux, run install.sh again).
+
+### Changes
+
+- **Linux/Proton start fixed (#161, PR #624, thanks to the Linux player who traced the root cause):** the box wasn't about
+  steamclient64.dll. UE4SS changes the process's DLL search path when it starts, which Windows tolerates but Wine
+  doesn't, so the game's own steamclient64.dll load failed. On Linux the offline switch now renames those three calls
+  in the game folder's copy of UE4SS.dll to harmless ones. Windows is unchanged.
+
+Tested: the patch gives the exact file the reporter ran successfully under Proton (game started, reached the offline
+backend); unit tests on Windows and WSL. Not tested here under real Proton.
+
+## Public test, 2 Dec 2026, build 55 (`public-test-20261202.55`)
+
+Soldiers stop chasing you forever: one that can't see you from far off gives up after 25 s. On build 1 of 17 Nov or
+later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Bots lose track of you (#605, PR #622, thanks OPHACKI for the report):** build 52 stopped soldiers shooting at
+  you from past 40 m when they can't see you, but they stayed locked on for good ("never breaks aggro"). Now a soldier
+  that hasn't seen you for 25 s, while you're more than 40 m away and it isn't being hurt, drops the fight and goes
+  back to patrolling; it spots or hears you again as usual. The log says "lost track of its foe".
+
+Tested in game (Spaceport): with you out of sight 70 m away, the guard stopped firing, let go after 25 s, and fought
+again when you came back into view.
+
+## Public test, 2 Dec 2026, build 54 (`public-test-20261202.54`)
+
+Hotfix: the F9 debug menu works again. Build 53 broke it; sorry about that. On build 1 of 17 Nov or later, the
+launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **F9 debug menu (#609, PR #620, thanks spacedork_ and djbonesdeuce for the quick reports):** pressing F9 did
+  nothing in build 53: a mistake in the new "Spawn a soldier / guard / military" button stopped the menu from drawing.
+  Fixed, and this time tested in game: F9 opens, each enemy type spawns, Freeze AI stops and restarts them.
+- Also checked in game this time: the higher step height from build 53 is active (1.5x).
+
+## Public test, 2 Dec 2026, build 53 (`public-test-20261202.53`)
+
+Higher step height is on, the F9 menu can spawn the enemy type you pick and freeze the AI, and an optional MG42
+sound fix is ready to try. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you,
+keeping your saves.
+
+### Changes
+
+- **Step height (#330, PRs #610 and #616):** you walk up steps and ledges 1.5x as tall without jumping. F10
+  > Features > "Step height" sets it from 1 (the game's) to 2. The vault itself is unchanged.
+- **MG42 sound (#509, PR #616):** the MG42 plays 4-6 shot sounds for each bullet. A fix is in, but **off** until
+  someone tries it: F10 > Features > "MG42: one shot sound per bullet". If the game crashes when you fire with it
+  on, please send the report zip.
+- **F9 debug menu (#609, PR #617, thanks spacedork_):** "Spawn a soldier / guard / military" with "Next enemy type"
+  to pick which, and "Freeze AI": every soldier but your crew stops moving and shooting until you turn it off.
+- **Report a problem (#555, PR #618):** when the selected save shows DAMAGED, "Include the selected save" starts
+  ticked, and the zip now carries its backup copies and a list of its files, so we can see what broke it.
+
+Not tested in game: all of the above.
+
+## Public test, 1 Dec 2026, build 52 (`public-test-20261201.52`)
+
+Bots stop shooting you through walls from across the map, the lobby warns when you can't pay your crew, and the bank
+logs every change. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Far shots through cover (#605, PR #614, thanks Skooma Dealer for the report):** past 40 m a soldier only shoots at
+  a foe it can see, and holds fire when it loses sight of you. When you're hurt while a soldier fights you from beyond
+  150 m, the log gets a `[#605]` line (who, how far, whether it could see you, whether its gun was equipped). Please
+  send the report zip if it still happens.
+- **Crew wages and the bank (#604, PR #613, thanks Skooma Dealer):** the crew page's cash line warns in the lobby when
+  the wages of the crew set to come along are more than you have. The "stayed home: wages unpaid" message in the raid
+  now shows twice. `backend/server.log` records every change to your bank (`cash A -> B`), so money that disappears
+  can be traced.
+- **Bullet holes (#514, PR #601):** finding the hole materials no longer scans every object in the game (a ~300 ms
+  hitch on space maps); the materials found are remembered between raids.
+- Docs (PR #602): a one-page summary of how the mod differs from the original game. PR #610 adds the start of climb
+  height (#330); it isn't switched on yet.
+
+Not tested in game: all of the above.
+
+## Public test, 29 Nov 2026, build 51 (`public-test-20261129.51`)
+
+Busy sky keeps its ships boardable, your ship gets a moment's peace after spawning in space, and K/J hitch less in
+raids. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Busy sky ships (#592, PR #599, thanks poopchant89):** ships no longer vanish (extract) within 250 m of you; they
+  wait at their exit instead. Rival flights and skirmishes stay inside a play area worked out from the stations and
+  spawn points, so ships don't fly out past the red barrier. Skirmish winners now stay as an ordinary crew (one
+  station, then home) instead of leaving at once, so there are more crewed ships to board.
+- **Spawn grace in space (#559, PR #597):** for the first 30 s of a space raid, rival crews don't pick your ship as a
+  target and station turrets aim far wide of it. The game's own AI frigates aren't covered yet. The log shows
+  `spawn grace` lines.
+- **Fewer hitches on K/J in raids (PR #598):** the raid quick-move keys use the cached player controller instead of
+  a 30-60 ms search on every press.
+
+Not tested in game: all three.
+
+## Public test, 29 Nov 2026, build 50 (`public-test-20261129.50`)
+
+A Linux test build: one more try at the Proton start. On build 1 of 17 Nov or later, the launcher's orange **!**
+installs this one for you, keeping your saves.
+
+### Changes
+
+- **Linux / Proton start (#161, PR #593, thanks Pöhlbert and Scrooge McCoon for the logs):** the game stopped on
+  "Unable to load library steamclient64.dll" right after Steam started. The game's own copy of that file is now moved
+  aside for the offline start, so the game uses the one Steam already loaded; it goes back when the game closes.
+  `config/linux_steamclient.txt` set to `proton` brings back the old swap, `off` leaves the folder alone. Not tested
+  under Proton yet: please post your `backend/linux_launch.log` whether it starts or not.
+
+## Public test, 28 Nov 2026, build 49 (`public-test-20261128.49`)
+
+Clearing a guarded station can now bring a retake squad. On build 1 of 17 Nov or later, the launcher's orange **!**
+installs this one for you, keeping your saves.
+
+### Changes
+
+- **Retake squads (#581, PR #590, thanks the Discord tier thread):** when you take down most of a station's guards
+  (25% or fewer left, of at least 4), a better-kitted squad arrives 1 to 2 minutes later and hunts you down. Squad size
+  follows the station's tier (none at the mines, up to 6 at the Fortress). A message tells you they're coming.
+  Features > Retake squads turns it off; the log shows `[retake]` lines. Not yet tested in game.
+
+## Public test, 28 Nov 2026, build 48 (`public-test-20261128.48`)
+
+Stations now have difficulty tiers: the mines get fewer guards, and the Navy Outpost, Capital Ship, Planet Killer and
+Fortress get more. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you, keeping your
+saves.
+
+### Changes
+
+- **Location difficulty tiers (#579, PR #588, thanks spacedork_ and HeartCoded for the tier list):** every station
+  is rated 1 to 5. The extra guards the mod adds scale from x0.7 (Mini Mine, Asteroid Mine) to x1.4 (Fortress), and
+  Penal Colony gets x1.3 more for its numbers. Mid-tier stations (Moon Base, Colony Cruiser, Merchant) are unchanged.
+  Backup guard kits lean cheaper or better by tier. Features > Location difficulty tiers turns it off; the log names
+  each station's tier.
+- **Handler briefings, groundwork (#333, PR #356):** contract briefings in the handlers' voice are written and wired
+  in behind a switch. Nothing shows yet: the lobby's contract widget still has to be found in game.
+
+## Public test, 27 Nov 2026, build 47 (`public-test-20261127.47`)
+
+Crew health shows below the minimap again, bots stop crowding the bodies of your last fight, and shotguns lose damage
+at range. A mid-flight crash after a rival ship sank nearby gets a set of safety checks. On build 1 of 17 Nov or
+later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Fixes
+
+- **Crew health hidden by the minimap (#573, PR #578, thanks spacedork_ for the report):** the crew health readout
+  now sits below the minimap panel.
+- **Bots converging on a fight's bodies (#557, PR #582):** new bots, guard roams and noise checks keep away from
+  spots where bots died in the last 4 minutes, so the bodies can be looted.
+- **Crash after a rival ship sinks (#584, PR #585, thanks Taki for the report):** a sunk ship's gun and aim are
+  dropped, and other crews forget it as a target. The exact crash isn't confirmed fixed yet: send a report if it
+  happens again.
+
+### Changes
+
+- **Shotgun range falloff (#556, PR #583):** your shotgun pellets do full damage to 15 m, falling to 30% at 40 m and
+  beyond. Bot shotguns are unchanged.
+- **Fewer lobby hitches (#336, PR #586):** crew portraits and the guide popup check no longer search the whole game
+  each time.
+
+## Public test, 27 Nov 2026, build 46 (`public-test-20261127.46`)
+
+The raid summary no longer gets stuck over the lobby, and it moves onto the game's own end-of-raid screen together
+with how you died. A recovered save keeps its stash size, and any save's stash size can now be changed in the
+launcher. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Fixes
+
+- **Raid summary stuck over the lobby (#567, PR #568, thanks spacedork_ for the report):** the summary panel could
+  stay on the lobby screen and block every click, and Esc did nothing. The mod's text panels never take clicks now,
+  and Esc closes the summary.
+- **Stash size after a recovery (#565, PR #566, thanks spacedork_):** a save recovered by build 45 fell back to 15
+  stash rows. It now gets back the rows its items need, by itself, the first time the launcher lists it.
+- **Contract progress on extraction (#361, PR #569):** an extraction whose character was already gone (a pod or a
+  ship hand-off) could skip the step that pays out finished contracts. It no longer does.
+
+### Changes
+
+- **Change a save's stash size (#565, PR #566):** **Give items, cash or levels** has a **Stash rows** box: 10 to 25,
+  never below the rows your items use. It applies the next time you play that save.
+- **Summary on the game's end screen (#485, PR #570):** the raid summary (kills by kind, crew, loot, contract events)
+  and how you died are added to the game's own end-of-raid screen. When that works, the separate panels stay away;
+  if the end screen can't be found, they show as before. Features > End screen turns it off.
+- **A full crew (#359, #386, PR #571):** with every crew slot filled, the crew menu now says where to dismiss someone
+  or keep them home, and the launcher's crew gear dialog has a **Comes on raids** box per crewmate.
+
+## Public test, 27 Nov 2026, build 45 (`public-test-20261127.45`)
+
+More meds on marauders, and two ways back from a lost or damaged save. On build 1 of 17 Nov or later, the launcher's
+orange **!** installs this one for you, keeping your saves.
+
+### Fixes
+- **Saves shown as DAMAGED (#555, PR #562):** a save whose small `meta.json` was lost was called damaged even though
+  the game itself was fine; the launcher now rebuilds it. When the save's game data is what broke, **Undo last raid**
+  now restores the copy taken when your last raid started (the broken file is kept as `state.damaged.json`). Tested
+  with damaged test saves; not on a player's save.
+
+### Changes
+- **More healing items on marauder bodies (#558, PR #560):** every rival body carries 1-3 meds (it was 0-2), and a
+  guard without a bag has a better chance of a med in their pocket. Not tested in game.
+- **Set your level and trader XP in the launcher (#561, PR #563):** the **Give items, cash or levels** dialog can put
+  back your player level (after you've reached the main menu once on this build; raw XP before that) and each trader's
+  XP, with **MAX** for all traders. The trader order is a best guess and not tested in game yet: tell us on Discord if
+  the wrong trader goes up.
+
+## Public test, 27 Nov 2026, build 44 (`public-test-20261127.44`)
+
+No more long freezes from the inventory check. On build 1 of 17 Nov or later, the launcher's orange **!** installs this
+one for you, keeping your saves.
+
+### Fixes
+- **Freezes of up to a second in the lobby and after moving items (#336, PR #552):** the check that clears stuck
+  inventory cells read every cell of the stash and your gear in one frame. It now does a little each frame. Tested in
+  the lobby: at most 4 ms a frame (players' logs showed up to 987 ms). Not tested: a stuck cell actually being cleared.
+
+## Public test, 26 Nov 2026, build 43 (`public-test-20261126.43`)
+
+Fewer hitches in space raids. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you,
+keeping your saves.
+
+### Fixes
+- **Freeze just after a space raid appears (#336, PR #550):** a 0.3 to 7 second freeze a couple of seconds after the
+  loading screen lifted, every space raid (longest when you start a raid soon after the game opens). The rival crews'
+  setup now finishes under the loading screen, so it can stay up a few seconds longer. Tested in game: the setup ran
+  before the screen lifted, and frames afterwards stayed under 40 ms.
+- **Hitches inside stations (#336, PR #550):** guards picking new places to walk to made a 150-220 ms hitch every few
+  seconds; that work now has a budget. Not tested inside a station.
+- **Small hitches when pressing F, R, K or J (#336, PR #550):** a slow look-up of your controller on each press is now
+  kept.
+
+## Public test, 26 Nov 2026, build 42 (`public-test-20261126.42`)
+
+Boarders wait while you fly the ship, and the log says who downed a crewmate. On build 1 of 17 Nov or later, the
+launcher's orange **!** installs this one for you, keeping your saves.
+
+### Fixes
+- **Boarders and the helm (#473, PR #548):** a boarding crew sent at you holds where it came in while you fly the ship,
+  still fighting any bot it sees, and comes for you once you leave the helm. The boarders the report showed standing on
+  the cockpit were on a walkable patch of its roof, which build 39 already keeps them from arriving on. Tested: boarders
+  behave as before while you're on foot; the hold while flying was **not** tested in game.
+- **Who downed a crewmate (#537, PR #547):** when one of your crew goes down, the log names the bots that were fighting
+  them, nearest first, or says nobody was (the player, a turret, a fall or a hazard), so reports like "Odette died out
+  of nowhere" can be traced.
+
+## Public test, 26 Nov 2026, build 41 (`public-test-20261126.41`)
+
+**The crash in the lobby after a raid is fixed.** On build 1 of 17 Nov or later, the launcher's orange **!** installs this
+one for you, keeping your saves.
+
+### Fixes
+- **Crash in the lobby after a raid (#499, PR #545):** 7 to 75 seconds after landing back in the lobby, often while you
+  pressed START RAID, the game could crash. The raid summary panel was made with the lobby's menu widget in the place of
+  your player, which crashed the engine's clean-up of unused objects. Found by reproducing it in game (it crashed every
+  time) and switching parts of the mod off one at a time. Tested: three raids back to back and no crash, with the
+  summary shown as before.
+
+## Public test, 26 Nov 2026, build 40 (`public-test-20261126.40`)
+
+The stutter every few seconds in space raids is gone, you can swap key cards, and the launcher finds items by the
+names you know. Played in game before release: a Space_Delta raid with 13 bots ran with no frame over 100 ms. On build
+1 of 17 Nov or later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Fixes
+- **Stutter every few seconds in space raids (#521, PR #539):** a ~140 ms hitch every 5 s, there since build 38. The
+  turret damage fix looked up all ten turret kinds every 5 s, and a lookup of one that isn't loaded is slow. Tested:
+  no frame over 100 ms in a space raid, where before every 10 s had one or two.
+- **Key cards (#536, PR #540):** you can take your card out of the slot to put another crew's card in, and carry as many
+  looted cards as you like. Your own card only comes back by itself if it's gone for 10 s and you carry no other card.
+- **Give items by name (#538, PR #541):** the launcher's give-items list shows and searches the in-game names (Hard Hat,
+  Mk4, Mk4 Short) next to the game's row names.
+- **Co-op join that never connects (#532, PR #542):** a join to a host that isn't answering is cancelled after 20 s,
+  instead of leaving the menu empty for about 3 minutes.
+- **Smoother lobby (PR #543):** the inventory check reads the mouse 20 times a second instead of every frame, and the
+  lobby stops searching for the login screen every 2 s.
+
+### Known issues
+- **Crash in the lobby after a raid (#499):** still open. It's a garbage-collection crash on a freed widget or
+  inventory object; the investigation is narrowed down but not fixed.
+
+## Public test, 25 Nov 2026, build 39 (`public-test-20261125.39`)
+
+A frame-time pass over the whole mod: less work every frame, every shot and on timers, so fewer hitches in fights,
+in space and in the lobby. Plus a crash fix and crew mates who stop shooting when the fight is over. On build 1 of
+17 Nov or later, the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Fixes
+- **Crash boarding or meeting the Red Baron's strike frigate (#522, PR #523):** the fatal "Could not find SuperStruct
+  FrigateInside_Strike_C" error. The frigate interiors other ships build on are now loaded in the lobby.
+- **Crew mate stuck firing after a fight (#518, PR #534):** when a fight ends (the boarders are dead, they're called
+  back to you, they rejoin you), your crew now let go of the trigger.
+
+### Fewer hitches (#336, #521)
+- **Bots (PR #530):** soldiers animate 30 times a second near you and 15 far away (was 60 to 120), and their aim
+  is kept up 20 times a second while fighting.
+- **Gunfire (PRs #525, #527):** each shot does less work: one hook instead of two, a gun's sound range worked out
+  once, at most one gunshot noise per shooter every 0.2 s, and the launcher hook no longer searches the game per round.
+- **Timers that kept searching the whole game (PR #526):** the minimap's space gate search (a ~75 ms hitch every 20 s
+  on some maps), the debug menu (~0.8 s when it opened), bullet-hole materials, the key card guard.
+- **Space raids (PR #524):** six rival-crew steps run once a second instead of twice, and a slow rivals update now
+  logs which step it was, to track down the remaining hitch every ~5 s.
+- **Bullet holes (PR #529), cover (PR #533):** impacts are checked every 0.1 s only while shots are landing; cover
+  baking takes half the time per frame, skips frames that are already slow, and saves in batches.
+- **Lobby (PR #528):** the stash tools read their buttons and search box 4 times a second instead of every frame,
+  and the inventory check after you move items runs at most once a second.
+- **Under the hood (PRs #531, #533):** fewer system calls in the native object checks (pvepatch.dll rebuilt); bot
+  damage and the women's body meshes keep class names instead of building them every frame.
+
 ## Public test, 25 Nov 2026, build 38 (`public-test-20261125.38`)
 
 sp0rrk's launcher, recoil, blowtorch and ship turret work, smoother lobbies and space raids, and the launcher and game

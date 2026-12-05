@@ -177,6 +177,19 @@ return {
 '''
 
 
+class ItemNames(unittest.TestCase):
+    """The give-items picker finds items by the names players know (#538): Hard Hat, Mk4."""
+
+    def test_names(self):
+        names = saves.item_names()
+        self.assertEqual(names.get("SafetyHelmet"), "Hard Hat")
+        self.assertEqual(names.get("SterlingRifle"), "Mk4")
+        self.assertEqual(names.get("SterlingRifle_Short"), "Mk4 Short")
+        sid = saves.create(f"Names {time.time()}", False)
+        for row in ("SafetyHelmet", "SterlingRifle", "SterlingRifle_Short"):
+            self.assertEqual(saves.give(sid, row, 1), 1)
+
+
 class CrewGear(unittest.TestCase):
     """saves.crew_gear / set_crew_gear (#418): stash items moved onto a hired crewmate and back, all or nothing."""
 
@@ -221,6 +234,15 @@ class CrewGear(unittest.TestCase):
         self.assertIsNone(saves.set_crew_gear(self.sid, 3, {"gun": None, "helmet": None}))
         self.assertEqual(self.stash(), before)
         self.assertNotIn("gear", saves._read_crew(self.sid)["crew"][1])
+
+    def test_comes_on_raids_toggle(self):
+        """#359: the launcher's COMES ALONG / STAYS HOME, written to the same crew.lua the mod reads."""
+        was = saves.crew_gear(self.sid)["crew"][0]["bring"]
+        self.assertIsNone(saves.set_crew_bring(self.sid, 3, not was))
+        self.assertEqual(saves.crew_gear(self.sid)["crew"][0]["bring"], not was)
+        self.assertEqual(saves._read_crew(self.sid)["crew"][1]["bring"], not was)
+        self.assertEqual(saves._read_crew(self.sid)["pool"][1]["name"], "Kip", "the rest of the file is kept")
+        self.assertIn("isn't in", saves.set_crew_bring(self.sid, 99, True))
 
     def test_swapping_returns_the_old_piece(self):
         saves.give(self.sid, "Mat49Rifle", 1)
@@ -488,6 +510,31 @@ class Window(unittest.TestCase):
             out.append(c)
             out.extend(self._all(c))
         return out
+
+    def test_stash_rows_kept_and_changed(self):
+        """#565: a rebuilt or size-less meta.json takes the rows its items reach; the size can be changed later, but
+        not below an item."""
+        sid = saves.create("Rows", True, False, 20)  # a packed stash fills all 20 rows
+        folder = os.path.join(saves.SAVES, sid)
+        need = saves.rows_in_use(saves._read(os.path.join(folder, "state.json")))
+        self.assertGreater(need, saves.STASH_H)
+        os.remove(os.path.join(folder, "meta.json"))  # lost (#555): rebuilt with the size the items need
+        row = next(x for x in saves.listing() if x["id"] == sid)
+        self.assertEqual(row["stash_rows"], max(saves.STASH_H, need))
+        meta = saves._meta(sid)
+        meta.pop("stash_rows")  # rebuilt by build 45 (no size): repaired when listed
+        saves._write(os.path.join(folder, "meta.json"), meta)
+        row = next(x for x in saves.listing() if x["id"] == sid)
+        self.assertEqual(row["stash_rows"], max(saves.STASH_H, need))
+        self.assertEqual(saves.set_stash_rows(sid, 25), 25)
+        with self.assertRaises(ValueError):
+            saves.set_stash_rows(sid, need - 1)
+        with self.assertRaises(ValueError):
+            saves.set_stash_rows(sid, 99)
+        self.assertEqual(saves._meta(sid)["stash_rows"], 25)
+        import shutil
+        shutil.rmtree(folder)
+        self.app.refresh()
 
     def test_layout_fits(self):
         self.app.update_idletasks()

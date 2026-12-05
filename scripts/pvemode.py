@@ -36,8 +36,8 @@ GAME_EXE = "RaidGame-Win64-Shipping.exe"
 BOOTSTRAP = "raidgame.exe"  # what Steam starts: the EAC bootstrapper
 GAME_PATH = os.path.join(ROOT, "config", "game_path.txt")
 BACKUP = os.path.join(ROOT, "backup")
-# #161: under Proton the game's own Windows steamclient64.dll (Binaries/Win64, beside tier0_s64 / vstdlib_s64) is swapped
-# for Proton's bridge while offline; config/linux_steamclient.txt "off" stops it.
+# #161: under Proton the game's own Windows steamclient64.dll (Binaries/Win64) is moved aside while offline (or swapped
+# for Proton's with config/linux_steamclient.txt "proton"; "off" leaves it).
 STEAMCLIENT_BACKUP = os.path.join(BACKUP, "steamclient64.dll.original")
 STEAMCLIENT_SETTING = os.path.join(ROOT, "config", "linux_steamclient.txt")
 DIRTY = os.path.join(BACKUP, "offline_applied")  # written once the folder is offline, removed once it's stock again
@@ -218,8 +218,10 @@ class Folder:
     def offline(self):
         self.backups()
         ue4ss = os.path.join(ROOT, "tools", "ue4ss")
-        for name in ("dwmapi.dll", "UE4SS.dll"):
-            shutil.copy2(os.path.join(ue4ss, name), self.bin)
+        shutil.copy2(os.path.join(ue4ss, "dwmapi.dll"), self.bin)
+        shutil.copy2(os.path.join(ue4ss, "UE4SS.dll"), self.bin)
+        if LINUX:
+            patch_ue4ss_for_wine(os.path.join(self.bin, "UE4SS.dll"))
         shutil.copy2(os.path.join(ROOT, "config", "UE4SS-settings.ini"), self.bin)
         mods = os.path.join(self.bin, "Mods")
         if os.path.exists(mods):
@@ -398,6 +400,72 @@ def chosen_save():
     return ids[0] if ids else None  # listing() is newest-played first
 
 
+# #161: UE4SS's init calls SetDefaultDllDirectories/AddDllDirectory, which under Wine breaks the game's own later
+# LoadLibraryExW("steamclient64.dll") ("Unable to load library" box). Same as UE4SS issue #345. The game folder's copy
+# gets these KERNEL32 imports renamed to harmless no-ops (names no longer than the originals, written after the 2-byte
+# hint). Found and tested under Proton by a player (2026-12-02).
+WINE_IMPORT_SWAPS = {b"SetDefaultDllDirectories": b"GetCurrentProcess", b"AddDllDirectory": b"GetStdHandle",
+                     b"RemoveDllDirectory": b"GetCurrentProcess"}
+
+
+def pe_import_name_offsets(data, dll=b"KERNEL32.DLL"):
+    """{import name: file offset of the name string} for one DLL's by-name imports in a PE32+ image."""
+    import struct
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe:pe + 4] != b"PE\0\0":
+        raise ValueError("not a PE file")
+    nsec, opt_size = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+    opt = pe + 24
+    if struct.unpack_from("<H", data, opt)[0] != 0x20B:
+        raise ValueError("not PE32+")
+    imp_rva = struct.unpack_from("<I", data, opt + 112 + 8)[0]  # data directory 1: imports
+    secs = [struct.unpack_from("<IIII", data, opt + opt_size + i * 40 + 8) for i in range(nsec)]
+
+    def off(rva):
+        for vsize, va, raw_size, raw in secs:
+            if va <= rva < va + max(vsize, raw_size):
+                return raw + rva - va
+        raise ValueError(f"RVA {rva:#x} outside the sections")
+    found = {}
+    d = off(imp_rva)
+    while True:
+        ilt, _, _, name_rva, iat = struct.unpack_from("<IIIII", data, d)
+        if not name_rva:
+            return found
+        n = off(name_rva)
+        if data[n:data.index(b"\0", n)].upper() == dll:
+            t = off(ilt or iat)
+            while True:
+                entry = struct.unpack_from("<Q", data, t)[0]
+                if not entry:
+                    break
+                if not entry >> 63:
+                    s = off(entry & 0x7FFFFFFF) + 2  # skip the hint
+                    found[data[s:data.index(b"\0", s)]] = s
+                t += 8
+        d += 20
+
+
+def patch_ue4ss_for_wine(path):
+    """Rename UE4SS.dll's DLL-search-path imports in place (see WINE_IMPORT_SWAPS). Logs what it did; never raises."""
+    try:
+        with open(path, "rb") as f:
+            data = bytearray(f.read())
+        names = pe_import_name_offsets(bytes(data))
+        done = []
+        for old, new in WINE_IMPORT_SWAPS.items():
+            if old in names:
+                s = names[old]
+                data[s:s + len(old)] = new + b"\0" * (len(old) - len(new))
+                done.append(old.decode())
+        if done:
+            with open(path, "wb") as f:
+                f.write(data)
+        say(f"  UE4SS.dll for Wine: {', '.join(done) or 'nothing to change'} (#161)")
+    except (OSError, ValueError, IndexError) as e:
+        say(f"  couldn't patch UE4SS.dll for Wine: {e}")
+
+
 class Stop(Exception):
     pass
 
@@ -422,23 +490,32 @@ def proton_steamclient():
 
 
 def use_proton_steamclient(folder):
-    """#161: the modded start stopped on "unable to load library steamclient64.dll" (the text and that file name are in
-    the exe's protected startup code), while the stock start works. The Windows steamclient64.dll the game ships in
-    Binaries/Win64 can't reach a Linux Steam; Proton's bridge can. So it stands in for the offline start, and
-    Folder.online() puts the game's own back. A guess, logged either way."""
+    """#161: the modded start stops on a message box, "Unable to load library steamclient64.dll". The exe's protected
+    startup code calls LoadLibraryExW("steamclient64.dll", 0, LOAD_WITH_ALTERED_SEARCH_PATH) and shows that box (MessageBoxW,
+    title "Error") when it returns null; found statically at RVA 0xb4d28c5 (2026-11-29). By then SteamAPI_Init has
+    already loaded Proton's C:/Program Files (x86)/Steam/steamclient64.dll fine (three Proton builds' logs).
+    A bare name finds the game's own Binaries/Win64 copy first. Putting Proton's copy there (builds 26-49) didn't help,
+    so by default ("remove") the file is moved aside for the offline start, and the bare name can only reach the module
+    already loaded. config/linux_steamclient.txt: "proton" keeps the old copy, "off" leaves the folder alone.
+    Folder.online() puts the game's own file back either way. A guess, logged either way."""
     dll, reg = proton_steamclient()
     say(f"  Proton's steamclient64.dll: {dll or 'not found'}; registry SteamClientDll64: {reg or 'not set'}")
-    if not dll or setting(STEAMCLIENT_SETTING, "on") == "off":
+    mode = setting(STEAMCLIENT_SETTING, "remove")
+    if mode == "off" or not os.environ.get("STEAM_COMPAT_DATA_PATH"):
         return
     mine = os.path.join(folder.bin, "steamclient64.dll")
     try:
         if os.path.exists(mine) and not os.path.exists(STEAMCLIENT_BACKUP):
             os.makedirs(BACKUP, exist_ok=True)
             shutil.copy2(mine, STEAMCLIENT_BACKUP)
-        shutil.copy2(dll, mine)
-        say("  Binaries/Win64/steamclient64.dll: Proton's for this start (the game's own goes back when it closes)")
+        if mode == "proton" and dll:
+            shutil.copy2(dll, mine)
+            say("  Binaries/Win64/steamclient64.dll: Proton's for this start (the game's own goes back when it closes)")
+        elif os.path.exists(mine):
+            os.remove(mine)
+            say("  Binaries/Win64/steamclient64.dll: moved aside for this start (it goes back when the game closes)")
     except OSError as e:
-        say(f"  couldn't put Proton's steamclient64.dll in place: {e}")
+        say(f"  couldn't change Binaries/Win64/steamclient64.dll: {e}")
 
 
 def steam_run(argv):

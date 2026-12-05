@@ -26,6 +26,7 @@ CREW = os.path.join(BACKEND, "crew.lua")
 CREW_RAID_COPY = os.path.join(BACKEND, "crew.before-last-raid.lua")
 SLOT_CREW, SLOT_CREW_UNDO = "crew.lua", "before-last-raid-crew.lua"
 ITEMS = os.path.join(ROOT, "assets", "saves", "items.json")
+ITEM_NAMES = os.path.join(ROOT, "assets", "saves", "item_names.json")  # row -> in-game name (tools/offline-audit/itemnames.py)
 
 # A new save starts as a brand-new live account did: on its first login the game itself gives 65,000 credits and its
 # 34-item starter kit (two Klobb SMGs, three Mat49s, helmets, armour, bags, ammo, bandages, a supply drop). It does
@@ -257,6 +258,16 @@ def settle():
     os.remove(ACTIVE)
 
 
+def rows_in_use(state, items=None):
+    """How many stash rows the items in a save reach (0 for an empty stash), from their footprints."""
+    grid = Grid(state, _read(ITEMS) if items is None else items)
+    return max((line for _, line in grid.used), default=-1) + 1
+
+
+def _size_for(needed):
+    return max(STASH_H, min(STASH_MAX, needed))
+
+
 def stash_rows(meta):
     """The stash height a save was made with. Saves from before the typed size had a double-stash switch."""
     rows = int(meta.get("stash_rows") or (STASH_H * 2 if meta.get("double_stash") else STASH_H))
@@ -282,6 +293,61 @@ def activate(sid):
         f.write(sid)
 
 
+def _readable(path):
+    """A save state that loads and has the parts the launcher and the stand-in read."""
+    try:
+        _summary(_read(path))
+        return True
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        return False
+
+
+def _rebuild_meta(sid):
+    """meta.json is gone or broken but state.json is fine (#555): write a plain one instead of calling the save damaged."""
+    folder = os.path.join(SAVES, sid)
+    when = os.path.getmtime(os.path.join(folder, "state.json"))
+    meta = {"name": sid.replace("-", " "), "cheat": False, "created": when, "played": when}
+    try:  # (#565) the stash keeps the size its items need: a rebuilt save used to fall back to 15 rows
+        meta["stash_rows"] = _size_for(rows_in_use(_read(os.path.join(folder, "state.json"))))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    try:
+        _write(os.path.join(folder, "meta.json"), meta)
+    except OSError:
+        pass
+    return meta
+
+
+def _repair_rows(sid, meta):
+    """A save with no stash size on record gets the size its items need (at least the default)."""
+    try:
+        needed = rows_in_use(_read(os.path.join(SAVES, sid, "state.json")))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return meta
+    meta = dict(meta, stash_rows=_size_for(needed))  # (written once, so the list doesn't read it again)
+    try:
+        _write(os.path.join(SAVES, sid, "meta.json"), meta)
+    except OSError:
+        pass
+    return meta
+
+
+def set_stash_rows(sid, rows):
+    """Changes an existing save's stash height (#565). Larger is always safe; smaller is refused while items sit in
+    the rows that would go. Takes effect the next time the save is played."""
+    rows = int(rows)
+    if not STASH_MIN <= rows <= STASH_MAX:
+        raise ValueError(f"the stash can be {STASH_MIN} to {STASH_MAX} rows")
+    needed = rows_in_use(_read(os.path.join(SAVES, sid, "state.json")))
+    if rows < needed:
+        raise ValueError(f"items reach row {needed}: move them up in the game first, or keep {needed} rows or more")
+    meta = _meta(sid)
+    meta["stash_rows"] = rows
+    meta.pop("double_stash", None)
+    _write(os.path.join(SAVES, sid, "meta.json"), meta)
+    return rows
+
+
 def listing():
     """Every save, newest first. One whose files can't be read is listed as damaged (it used to vanish from the list)."""
     out = []
@@ -295,12 +361,18 @@ def listing():
             meta = {}
         try:
             info = _summary(_read(os.path.join(folder, "state.json")))
-            damaged = not meta
+            damaged = False
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             info, damaged = {"cash": 0, "xp": 0, "items": 0}, True
+        if not damaged and not meta:
+            meta = _rebuild_meta(sid)  # (#555) only meta.json was lost: the game itself is fine
+        elif not damaged and "stash_rows" not in meta and not meta.get("double_stash"):
+            meta = _repair_rows(sid, meta)  # (#565) a meta.json rebuilt by build 45 has no size
         if damaged:
             meta = {"name": meta.get("name") or sid, "played": meta.get("played") or os.path.getmtime(folder)}
-            out.append({"id": sid, **meta, **info, "stash_rows": STASH_H, "can_undo": False, "damaged": True})
+            # (#555) the copy taken when the last raid started is a way back: Undo last raid restores it
+            can_undo = _readable(os.path.join(folder, "before-last-raid.json"))
+            out.append({"id": sid, **meta, **info, "stash_rows": STASH_H, "can_undo": can_undo, "damaged": True})
             continue
         out.append({"id": sid, **meta, **info, "stash_rows": stash_rows(meta),
                     "can_undo": os.path.exists(os.path.join(folder, "before-last-raid.json"))})
@@ -420,6 +492,16 @@ def item_rows():
     return sorted((r for r in _read(ITEMS) if not r.lower().startswith("test")), key=str.lower)
 
 
+def item_names():
+    """Row -> the name the game shows ("SafetyHelmet" -> "Hard Hat"), for the give-items picker (#538). Empty if the
+    file is missing: the picker then shows row names only."""
+    try:
+        with open(ITEM_NAMES, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
 def give(sid, row, count):
     """Adds count of an item row to a save's stash, filling stacks up to the item's maximum and packing them into free
     cells. Returns how many went in: fewer than asked when the stash is full."""
@@ -505,10 +587,66 @@ def set_cash(sid, amount):
     _write(path, state)
 
 
+# Levels (#561): a way back after a lost save. The player's level comes from playerstats xp through the game's own XP
+# table, which the mod writes to config/xp_levels.txt in the menu (lobby.lua: XP needed for level 1, 2, ...). Trader
+# standing is playerstats factions, "a-b-c-d-e": faction XP per trader. The order is assumed to be DT_FactionShops' row
+# order (United, Republic, Kingdom, Pirate, Guild); not yet checked in game.
+XP_LEVELS = os.path.join(ROOT, "config", "xp_levels.txt")
+FACTIONS = ("United Allies", "Republic", "Kingdom Alliance", "Pirates", "Guild")
+FACTION_XP_MAX = 999999
+
+
+def xp_table():
+    """XP needed for level 1, 2, ... (index 0 is level 1), or [] before the game has been to the menu once."""
+    try:
+        with open(XP_LEVELS, encoding="utf-8") as f:
+            return [int(x) for x in f.read().strip().split(",") if x.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def level_for(xp, table):
+    return sum(1 for need in table if xp >= need)
+
+
+def _stat_value(state, key, default="0"):
+    try:
+        return json.loads(state["storage"]["playerstats"][key]["value"]).get("value", default)
+    except (KeyError, ValueError, AttributeError):
+        return default
+
+
+def levels(sid):
+    """{"xp": int, "factions": [int x5]} for a save."""
+    state = _read(os.path.join(SAVES, sid, "state.json"))
+    parts = str(_stat_value(state, "factions", "0-0-0-0-0")).split("-")
+    fac = [int(p) if p.strip().lstrip("-").isdigit() else 0 for p in parts] + [0] * len(FACTIONS)
+    return {"xp": int(_stat_value(state, "xp") or 0), "factions": fac[:max(len(FACTIONS), len(parts))]}
+
+
+def set_levels(sid, xp=None, factions=None):
+    """Sets a save's XP and/or faction XP (the game must be closed: it works on backend/state.json)."""
+    path = os.path.join(SAVES, sid, "state.json")
+    state = _read(path)
+    stats = state["storage"]["playerstats"]
+    template = next(iter(stats.values()))
+    for key in ("xp", "factions"):
+        if key not in stats:
+            stats[key] = dict(template)  # (the value is set below, or stays the template's until then)
+    if xp is not None:
+        _stat(state, "xp", max(0, int(xp)))
+    if factions is not None:
+        _stat(state, "factions", "-".join(str(max(0, min(FACTION_XP_MAX, int(v)))) for v in factions))
+    _write(path, state)
+
+
 def undo_last_raid(sid):
     """Back to the moment the last raid started: for a raid that ended without an extraction you wanted."""
     folder = os.path.join(SAVES, sid)
-    _copy(os.path.join(folder, "before-last-raid.json"), os.path.join(folder, "state.json"))
+    state = os.path.join(folder, "state.json")
+    if os.path.exists(state) and not _readable(state):  # (#555) keep the broken file to work out what broke it
+        _copy(state, os.path.join(folder, "state.damaged.json"))
+    _copy(os.path.join(folder, "before-last-raid.json"), state)
     os.remove(os.path.join(folder, "before-last-raid.json"))
     undo_crew = os.path.join(folder, SLOT_CREW_UNDO)
     if os.path.exists(undo_crew):  # crewmates lost in that raid come back
@@ -671,7 +809,7 @@ def crew_gear(sid):
     for r in _lua_list(data.get("crew")):
         g = r.get("gear") if isinstance(r.get("gear"), dict) else {}
         crew.append({"id": r.get("id"), "name": r.get("name", "?"), "level": r.get("level", 1),
-                     "gear": {s: g[s] for s in CREW_SLOTS if g.get(s)}})
+                     "bring": bool(r.get("bring")), "gear": {s: g[s] for s in CREW_SLOTS if g.get(s)}})
     rows = crew_gear_rows()
     stash = {s: [] for s in CREW_SLOTS}
     entries = _stash_entries(_read(os.path.join(SAVES, sid, "state.json")))
@@ -680,6 +818,20 @@ def crew_gear(sid):
             if row in rows[s]:
                 stash[s].append((key, row))
     return {"crew": crew, "stash": stash}
+
+
+def set_crew_bring(sid, crew_id, bring):
+    """Whether a hired crewmate comes on raids (the in-game COMES ALONG / STAYS HOME button, #359). Returns None when
+    done, or why not."""
+    if active() == sid:
+        return "That save is in play: close the game first."
+    data = _read_crew(sid)
+    r = next((c for c in _lua_list(data and data.get("crew")) if c.get("id") == crew_id), None)
+    if r is None:
+        return "That crewmate isn't in this save's crew any more."
+    r["bring"] = bool(bring)
+    _write_crew(sid, data)
+    return None
 
 
 def set_crew_gear(sid, crew_id, picks):

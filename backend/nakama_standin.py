@@ -138,6 +138,19 @@ def stamp(t=None):
     return datetime.fromtimestamp(t or time.time(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def log_cash(old, new):
+    """Every change to the bank goes to server.log: the game's own spending (shop, insurance, repairs) leaves no other
+    trace, so a bank that "went to $0" could not be explained (#604)."""
+    def val(o):
+        try:
+            return int(float(json.loads(o.get("value") or "{}").get("value", 0))) if o else None
+        except (ValueError, TypeError, AttributeError):
+            return None
+    before, after = val(old), val(new)
+    if before != after:
+        log(f"cash {before} -> {after}" + (f" ({after - before:+d})" if None not in (before, after) else ""))
+
+
 def log(msg):
     with open(LOG, "a", encoding="utf-8") as f:
         f.write(time.strftime("%H:%M:%S ") + msg + "\n")
@@ -606,6 +619,8 @@ class Handler(BaseHTTPRequestHandler):
                     o = {**o, "value": json.dumps({"value": str(CHEAT_CASH)})}
                 col = st.setdefault(o["collection"], {})
                 old = col.get(o["key"])
+                if o["collection"] == "playerstats" and o["key"] == "cash":
+                    log_cash(old, o)
                 now = stamp()
                 col[o["key"]] = {"value": o.get("value", "{}"), "user_id": uid, "version": uuid.uuid4().hex,
                                  "permission_read": o.get("permission_read", 1),
