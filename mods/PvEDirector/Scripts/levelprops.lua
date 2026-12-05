@@ -13,6 +13,7 @@
 --   your ship was silent inside. Faded in once per interior; checked every HUM_EVERY s, as interiors spawn later too
 --   (a rival's, when you board it).
 local P = {}
+local Census = require("census") -- object scans shared per world (census.lua)
 local X -- log, valid, lib
 local raid
 
@@ -46,7 +47,7 @@ local function hum(age)
     -- backs off as the raid goes on (each pass is a ~70 ms scan, every 15 s for the whole raid before, #336)
     h.passes = (h.passes or 0) + 1
     h.next = age + math.min(HUM_MAX, HUM_EVERY * h.passes)
-    for _, a in ipairs(FindAllOf("RaidSpaceshipInside") or {}) do
+    for _, a in ipairs(Census.all("RaidSpaceshipInside")) do -- (kept current, no scan: census.lua, #336)
         if X.valid(a) and not h.done[a:GetAddress()] then
             h.done[a:GetAddress()] = true
             local s = a.Audio_EngineAmbience

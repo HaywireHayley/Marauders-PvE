@@ -41,8 +41,9 @@ function M.fit(turret, className)
     pcall(function() turret.ProjectileConfig.ExplosionDamage = total end)
 end
 
--- Every tick from the rivals update (space raids); does its own throttling. ship: your ship (may be nil).
-function M.update(ship)
+-- Every tick from the rivals update (space raids); does its own throttling. ship: your ship (may be nil); others: the
+-- rivals' ships (may be nil).
+function M.update(ship, others)
     if CFG.FULL_DAMAGE == 0 then return end
     local now = os.clock()
     if now < st.nextAt then return end
@@ -73,62 +74,44 @@ function M.update(ship)
             if log then log(("full turret damage: %d of %d turret kinds set (try %d)"):format(n, 10, st.tries)) end
         end
     end
-    -- the game unloads a turret class nothing is using and loads it again fresh later, which puts its default back: look
-    -- at the classes that are loaded now and set any that read wrong
-    -- StaticFindObject is cheap for a loaded class but ~28 ms for one that isn't (it searches every object): five
-    -- unloaded turret classes made this a ~140 ms hitch every 5 s (#521, timed in game 2026-11-26). So a class found is
-    -- kept and only checked for validity, and at most one class that isn't kept is looked up per pass.
-    if now >= st.nextCdo then
-        st.nextCdo = now + 5
+    -- The game unloads a turret class nothing is using and loads it again fresh later, which puts its default back. A
+    -- class that's loaded again has a turret using it, so the classes are taken from the turrets on the ships (yours and
+    -- the rivals', every 5 s) and their defaults checked there. Looking classes up by name instead (StaticFindObject)
+    -- searched every object for one that wasn't loaded: ~28 ms, a hitch every 5 s for the whole raid (frame log,
+    -- 2026-12-05, #336; ~140 ms before #521 cut it to one lookup per pass).
+    if now >= st.nextShip then
+        st.nextShip = now + 5
         st.cls = st.cls or {}
-        if not st.names then
-            st.names = {}
-            for name in pairs(TOTAL) do st.names[#st.names + 1] = name end
-            table.sort(st.names)
-            st.rr = 0
-        end
-        -- the one missing class looked up this pass: the next in turn, so one that stays unloaded doesn't starve the rest
-        local want
-        for k = 1, #st.names do
-            local name = st.names[(st.rr + k - 1) % #st.names + 1]
-            local kept = st.cls[name]
-            if st.done[name] and not (kept and valid and valid(kept)) then want = name st.rr = st.rr + k break end
-        end
-        for _, name in ipairs(st.names) do
-            local total = TOTAL[name]
-            local cls = st.cls[name]
-            if cls and not (valid and valid(cls)) then cls = nil st.cls[name] = nil end
-            if not cls and name == want then
-                cls = findClass(name)
-                st.cls[name] = cls
-            end
-            if cls then
+        local ships = { ship }
+        for _, s in ipairs(others or {}) do ships[#ships + 1] = s end
+        for i, s in ipairs(ships) do
+            if valid(s) then
                 pcall(function()
-                    local cdo = cls:GetCDO()
-                    if cdo.ProjectileConfig.ExplosionDamage ~= total then
-                        cdo.ProjectileConfig.ExplosionDamage = total
-                        if log then log("full turret damage: " .. name .. " class set again after a reload") end
-                    end
+                    s.SpawnedTurretArray:ForEach(function(_, e)
+                        local t = e:get()
+                        if not valid(t) then return end
+                        local cls = t:GetClass()
+                        local name = cls:GetFName():ToString():gsub("_C$", "")
+                        local total = TOTAL[name]
+                        if not total then return end
+                        if st.cls[name] ~= cls then
+                            st.cls[name] = cls
+                            pcall(function()
+                                local cdo = cls:GetCDO()
+                                if cdo.ProjectileConfig.ExplosionDamage ~= total then
+                                    cdo.ProjectileConfig.ExplosionDamage = total
+                                    if log then log("full turret damage: " .. name .. " class set again after a reload") end
+                                end
+                            end)
+                        end
+                        if t.ProjectileConfig.ExplosionDamage ~= total then
+                            t.ProjectileConfig.ExplosionDamage = total
+                            if log and i == 1 then log("full turret damage: your ship's " .. name .. " set to " .. total) end
+                        end
+                    end)
                 end)
             end
         end
-    end
-    -- the turrets already on your ship, looked at every few seconds (they can be fitted a little after the raid starts)
-    if now >= st.nextShip and valid(ship) then
-        st.nextShip = now + 5
-        pcall(function()
-            ship.SpawnedTurretArray:ForEach(function(_, e)
-                local t = e:get()
-                if valid(t) then
-                    local name = t:GetClass():GetFName():ToString():gsub("_C$", "")
-                    local total = TOTAL[name]
-                    if total and t.ProjectileConfig.ExplosionDamage ~= total then
-                        t.ProjectileConfig.ExplosionDamage = total
-                        if log then log("full turret damage: your ship's " .. name .. " set to " .. total) end
-                    end
-                end
-            end)
-        end)
     end
 end
 
