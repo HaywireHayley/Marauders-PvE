@@ -2149,6 +2149,14 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   (nil when hidden or the overview is open); crew.lua's updateHud moves the readout 18 below it, never above HUD_Y.
   Verified in game (Spaceport, bridge scripts): long text grew the panel to 250 and moved the readout from 478 to 610,
   short text put both back. Not checked: other resolutions or UI scales.
+- 2026-12-05: crew lines were invisible. crew.lua's say() used PlayerController ClientMessage, whose text never shows in
+  this game, so "Pavel is down", "on the guns", "engaging the X", "Crew: hold here" only reached the log. say() now
+  keeps the newest line for SAY_SECONDS (5) and updateHud draws it in orange under the health readout (a second
+  TextBlock on the nametag host). The unpaid note ("stayed home: wages unpaid") goes to hints.note instead, since with
+  nobody along there's no readout; so does hire.lua's after-raid news ("X is now <title>"), one note a line.
+  Verified in game (Space_Alpha, bridge toggleHold): "Crew: on me" shown under "Pavel 100%". The hints.note path was
+  verified with #631; the unpaid and promotion notes themselves weren't triggered. Other modules still use
+  ClientMessage (gatetaps, rivals, rivalbodies, shipspeed, invqol, quit): their lines are invisible too.
 
 ## Lobby crew hooks found (2026-11-07, 23:18; bridge/t_lobbychars.lua)
 - The hangar has 4 character stands, MM_PlayerChar_C: id 0 = you (isPlayer, at -328,-118,-13) and ids 1-3 inactive beside

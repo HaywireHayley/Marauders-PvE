@@ -54,6 +54,7 @@ local CFG = {
     TAG_FAR = 6000,                 -- not drawn beyond this (cm)
     HUD_X = 24, HUD_Y = 470,        -- the crew health readout's top left (widget units, #391); below the minimap panel (y 34-452, #573)
     HUD_EVERY = 0.25,               -- ...refreshed this often (s)
+    SAY_SECONDS = 5,                -- a crew line ("Pavel: on the Hornet", "Crew: hold here") stays under the readout
 }
 C.CFG = CFG
 
@@ -64,9 +65,11 @@ local S            -- this raid: { key, entries, building, ... }
 local valid, dist -- main.lua's helpers, from ctx (init)
 local function rnd(r) return r[1] + math.random() * (r[2] - r[1]) end
 
+-- PlayerController ClientMessage text never shows in this game, so these were only ever in the log: a crew line now
+-- shows under the crew health readout for SAY_SECONDS (the newest replaces it; updateHud draws it).
 local function say(msg)
     X.log("[crew] " .. msg)
-    pcall(function() S.pc:ClientMessage(msg, FName("Event"), 5.0) end)
+    if S then S.said = { text = msg, untilAt = os.clock() + CFG.SAY_SECONDS } end
 end
 
 -- The paid crewmates as rivals.lua members: their own look, voice and personality; armour and kit rolled from their
@@ -696,6 +699,20 @@ local function buildTags(pc)
     hs:SetPosition({ X = CFG.HUD_X, Y = CFG.HUD_Y })
     hud:SetVisibility(1)
     T.hud = { t = hud, slot = hs, y = CFG.HUD_Y, text = nil, at = 0 }
+    -- What the crew last said (say), under the readout, in the hints' orange.
+    local said = make("TextBlock")
+    said.Font.Size = 13
+    pcall(function()
+        local c = said.ColorAndOpacity.SpecifiedColor
+        c.R, c.G, c.B, c.A = 0.95, 0.6, 0.2, 1
+        said.ColorAndOpacity.ColorUseRule = 0
+    end)
+    pcall(function() said:SetShadowOffset({ X = 1, Y = 1 }) end)
+    pcall(function() said:SetShadowColorAndOpacity({ R = 0, G = 0, B = 0, A = 0.9 }) end)
+    local ss = T.root:AddChildToCanvas(said)
+    ss:SetAutoSize(true)
+    said:SetVisibility(1)
+    T.said = { t = said, slot = ss, text = nil, y = nil }
     host:AddToViewport(-2)
     return T
 end
@@ -729,6 +746,22 @@ local function updateHud(now)
         h.slot:SetPosition({ X = CFG.HUD_X, Y = y })
     end
     local txt = #lines > 0 and table.concat(lines, string.char(10)) or ""
+    -- The crew's last line, below the readout's lines (about 19 units each at size 13).
+    local sd = S.tags.said
+    local line = S.said and now < S.said.untilAt and S.said.text or ""
+    local sy = y + #lines * 19 + 6
+    if sy ~= sd.y then
+        sd.y = sy
+        sd.slot:SetPosition({ X = CFG.HUD_X, Y = sy })
+    end
+    if line ~= sd.text then
+        sd.text = line
+        if line == "" then sd.t:SetVisibility(1)
+        else
+            sd.t:SetText(FText(line))
+            sd.t:SetVisibility(4)
+        end
+    end
     if txt == h.text then return end
     h.text = txt
     if txt == "" then h.t:SetVisibility(1) return end
@@ -815,7 +848,9 @@ function C.update(pc, worldKey)
     end
     S.pc = pc
     if S.unpaidNote and now >= S.unpaidAt then
-        say(S.unpaidNote)
+        -- In the hints panel: with nobody along there's no crew readout to show it under.
+        X.log("[crew] " .. S.unpaidNote)
+        require("hints").note(S.unpaidNote)
         -- said twice, 20 s apart: once was easy to miss in the raid's first seconds (#604)
         S.unpaidRepeat = not S.unpaidRepeat
         if S.unpaidRepeat then S.unpaidAt = now + 20 else S.unpaidNote = nil end
