@@ -41,7 +41,7 @@ local function put(text)
 end
 local function say(pc, text)
     print("[PvEDirector] extinguisher test: " .. text .. "\n")
-    if pc then pcall(function() pc:ClientMessage("Extinguisher test: " .. text, FName("Event"), 6.0) end) end
+    if pc then pcall(function() require("hints").flash(pc, "Extinguisher test: " .. text, 6) end) end -- (ClientMessage text never shows in this game)
 end
 
 local function controller()
