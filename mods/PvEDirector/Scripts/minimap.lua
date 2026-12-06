@@ -63,6 +63,7 @@ local CFG = {
     STALL = 20,             -- watchdog (#334): seconds with nothing updated before the panel is rebuilt
     REBUILD_GAP = 30,       -- ...at least this far apart,
     MAX_REBUILDS = 3,       -- ...and no more than this many per raid
+    HIDDEN_NOTE = 10,       -- s into a raid with the minimap hidden (N, saved): say so and how to bring it back (#631)
     KILL_WINDOW = 3,        -- a death counts as yours if your kill list grew within this many seconds of it
 }
 M.CFG = CFG
@@ -1471,6 +1472,13 @@ local function step(pc, raid, now)
         guard("command", command)
     end
     local away = not shown
+    -- Hidden with N, and that's saved for every raid after: a stray N (a key once also used elsewhere) and the minimap
+    -- "doesn't show up" from then on (#631). Said once per raid.
+    if away and not S.toldHidden and now - S.created >= CFG.HIDDEN_NOTE then
+        S.toldHidden = true
+        require("hints").note("Minimap hidden: press N to show it")
+        X.log("minimap: hidden (N, saved in config/minimap.txt): told the player N shows it")
+    end
     if ui and ui.pc and not (valid(ui.pc) and ui.pc:GetAddress() == pc:GetAddress()) then dropUi() end
     if not ui then
         if away or S.failed then return end
