@@ -63,6 +63,7 @@ local CFG = {
     STALL = 20,             -- watchdog (#334): seconds with nothing updated before the panel is rebuilt
     REBUILD_GAP = 30,       -- ...at least this far apart,
     MAX_REBUILDS = 3,       -- ...and no more than this many per raid
+    HIDDEN_NOTE = 10,       -- s into a raid with the minimap hidden (N, saved): say so and how to bring it back (#631)
     KILL_WINDOW = 3,        -- a death counts as yours if your kill list grew within this many seconds of it
 }
 M.CFG = CFG
@@ -887,6 +888,7 @@ local function applyLayout()
         ui.keys:SetVisibility(1)
         ui.list:SetVisibility(1)
     end
+    ui.textH = nil -- fitText sizes the small panel again
     place(ui.mapBack, ui.view.x, ui.view.y, ui.view.w, ui.view.h)
     place(ui.mapSlot, ui.view.x, ui.view.y, ui.view.w, ui.view.h)
 end
@@ -1266,6 +1268,27 @@ local function writeText(me)
     end
 end
 
+-- The small panel grows to fit the step text (lore line, distance, "up a level", partial route: up to ~10 wrapped
+-- lines), which used to run out of it and over the crew health readout below. GetDesiredSize is the wrapped size.
+local function fitText()
+    if ui.big then return end
+    local ok, s = pcall(function() return ui.step:GetDesiredSize() end)
+    local h = ok and s and tonumber(s.Y)
+    if not h or h <= 0 then return end
+    local textH = math.max(CFG.MINI_TEXT, math.ceil(h) + 40)
+    if textH == ui.textH then return end
+    ui.textH = textH
+    local w, x, y = CFG.MINI, CFG.MINI_LEFT, CFG.MINI_TOP
+    place(ui.panelSlot, x - 8, y - 8, w + 16, w + 16 + textH)
+    place(ui.stepSlot, x, y + w + 30, w, textH - 34)
+end
+
+-- Where the small map's panel ends (widget units), or nil when it isn't on screen: crew.lua puts its readout below.
+function M.bottom()
+    if not (ui and ui.visible and shown and not ui.big) then return nil end
+    return CFG.MINI_TOP - 8 + CFG.MINI + 16 + (ui.textH or CFG.MINI_TEXT)
+end
+
 -- Once a second ---------------------------------------------------------------------------------------------------
 local function think(pc, me)
     if not S.places then
@@ -1471,6 +1494,13 @@ local function step(pc, raid, now)
         guard("command", command)
     end
     local away = not shown
+    -- Hidden with N, and that's saved for every raid after: a stray N (a key once also used elsewhere) and the minimap
+    -- "doesn't show up" from then on (#631). Said once per raid.
+    if away and not S.toldHidden and now - S.created >= CFG.HIDDEN_NOTE then
+        S.toldHidden = true
+        require("hints").note("Minimap hidden: press N to show it")
+        X.log("minimap: hidden (N, saved in config/minimap.txt): told the player N shows it")
+    end
     if ui and ui.pc and not (valid(ui.pc) and ui.pc:GetAddress() == pc:GetAddress()) then dropUi() end
     if not ui then
         if away or S.failed then return end
@@ -1512,6 +1542,7 @@ local function step(pc, raid, now)
             S.ready = think(pc, me)
             if S.ready then
                 writeText(me)
+                fitText()
                 S.okAt = now
             end
         end)

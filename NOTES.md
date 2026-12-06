@@ -1501,6 +1501,12 @@ tools/offline-audit/ (live read-only; name pool at RVA 0x58ceb40, GUObjectArray 
 - Routes: FindPathToLocationSynchronously, 1 ms for 18000 units. IsPartial is true for every contract object, because they stand off the navmesh: only count it if the route ends over 500 from the spot. ProjectPointToNavigation 8 us per call, and it only looks a short way up and down whatever extent you pass, so scanning from above the top floor finds nothing.
 - Floor plans: flood fill over navmesh cells (100 units) from known spots, 2 ms per frame, 2-25 s per place, once. PNG only: ImportFileAsTexture2D returns nothing for BMP. Written by a small stored-deflate encoder in Lua, cached as assets/minimap/<level>.png + .txt (size). Your ship: ship_<interior class>.png, stored relative to the airlock. Floors merge, the highest wins, so a route can cross rooms on the map that are on another level ("up a level" in the text).
 - Verified in game by bridge scripts (screens only): ship, flying, station, overview, gate markers, docked at the target, docked elsewhere, wrong station, hide and save, 90 FPS with the map open. Not verified: walking through a real airlock with the map (airlock Interact from Lua does nothing; stations were entered by teleport), AI frigate targets that fly around (place.hull), Destroy contracts (no marker unless a contract actor carries the tag), the first-raid overlap with the loading screen by eye.
+- Minimap "doesn't show up" (2026-12-05, #631; tested in game): N hides it and saves "hidden" in config/minimap.txt for
+  every raid after, with nothing on screen saying so; this PC had it hidden too, and N brought it back drawing fine. Now
+  10 s into a raid with it hidden, the hints panel says "Minimap hidden: press N to show it" (hints.lua M.note: one-off
+  lines for this world, not saved as seen, shown even with HINTS off; ClientMessage text never shows). Seen on screen.
+  Whether the reporter's was hidden is not confirmed. Seen while testing: the crew health line under the minimap
+  overlaps the guide's "N m to go" line.
 - TESTING TRAP: a raid start takes the active ship out of the save (checkout) and only a gate puts it back. Closing the game mid-raid loses it. This test lost the Vanquisher; restored by putting that one inventory key back, stand-in stopped (backend/state.before-vanquisher-restore.json is the save without it). Back up backend/state.json before a raid test, and restore it after. bridge/mm_restart.sh, mm_launch.sh, mm_tour.sh do NOT do that for you.
 - Land raids (the F9 test raid; 2026-11-15): locate() did `hull = valid(home) and home.SpaceshipToPairTo`, false with
   no ship, and valid(false) threw every frame ("minimap failed ... attempt to index a boolean value", ~24 lines/s in
@@ -2136,6 +2142,27 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   SetText when the text changes: "Name  87%" per crewmate (body Health / maxHp; m.hp while bodiless), "down" once dead.
   Position CFG.HUD_X/HUD_Y (24, 320). Switch features CREW_HUD (Tuning > Features). On-foot orders not done yet.
   Passes luacheck; NOT tested in game (placement may overlap game HUD).
+- 2026-12-05: the minimap's step text ran out of its panel and over this readout ("48 m to go" on "Pavel 100%"): the
+  small panel's text area is 84 units, a lore line plus distance, "up a level" and "Route not fully known" wraps to ~210.
+  minimap.lua fitText grows the panel to the text after each writeText (`ui.step:GetDesiredSize()` works here and gives
+  the wrapped size: 251x42 for two lines, 295x210 for the long one), and `M.bottom()` says where the small panel ends
+  (nil when hidden or the overview is open); crew.lua's updateHud moves the readout 18 below it, never above HUD_Y.
+  Verified in game (Spaceport, bridge scripts): long text grew the panel to 250 and moved the readout from 478 to 610,
+  short text put both back. Not checked: other resolutions or UI scales.
+- 2026-12-05: crew lines were invisible. crew.lua's say() used PlayerController ClientMessage, whose text never shows in
+  this game, so "Pavel is down", "on the guns", "engaging the X", "Crew: hold here" only reached the log. say() now
+  keeps the newest line for SAY_SECONDS (5) and updateHud draws it in orange under the health readout (a second
+  TextBlock on the nametag host). The unpaid note ("stayed home: wages unpaid") goes to hints.note instead, since with
+  nobody along there's no readout; so does hire.lua's after-raid news ("X is now <title>"), one note a line.
+  Verified in game (Space_Alpha, bridge toggleHold): "Crew: on me" shown under "Pavel 100%". The hints.note path was
+  verified with #631; the unpaid and promotion notes themselves weren't triggered. Other modules still use
+  ClientMessage (gatetaps, rivals, rivalbodies, shipspeed, invqol, quit): their lines are invisible too.
+- 2026-12-06: those six now call hints.flash(pc, text, seconds): a centred card at the top of the screen (y 24, orange
+  on ink, wrapped at 70 characters, z 5012 so it's over the inventory and pause menu), shown at once, the newest
+  replacing the last, hidden by hints.update when its time is up; shown with HINTS off too. y 150 covered the raid's
+  LOOT KILL ESCAPE banner and oxygen timer. No ClientMessage calls are left in the mod. Verified in game (Space_Alpha):
+  the quit warning wraps to two lines at the top centre, a 0.1 s flash replaced and then hidden. Not checked one by one:
+  each caller's own trigger (K/J in the inventory, boost, gate taps, the quit button, rival lines, reinforcements).
 
 ## Lobby crew hooks found (2026-11-07, 23:18; bridge/t_lobbychars.lua)
 - The hangar has 4 character stands, MM_PlayerChar_C: id 0 = you (isPlayer, at -328,-118,-13) and ids 1-3 inactive beside
@@ -2413,6 +2440,13 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   second pistol refused, 60 9mm and 60 .45 in separate left-pocket cells; the inventory screen showed all of it.
 
 ## Crew missing, boarding misses, wall spawn, stutter (2026-11-13; user report after the 11-09 runs)
+- Cash read as $0 at START RAID (2026-12-05, #629; tested in game): on a save with $999,999,999, two of three quick
+  launches (PLAY, then START RAID at once) logged "can't pay 1250 for Pavel's wage (cash 0)": the controller's GetCash
+  reads 0 until the game has loaded the profile, so every crewmate stayed home "unpaid". payWages now treats $0 like an
+  unreadable cash (nil, #411): they come along and the wage isn't taken ("comes along, wage 1250 not taken (your cash
+  read 0)"); Pavel was in both raids. A player who really has $0 gets that raid's crew free. The third launch read the
+  cash and paid normally. Also learned: crew.lua's say() is PlayerController:ClientMessage, whose text never shows in
+  this game, so the in-raid "stayed home: wages unpaid" line above is only in the log.
 - Crew "never showed up": not a bug in spawning. Save had $166, wages were 1000 + 600: payWages left both at home, and its
   ClientMessage went to the lobby controller a moment before travel, so nobody ever saw it. Now hire.lua keeps the unpaid
   list (H.unpaidNote) and crew.lua says it 6 s into the raid: "Nell and Hollis stayed home: wages of $1,600 unpaid (you
@@ -2461,6 +2495,14 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   doors. Verified (bridge/st_test2.sh + t_crewto.lua + t_meaway.lua): crewmate put in Navy Outpost's chamber, you 26 m
   away -> "Tova was left behind 28 m back (4 s without getting anywhere): catching up", 4 m from you after. Not seen: a
   real docking cycle with the crew (expect them to appear behind you a few seconds after you step out).
+- Crew left at the airlock door (2026-12-05, #633; tested in game by teleports): a follower close behind you (under
+  LOCK_BRING 15 m) stopped at the chamber's door, since the chamber is off the navmesh, and was shut out when the door
+  closed. crew.lua: once you've stood in a chamber LOCK_JOIN 1.5 s, anyone not in it with you (and not fighting) is put
+  in it behind you (bringIn), once per chamber visit (e.lockJoined = S.lockSince). Verified on Space_Alpha's Spaceport
+  airlock (bridge/dir_eval.lua probes): Pavel 7 m off outside the chamber, me teleported onto its floor -> "Pavel came
+  through the airlock with you (was 7 m off)", in the chamber 1.3 m from its floor; me 24 m back out on the station
+  side -> "Pavel was left behind 23 m back (4 s without getting anywhere): caught up". Not seen: a real door cycle
+  (airlock Interact from Lua does nothing), so whether 1.5 s beats the door's close wasn't watched.
 - Stutter: bridge/st_test.sh (profiler on). Director stays small in a raid (a few ticks over 10 ms per 10 s, no object
   scans after the load), but the run is NOT a clean measurement: WoW was started mid-test (17:35, foreground, ~85% GPU)
   and fps fell to 4-10. The user's own raid (17:24-17:31) had Roblox started at 17:27 and 14 GB free RAM (no paging this

@@ -29,6 +29,7 @@ local CFG = {
     STUCK_SLACK = 400,              -- "far behind" = this much past their follow distance
     TRANSIT_GRACE = 15,             -- seconds "nowhere" on foot (an airlock transfer) before their bodies are put away
     LOCK_BRING = 1500,              -- you're in a station airlock and they're this far off (still aboard): they come along
+    LOCK_JOIN = 1.5,                -- ...or you've stood in it this long and they're nearer but not in it with you (#633)
     LEASH = 2800,                   -- a fight this far from you is dropped and they come back
     SPAWN_DELAY = 3,                -- seconds on foot (or after arriving somewhere new) before they join you
     BREACH_RECENT = 15,             -- a pod breach this many seconds old: they follow you in through your hole...
@@ -53,6 +54,7 @@ local CFG = {
     TAG_FAR = 6000,                 -- not drawn beyond this (cm)
     HUD_X = 24, HUD_Y = 470,        -- the crew health readout's top left (widget units, #391); below the minimap panel (y 34-452, #573)
     HUD_EVERY = 0.25,               -- ...refreshed this often (s)
+    SAY_SECONDS = 5,                -- a crew line ("Pavel: on the Hornet", "Crew: hold here") stays under the readout
 }
 C.CFG = CFG
 
@@ -63,9 +65,11 @@ local S            -- this raid: { key, entries, building, ... }
 local valid, dist -- main.lua's helpers, from ctx (init)
 local function rnd(r) return r[1] + math.random() * (r[2] - r[1]) end
 
+-- PlayerController ClientMessage text never shows in this game, so these were only ever in the log: a crew line now
+-- shows under the crew health readout for SAY_SECONDS (the newest replaces it; updateHud draws it).
 local function say(msg)
     X.log("[crew] " .. msg)
-    pcall(function() S.pc:ClientMessage(msg, FName("Event"), 5.0) end)
+    if S then S.said = { text = msg, untilAt = os.clock() + CFG.SAY_SECONDS } end
 end
 
 -- The paid crewmates as rivals.lua members: their own look, voice and personality; armour and kit rolled from their
@@ -397,6 +401,10 @@ local function updateBodies(now)
     -- Back aboard your ship from a station's airlock: whoever is still over there comes back with you.
     if where == "ship" and S.lastWhere ~= "ship" then S.boardedAt = now end
     S.lastWhere = where or S.lastWhere
+    -- When you stepped into a station airlock's chamber (nil: you aren't in one); one visit, one bring-in each (#633)
+    local myLock = foot ~= nil and X.rivals.inAirlock(foot:K2_GetActorLocation(), 50) or nil
+    if not myLock then S.lockAt, S.lockSince = nil, nil
+    elseif myLock ~= S.lockAt then S.lockAt, S.lockSince = myLock, now end
     local transit = foot ~= nil and where == nil and S.placeAt ~= nil and now - S.placeAt < CFG.TRANSIT_GRACE
     local wantAny = foot ~= nil and (where ~= nil or transit)
     if wantAny and not S.wantBodies then S.wantBodies, S.joinAt, S.breachIn = true, now + CFG.SPAWN_DELAY, nil end
@@ -422,8 +430,15 @@ local function updateBodies(now)
         elseif e then
             local d = dist(e.bot:K2_GetActorLocation(), foot:K2_GetActorLocation())
             local cycling = X.rivals.inAirlock(foot:K2_GetActorLocation(), 50) -- off the navmesh: wait till you're out
-            if cycling and d > CFG.LOCK_BRING and not e.inCombat and cycling.box then
+            -- Close behind you at the chamber's door they used to stop there: the chamber is off the navmesh, so they
+            -- can't walk in, and once the door started closing they were left outside (#633). Standing in the chamber
+            -- LOCK_JOIN s, anyone not in it with you is put in it behind you, once per chamber visit.
+            local joinLock = cycling and cycling.box and not e.inCombat and e.lockJoined ~= S.lockSince
+                and S.lockSince and now - S.lockSince >= CFG.LOCK_JOIN
+                and X.rivals.inAirlock(e.bot:K2_GetActorLocation(), 0) ~= cycling
+            if cycling and cycling.box and not e.inCombat and (d > CFG.LOCK_BRING or joinLock) then
                 if bringIn(e, foot, cycling) then
+                    e.lockJoined = S.lockSince
                     X.log(("[crew] %s came through the airlock with you (was %.0f m off)"):format(m.name, d / 100))
                 end
             elseif where == "ship" and S.boardedAt and now - S.boardedAt < 3 and d > CFG.LOCK_BRING
@@ -683,7 +698,21 @@ local function buildTags(pc)
     hs:SetAutoSize(true)
     hs:SetPosition({ X = CFG.HUD_X, Y = CFG.HUD_Y })
     hud:SetVisibility(1)
-    T.hud = { t = hud, text = nil, at = 0 }
+    T.hud = { t = hud, slot = hs, y = CFG.HUD_Y, text = nil, at = 0 }
+    -- What the crew last said (say), under the readout, in the hints' orange.
+    local said = make("TextBlock")
+    said.Font.Size = 13
+    pcall(function()
+        local c = said.ColorAndOpacity.SpecifiedColor
+        c.R, c.G, c.B, c.A = 0.95, 0.6, 0.2, 1
+        said.ColorAndOpacity.ColorUseRule = 0
+    end)
+    pcall(function() said:SetShadowOffset({ X = 1, Y = 1 }) end)
+    pcall(function() said:SetShadowColorAndOpacity({ R = 0, G = 0, B = 0, A = 0.9 }) end)
+    local ss = T.root:AddChildToCanvas(said)
+    ss:SetAutoSize(true)
+    said:SetVisibility(1)
+    T.said = { t = said, slot = ss, text = nil, y = nil }
     host:AddToViewport(-2)
     return T
 end
@@ -709,7 +738,30 @@ local function updateHud(now)
             lines[#lines + 1] = ("%s  %s"):format(m.name, (pct and pct > 0) and (pct .. "%") or "down")
         end
     end
+    -- Below the minimap's panel, which grows with its step text (it used to run over this, "48 m to go" on "Pavel 100%").
+    local mmBottom = require("minimap").bottom()
+    local y = math.max(CFG.HUD_Y, mmBottom and mmBottom + 18 or 0)
+    if y ~= h.y then
+        h.y = y
+        h.slot:SetPosition({ X = CFG.HUD_X, Y = y })
+    end
     local txt = #lines > 0 and table.concat(lines, string.char(10)) or ""
+    -- The crew's last line, below the readout's lines (about 19 units each at size 13).
+    local sd = S.tags.said
+    local line = S.said and now < S.said.untilAt and S.said.text or ""
+    local sy = y + #lines * 19 + 6
+    if sy ~= sd.y then
+        sd.y = sy
+        sd.slot:SetPosition({ X = CFG.HUD_X, Y = sy })
+    end
+    if line ~= sd.text then
+        sd.text = line
+        if line == "" then sd.t:SetVisibility(1)
+        else
+            sd.t:SetText(FText(line))
+            sd.t:SetVisibility(4)
+        end
+    end
     if txt == h.text then return end
     h.text = txt
     if txt == "" then h.t:SetVisibility(1) return end
@@ -796,7 +848,9 @@ function C.update(pc, worldKey)
     end
     S.pc = pc
     if S.unpaidNote and now >= S.unpaidAt then
-        say(S.unpaidNote)
+        -- In the hints panel: with nobody along there's no crew readout to show it under.
+        X.log("[crew] " .. S.unpaidNote)
+        require("hints").note(S.unpaidNote)
         -- said twice, 20 s apart: once was easy to miss in the raid's first seconds (#604)
         S.unpaidRepeat = not S.unpaidRepeat
         if S.unpaidRepeat then S.unpaidAt = now + 20 else S.unpaidNote = nil end

@@ -2,6 +2,48 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 6 Dec 2026, build 60 (`public-test-20261206.60`)
+
+The mod's messages now show on screen. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one
+for you, keeping your saves.
+
+### Changes
+
+- **Messages on screen (PR #659):** several of the mod's messages never showed, only in the log: what K/J did in
+  the inventory ("Took X", "No room for X"), the ship boost ("BOOST", "Boost recharging"), space-gate messages, the
+  warning when you quit mid-raid, rival crew lines and "Reinforcements are coming to retake the X". They now show
+  as a short orange card at the top centre of the screen, the newest replacing the last.
+
+Tested in game (Space_Alpha): the quit warning wraps to two lines at the top centre, clear of the raid's LOOT KILL
+ESCAPE banner and oxygen timer, and a newer message replaces it and goes when its time is up. Not tested: each of
+those messages from its own trigger (they all go through the same code).
+
+## Public test, 5 Dec 2026, build 59 (`public-test-20261205.59`)
+
+Crew fixes: hired crew come along when the game reads your cash too early, they follow you into airlocks, and you can
+now see what they say. Plus a reminder when the minimap is hidden. On build 1 of 17 Nov or later, the launcher's
+orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Hired crew stayed home (#629, PR #653):** starting a raid right away, before the game had loaded your profile,
+  read your cash as $0, so every crewmate stayed home "unpaid" even with money in the bank. A $0 reading now counts as
+  "couldn't read it": the crew comes along and no wage is taken that raid.
+- **Crew left at the airlock (#633, PR #652):** crewmates can't walk into an airlock chamber, and one right behind you
+  used to wait outside. Now, 1.5 s after you step into the chamber, any crewmate not in it with you is brought in.
+- **Minimap not showing (#631, PR #654):** N hides the minimap and that sticks for later raids, so one stray press hid
+  it for good. Now, 10 s into a raid with the minimap hidden, the tips panel says "Minimap hidden: press N to show it".
+- **Crew lines on screen (PR #656):** the crew's lines ("Pavel is down", "on the guns", "Crew: hold here") never
+  showed, only in the log. The newest one now shows in orange under the crew health readout for 5 s. "Stayed home:
+  wages unpaid" and promotions after a raid show in the tips panel.
+- **Minimap text over the crew readout (PR #655):** a long step under the minimap ran out of its panel and over the
+  crew health readout. The panel now grows to fit its text and the readout moves below it.
+
+Tested in game (Spaceport, Space_Alpha): the $0 cash start with Pavel hired, Pavel brought into the Spaceport airlock
+chamber, the minimap reminder, the panel growing with long text, and "Crew: on me" under the readout. Not tested: a
+full airlock door cycle with crew (1.5 s may be tight), other resolutions and UI scales, and the unpaid and promotion
+notes themselves (they use the same tips panel as the minimap reminder).
+
 ## Public test, 5 Dec 2026, build 58 (`public-test-20261205.58`)
 
 Smoother raids: the regular little hitch every 10–20 s is gone. Plus built-in upscaling and sharpening, and an
