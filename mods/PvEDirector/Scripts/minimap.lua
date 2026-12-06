@@ -1476,7 +1476,7 @@ local function step(pc, raid, now)
     -- "doesn't show up" from then on (#631). Said once per raid.
     if away and not S.toldHidden and now - S.created >= CFG.HIDDEN_NOTE then
         S.toldHidden = true
-        pcall(function() pc:ClientMessage("Minimap hidden: press N to show it", FName("Event"), 6.0) end)
+        require("hints").note("Minimap hidden: press N to show it")
         X.log("minimap: hidden (N, saved in config/minimap.txt): told the player N shows it")
     end
     if ui and ui.pc and not (valid(ui.pc) and ui.pc:GetAddress() == pc:GetAddress()) then dropUi() end

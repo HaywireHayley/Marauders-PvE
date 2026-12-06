@@ -9,6 +9,7 @@ local UI = require("ui")
 local valid, lib, log -- main.lua's helpers (init)
 local host, hideAt, seen, seenPath
 local queue = {}
+local notes = {} -- one-off lines (M.note): shown once, never saved as seen, even with hints off
 
 local SHOW_SECONDS = 8
 local INK = { R = 0.02, G = 0.022, B = 0.028, A = 0.85 } -- a little lighter than ui.lua's
@@ -67,16 +68,16 @@ local function hide()
 end
 
 
-local function show(pc, str)
+local function show(pc, str, plain)
     host = UI.card(pc, { x = 40, y = 80, w = 520, row = 26, pad = 5, size = 15, bg = INK,
-        lines = { { text = "Tip: " .. str, col = ACCENT, x = 5 } } })
+        lines = { { text = (plain and "" or "Tip: ") .. str, col = ACCENT, x = 5 } } })
     return host ~= nil
 end
 
 -- New world: the panel's widgets went with it. Dropped, never touched again; the queue starts over.
 function M.reset()
     host, hideAt, seen = nil, nil, nil
-    queue = {}
+    queue, notes = {}, {}
 end
 
 local function want(id)
@@ -85,13 +86,25 @@ local function want(id)
     queue[#queue + 1] = id
 end
 
+-- A line for this world only, shown in this panel after whatever is up now (the minimap hidden, #631): PlayerController
+-- ClientMessage text never shows in this game (NOTES, salvage while docked).
+function M.note(str) notes[#notes + 1] = str end
+
 -- From main.lua's update. lobby: the main menu; raid: a raid or space map; space: a space map.
 function M.update(pc, lobby, raid, space)
-    if require("features").HINTS ~= 1 then
-        if host then hide() end
+    if not valid(pc) then return end
+    local now = os.clock()
+    if host then
+        if now < hideAt then return end
+        hide()
+    end
+    if notes[1] then
+        local ok, shown = pcall(show, pc, table.remove(notes, 1), true)
+        if ok and shown then hideAt = now + SHOW_SECONDS end
+        if not ok then log("note failed: " .. tostring(shown)) end
         return
     end
-    if not valid(pc) then return end
+    if require("features").HINTS ~= 1 then return end
     load()
     if lobby then want("lobby") end
     if raid and not space and valid(pc.Pawn) then want("raid") end
@@ -99,11 +112,6 @@ function M.update(pc, lobby, raid, space)
     if raid and not space and require("defuse").nearStation() then want("mine") end
     local okC, n = pcall(function() return require("hire").crewCount() end)
     if okC and (n or 0) > 0 then want("crew") end
-    local now = os.clock()
-    if host then
-        if now < hideAt then return end
-        hide()
-    end
     local id = table.remove(queue, 1)
     if not id then return end
     local ok, shown = pcall(show, pc, M.TEXT[id])
