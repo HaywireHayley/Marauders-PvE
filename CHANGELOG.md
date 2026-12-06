@@ -2,6 +2,22 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 6 Dec 2026, build 60 (`public-test-20261206.60`)
+
+The mod's messages now show on screen. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one
+for you, keeping your saves.
+
+### Changes
+
+- **Messages on screen (PR #659):** several of the mod's messages never showed, only in the log: what K/J did in
+  the inventory ("Took X", "No room for X"), the ship boost ("BOOST", "Boost recharging"), space-gate messages, the
+  warning when you quit mid-raid, rival crew lines and "Reinforcements are coming to retake the X". They now show
+  as a short orange card at the top centre of the screen, the newest replacing the last.
+
+Tested in game (Space_Alpha): the quit warning wraps to two lines at the top centre, clear of the raid's LOOT KILL
+ESCAPE banner and oxygen timer, and a newer message replaces it and goes when its time is up. Not tested: each of
+those messages from its own trigger (they all go through the same code).
+
 ## Public test, 5 Dec 2026, build 59 (`public-test-20261205.59`)
 
 Crew fixes: hired crew come along when the game reads your cash too early, they follow you into airlocks, and you can
