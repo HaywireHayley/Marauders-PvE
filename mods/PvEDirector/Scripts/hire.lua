@@ -398,7 +398,8 @@ function H.lobby(pc)
     while #D.pool < CFG.POOL do D.pool[#D.pool + 1] = recruit() end
     save()
     for _, s in ipairs(news) do X.log("crew: " .. s) end
-    if #news > 0 then pcall(function() pc:ClientMessage(table.concat(news, "; "), FName("Event"), 8.0) end) end
+    -- In the hints panel, a line each (ClientMessage text never shows in this game).
+    for _, s in ipairs(news) do require("hints").note(s) end
 end
 
 function H.leftLobby() inLobby, paidHere = false, false end
