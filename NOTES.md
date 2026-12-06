@@ -2413,6 +2413,13 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   second pistol refused, 60 9mm and 60 .45 in separate left-pocket cells; the inventory screen showed all of it.
 
 ## Crew missing, boarding misses, wall spawn, stutter (2026-11-13; user report after the 11-09 runs)
+- Cash read as $0 at START RAID (2026-12-05, #629; tested in game): on a save with $999,999,999, two of three quick
+  launches (PLAY, then START RAID at once) logged "can't pay 1250 for Pavel's wage (cash 0)": the controller's GetCash
+  reads 0 until the game has loaded the profile, so every crewmate stayed home "unpaid". payWages now treats $0 like an
+  unreadable cash (nil, #411): they come along and the wage isn't taken ("comes along, wage 1250 not taken (your cash
+  read 0)"); Pavel was in both raids. A player who really has $0 gets that raid's crew free. The third launch read the
+  cash and paid normally. Also learned: crew.lua's say() is PlayerController:ClientMessage, whose text never shows in
+  this game, so the in-raid "stayed home: wages unpaid" line above is only in the log.
 - Crew "never showed up": not a bug in spawning. Save had $166, wages were 1000 + 600: payWages left both at home, and its
   ClientMessage went to the lobby controller a moment before travel, so nobody ever saw it. Now hire.lua keeps the unpaid
   list (H.unpaidNote) and crew.lua says it 6 s into the raid: "Nell and Hollis stayed home: wages of $1,600 unpaid (you
