@@ -2461,6 +2461,14 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   doors. Verified (bridge/st_test2.sh + t_crewto.lua + t_meaway.lua): crewmate put in Navy Outpost's chamber, you 26 m
   away -> "Tova was left behind 28 m back (4 s without getting anywhere): catching up", 4 m from you after. Not seen: a
   real docking cycle with the crew (expect them to appear behind you a few seconds after you step out).
+- Crew left at the airlock door (2026-12-05, #633; tested in game by teleports): a follower close behind you (under
+  LOCK_BRING 15 m) stopped at the chamber's door, since the chamber is off the navmesh, and was shut out when the door
+  closed. crew.lua: once you've stood in a chamber LOCK_JOIN 1.5 s, anyone not in it with you (and not fighting) is put
+  in it behind you (bringIn), once per chamber visit (e.lockJoined = S.lockSince). Verified on Space_Alpha's Spaceport
+  airlock (bridge/dir_eval.lua probes): Pavel 7 m off outside the chamber, me teleported onto its floor -> "Pavel came
+  through the airlock with you (was 7 m off)", in the chamber 1.3 m from its floor; me 24 m back out on the station
+  side -> "Pavel was left behind 23 m back (4 s without getting anywhere): caught up". Not seen: a real door cycle
+  (airlock Interact from Lua does nothing), so whether 1.5 s beats the door's close wasn't watched.
 - Stutter: bridge/st_test.sh (profiler on). Director stays small in a raid (a few ticks over 10 ms per 10 s, no object
   scans after the load), but the run is NOT a clean measurement: WoW was started mid-test (17:35, foreground, ~85% GPU)
   and fps fell to 4-10. The user's own raid (17:24-17:31) had Roblox started at 17:27 and 14 GB free RAM (no paging this
