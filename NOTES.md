@@ -2142,6 +2142,13 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   SetText when the text changes: "Name  87%" per crewmate (body Health / maxHp; m.hp while bodiless), "down" once dead.
   Position CFG.HUD_X/HUD_Y (24, 320). Switch features CREW_HUD (Tuning > Features). On-foot orders not done yet.
   Passes luacheck; NOT tested in game (placement may overlap game HUD).
+- 2026-12-05: the minimap's step text ran out of its panel and over this readout ("48 m to go" on "Pavel 100%"): the
+  small panel's text area is 84 units, a lore line plus distance, "up a level" and "Route not fully known" wraps to ~210.
+  minimap.lua fitText grows the panel to the text after each writeText (`ui.step:GetDesiredSize()` works here and gives
+  the wrapped size: 251x42 for two lines, 295x210 for the long one), and `M.bottom()` says where the small panel ends
+  (nil when hidden or the overview is open); crew.lua's updateHud moves the readout 18 below it, never above HUD_Y.
+  Verified in game (Spaceport, bridge scripts): long text grew the panel to 250 and moved the readout from 478 to 610,
+  short text put both back. Not checked: other resolutions or UI scales.
 
 ## Lobby crew hooks found (2026-11-07, 23:18; bridge/t_lobbychars.lua)
 - The hangar has 4 character stands, MM_PlayerChar_C: id 0 = you (isPlayer, at -328,-118,-13) and ids 1-3 inactive beside
