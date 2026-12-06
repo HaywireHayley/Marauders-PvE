@@ -695,7 +695,7 @@ local function buildTags(pc)
     hs:SetAutoSize(true)
     hs:SetPosition({ X = CFG.HUD_X, Y = CFG.HUD_Y })
     hud:SetVisibility(1)
-    T.hud = { t = hud, text = nil, at = 0 }
+    T.hud = { t = hud, slot = hs, y = CFG.HUD_Y, text = nil, at = 0 }
     host:AddToViewport(-2)
     return T
 end
@@ -720,6 +720,13 @@ local function updateHud(now)
             local pct = hp and math.floor(100 * math.max(0, math.min(1, hp / math.max(1, m.maxHp or 100))) + 0.5)
             lines[#lines + 1] = ("%s  %s"):format(m.name, (pct and pct > 0) and (pct .. "%") or "down")
         end
+    end
+    -- Below the minimap's panel, which grows with its step text (it used to run over this, "48 m to go" on "Pavel 100%").
+    local mmBottom = require("minimap").bottom()
+    local y = math.max(CFG.HUD_Y, mmBottom and mmBottom + 18 or 0)
+    if y ~= h.y then
+        h.y = y
+        h.slot:SetPosition({ X = CFG.HUD_X, Y = y })
     end
     local txt = #lines > 0 and table.concat(lines, string.char(10)) or ""
     if txt == h.text then return end

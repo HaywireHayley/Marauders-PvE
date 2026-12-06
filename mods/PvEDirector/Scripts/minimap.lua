@@ -888,6 +888,7 @@ local function applyLayout()
         ui.keys:SetVisibility(1)
         ui.list:SetVisibility(1)
     end
+    ui.textH = nil -- fitText sizes the small panel again
     place(ui.mapBack, ui.view.x, ui.view.y, ui.view.w, ui.view.h)
     place(ui.mapSlot, ui.view.x, ui.view.y, ui.view.w, ui.view.h)
 end
@@ -1267,6 +1268,27 @@ local function writeText(me)
     end
 end
 
+-- The small panel grows to fit the step text (lore line, distance, "up a level", partial route: up to ~10 wrapped
+-- lines), which used to run out of it and over the crew health readout below. GetDesiredSize is the wrapped size.
+local function fitText()
+    if ui.big then return end
+    local ok, s = pcall(function() return ui.step:GetDesiredSize() end)
+    local h = ok and s and tonumber(s.Y)
+    if not h or h <= 0 then return end
+    local textH = math.max(CFG.MINI_TEXT, math.ceil(h) + 40)
+    if textH == ui.textH then return end
+    ui.textH = textH
+    local w, x, y = CFG.MINI, CFG.MINI_LEFT, CFG.MINI_TOP
+    place(ui.panelSlot, x - 8, y - 8, w + 16, w + 16 + textH)
+    place(ui.stepSlot, x, y + w + 30, w, textH - 34)
+end
+
+-- Where the small map's panel ends (widget units), or nil when it isn't on screen: crew.lua puts its readout below.
+function M.bottom()
+    if not (ui and ui.visible and shown and not ui.big) then return nil end
+    return CFG.MINI_TOP - 8 + CFG.MINI + 16 + (ui.textH or CFG.MINI_TEXT)
+end
+
 -- Once a second ---------------------------------------------------------------------------------------------------
 local function think(pc, me)
     if not S.places then
@@ -1520,6 +1542,7 @@ local function step(pc, raid, now)
             S.ready = think(pc, me)
             if S.ready then
                 writeText(me)
+                fitText()
                 S.okAt = now
             end
         end)
