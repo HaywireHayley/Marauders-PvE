@@ -570,7 +570,7 @@ end
 local function raidHotkey(what)
     local inv, pc = raidInventory()
     if not inv then return end
-    local function tell(text) pcall(function() pc:ClientMessage(text, FName("Event"), 3.0) end) end
+    local function tell(text) require("hints").flash(pc, text, 3) end -- (ClientMessage text never shows)
     local iw, from = raidHovered()
     if not iw then return end
     local it = iw.Item

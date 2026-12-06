@@ -30,7 +30,8 @@ local lastPc
 
 function M.init(ctx) log, valid = ctx.log, ctx.valid end
 
-local function tell(pc, text) pcall(function() pc:ClientMessage(text, FName("Event"), 2.5) end) end
+-- (ClientMessage text never shows in this game: hints.flash puts it on screen)
+local function tell(pc, text) require("hints").flash(pc, text, 2.5) end
 
 -- The frigate you're flying, or nil.
 local function shipOf(pc)

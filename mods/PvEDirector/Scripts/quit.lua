@@ -215,10 +215,8 @@ function Q.tick()
     if what ~= "ask" then return end
     setLabel(b, ASK)
     if X.inRaid() then
-        pcall(function()
-            pc:ClientMessage("Quitting now ends the raid: the gear you brought in goes back to your stash, "
-                .. "anything you picked up here is lost.", FName("Event"), CONFIRM_SECONDS)
-        end)
+        require("hints").flash(pc, "Quitting now ends the raid: the gear you brought in goes back to your stash, "
+            .. "anything you picked up here is lost.", CONFIRM_SECONDS)
     end
 end
 

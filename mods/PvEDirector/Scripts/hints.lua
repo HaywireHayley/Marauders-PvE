@@ -9,6 +9,7 @@ local UI = require("ui")
 local valid, lib, log -- main.lua's helpers (init)
 local host, hideAt, seen, seenPath
 local queue = {}
+local flashHost, flashUntil -- M.flash: one line of feedback, centred, the newest replacing the last
 local notes = {} -- one-off lines (M.note): shown once, never saved as seen, even with hints off
 
 local SHOW_SECONDS = 8
@@ -77,6 +78,7 @@ end
 -- New world: the panel's widgets went with it. Dropped, never touched again; the queue starts over.
 function M.reset()
     host, hideAt, seen = nil, nil, nil
+    flashHost, flashUntil = nil, nil
     queue, notes = {}, {}
 end
 
@@ -90,10 +92,52 @@ end
 -- ClientMessage text never shows in this game (NOTES, salvage while docked).
 function M.note(str) notes[#notes + 1] = str end
 
+-- Short feedback in the middle of the screen, at once, for `seconds` (default 4): what PlayerController ClientMessage was
+-- used for, whose text never shows in this game (taken items, boost, gate taps, the quit warning, rival crews). A new
+-- one replaces the one up; long text wraps at FLASH_CHARS. Shown with hints off too. Hidden by M.update. At the top
+-- centre: lower, it covered the raid's LOOT KILL ESCAPE banner and oxygen timer.
+local FLASH_CHARS, FLASH_W = 70, 640
+local function wrap(str)
+    local lines, line = {}, ""
+    for word in tostring(str):gmatch("%S+") do
+        if line ~= "" and #line + 1 + #word > FLASH_CHARS then
+            lines[#lines + 1] = line
+            line = word
+        else
+            line = line == "" and word or (line .. " " .. word)
+        end
+    end
+    if line ~= "" then lines[#lines + 1] = line end
+    return lines
+end
+
+function M.flash(pc, str, seconds)
+    if not (valid and valid(pc)) then return end
+    if flashHost then UI.remove(flashHost) flashHost = nil end
+    local lines = {}
+    local longest = 0
+    for _, l in ipairs(wrap(str)) do
+        lines[#lines + 1] = { text = l, col = ACCENT }
+        longest = math.max(longest, #l)
+    end
+    if #lines == 0 then return end
+    local ok, h = pcall(UI.card, pc, { y = 24, w = math.min(FLASH_W, 40 + longest * 9), row = 26, pad = 5, size = 15,
+        bg = INK, z = 5012, lines = lines })
+    if ok and h then
+        flashHost, flashUntil = h, os.clock() + (seconds or 4)
+    elseif not ok then
+        log("flash failed: " .. tostring(h))
+    end
+end
+
 -- From main.lua's update. lobby: the main menu; raid: a raid or space map; space: a space map.
 function M.update(pc, lobby, raid, space)
     if not valid(pc) then return end
     local now = os.clock()
+    if flashHost and now >= flashUntil then
+        UI.remove(flashHost)
+        flashHost = nil
+    end
     if host then
         if now < hideAt then return end
         hide()

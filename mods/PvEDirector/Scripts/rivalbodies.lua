@@ -1340,9 +1340,7 @@ local function retakeStep(pc, st, now)
         S.topUps = S.topUps or {}
         table.insert(S.topUps, { st = st, left = n, templates = tpls, guns = guns, retake = true })
         if valid(pc) then
-            pcall(function()
-                pc:ClientMessage("Reinforcements are coming to retake the " .. st.name, FName("Event"), 5.0)
-            end)
+            require("hints").flash(pc, "Reinforcements are coming to retake the " .. st.name, 5)
         end
         r.nextHunt = now
     end
