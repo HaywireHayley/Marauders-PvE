@@ -475,7 +475,7 @@ local function aiStarts()
 end
 local function say(pc, msg)
     X.log("[rivals] " .. msg)
-    pcall(function() pc:ClientMessage(msg, FName("Event"), 5.0) end)
+    require("hints").flash(pc, msg, 5) -- (ClientMessage text never shows in this game)
 end
 
 

@@ -2157,6 +2157,12 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   Verified in game (Space_Alpha, bridge toggleHold): "Crew: on me" shown under "Pavel 100%". The hints.note path was
   verified with #631; the unpaid and promotion notes themselves weren't triggered. Other modules still use
   ClientMessage (gatetaps, rivals, rivalbodies, shipspeed, invqol, quit): their lines are invisible too.
+- 2026-12-06: those six now call hints.flash(pc, text, seconds): a centred card at the top of the screen (y 24, orange
+  on ink, wrapped at 70 characters, z 5012 so it's over the inventory and pause menu), shown at once, the newest
+  replacing the last, hidden by hints.update when its time is up; shown with HINTS off too. y 150 covered the raid's
+  LOOT KILL ESCAPE banner and oxygen timer. No ClientMessage calls are left in the mod. Verified in game (Space_Alpha):
+  the quit warning wraps to two lines at the top centre, a 0.1 s flash replaced and then hidden. Not checked one by one:
+  each caller's own trigger (K/J in the inventory, boost, gate taps, the quit button, rival lines, reinforcements).
 
 ## Lobby crew hooks found (2026-11-07, 23:18; bridge/t_lobbychars.lua)
 - The hangar has 4 character stands, MM_PlayerChar_C: id 0 = you (isPlayer, at -328,-118,-13) and ids 1-3 inactive beside
