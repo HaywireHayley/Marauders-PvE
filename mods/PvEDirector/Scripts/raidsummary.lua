@@ -86,6 +86,8 @@ end
 
 -- Each raid frame, with this raid's player controller.
 function M.frame(pc)
+    pcall(require("raidfound").frame, raid, pc, function(c) local ok, r = pcall(snapshot, c) return ok and r or nil end,
+        valid, raid.extractedAt ~= nil or (T ~= nil and T.died == true))
     if not on() then return end
     local now = os.clock()
     if not T then

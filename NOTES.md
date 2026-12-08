@@ -6396,3 +6396,12 @@ A death's rows join the lobby summary when the raid ended in death and the end s
 - Not tested: a mine actually defused or a Destroy contract on a mine after this change (lists come from the new path),
   boarding a rival's interior (should be appended by the notify), co-op joiners. Left as is: levelprops' two one-time
   passes (three ~45 ms scans at 4 s and 30 s into a raid) and rivals newMap at raid start.
+
+## Loot found in a raid survives a crash (#663, 2026-12-08; NOT tested in game)
+- raidfound.lua (called first thing in raidsummary.frame, whether RAID_SUMMARY is on or not) takes a baseline
+  inventory snapshot 5 s into the raid, then every 30 s writes the rows of items whose GUID wasn't in the baseline to
+  <backend>/raid_found.txt (tmp + rename). Extraction or death removes the file.
+- Stand-in: return_unfinished_raid (login, stand-in start, next checkout) puts those rows in the gift box when the
+  raid hadn't ended; ship_lost/gate=1 discards the file. Only rows: stacks and condition come back as the row's default.
+- Tested: luacheck, ruff, and the stand-in part on a scratch copy of state.json (crash: 2 gifts, bad row skipped;
+  ended raid: none). Not tested: the Lua in game (snapshot timing, the file written, a real crash).
