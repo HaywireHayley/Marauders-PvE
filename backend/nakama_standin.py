@@ -35,6 +35,7 @@ CHECKOUT = os.path.join(HERE, "checkout.txt")  # item ids taken into a raid, wri
 SHIP_STOLEN = os.path.join(HERE, "ship_stolen.txt")  # table row of a ship you took the helm of, written by the mod
 SHIP_LOST = os.path.join(HERE, "ship_lost.txt")  # you died: the ship you took in isn't coming back
 SHIP_GATE = os.path.join(HERE, "ship_gate.txt")  # written by the mod: 1 in a space gate, 0 back out of it
+RAID_FOUND = os.path.join(HERE, "raid_found.txt")  # item rows picked up in the current raid, kept by the mod
 GIFTS_IN = os.path.join(HERE, "gifts_in.txt")  # item rows to put in your gift box, one per line (mod, launcher, you)
 # What the client asked for that nothing answers (issue #80): unknown RPCs, unhandled endpoints, collections read
 # while empty. Counted across sessions, so it shows which missing features players actually reach.
@@ -924,6 +925,7 @@ def return_unfinished_raid(why):
     if not out:
         return
     state.pop("raid_out")
+    found = take_file(RAID_FOUND)
     if out.get("ended"):
         save_state(state)
         return
@@ -935,6 +937,11 @@ def return_unfinished_raid(why):
         state.pop("ship_out", None)  # the ship you took in is home again
     save_state(state)
     log(f"raid ended without an extraction or death ({why}): {back} back in the stash")
+    if found:  # picked up in that raid (raidfound.lua): to the gift box, as each row's default
+        added = add_gifts([r.strip() for r in found.splitlines() if r.strip()])
+        if added:
+            save_state(state)
+            log(f"raid ended without an extraction or death: {len(added)} found item(s) in the gift box: {added}")
 
 
 def take_file(path):
@@ -973,6 +980,7 @@ def watch_checkout():
                     state["raid_out"]["ended"] = lost is not None or gate == "1"
                 if lost is not None or gate == "1":
                     mark_home_containers()
+                    take_file(RAID_FOUND)  # the game's own end handles the loot
                 save_state(state)
         if lost is not None or row:
             with lock:
