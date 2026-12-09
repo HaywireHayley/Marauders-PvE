@@ -30,7 +30,13 @@ The loose-file route is how the mod ships new meshes today. It needs our native 
 a single text file of ours (`RaidGame/Content/PvETest/pvetest.txt`), so it's safe to share. Run it with
 `python tools/paktest/make_test_pak.py out.pak`.
 
-Status: written by hand from the 4.26 format. It has not been checked in game yet.
+Tested 2026-12-09, offline mode, current Steam build: with the pak in `Content/Paks/` the game started and reached the
+main menu with no error and no crash. A read-only memory search then found the game's own pak name 14 times as an
+engine string (UTF-16) and ours 0 times, with none of its file paths loaded. The pak was skipped without any message.
+(Measured)
+
+That matches the earlier repak result. It doesn't yet prove signing is the reason: a pak the engine can't parse is also
+dropped. A pak built by another tool, tested the same way, would separate the two.
 
 ## Open questions
 
