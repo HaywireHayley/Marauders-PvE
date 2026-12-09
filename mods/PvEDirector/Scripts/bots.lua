@@ -1306,10 +1306,23 @@ local function nativeReady()
             propOffset("/Script/Engine.SkeletalMeshComponent", "AnimScriptInstance"),
         }
         for i = 1, 4 do if type(o[i]) ~= "number" or o[i] <= 0 then error("offset " .. i) end end
-        local fn = package.loadlib(PROJECT .. "native/pvepatch.dll", "pve_bot_read")
-        if fn then native.read, native.o = fn, o end
+        -- pvefast.dll (Rust, #664 phase 2) reads and also writes; pvepatch.dll's C read is the fallback.
+        local fn = package.loadlib(PROJECT .. "native/pvefast.dll", "pve_bot_read")
+        if fn then
+            native.read, native.o, native.from = fn, o, "pvefast"
+            local rate = propOffset("/Script/Engine.SkeletalMeshComponent", "GlobalAnimRateScale")
+            local walk = propOffset("/Script/Engine.CharacterMovementComponent", "MaxWalkSpeed")
+            local w = package.loadlib(PROJECT .. "native/pvefast.dll", "pve_anim_write")
+            if w and type(rate) == "number" and rate > 0 and type(walk) == "number" and walk > 0 then
+                native.write, native.oRate, native.oWalk = w, rate, walk
+            end
+        else
+            fn = package.loadlib(PROJECT .. "native/pvepatch.dll", "pve_bot_read")
+            if fn then native.read, native.o, native.from = fn, o, "pvepatch" end
+        end
     end)
-    log(("aim: native bot reads %s"):format((ok and native.read) and "on" or "off (reading through UE4SS)"))
+    log(("aim: native bot reads %s, writes %s"):format((ok and native.read) and ("on (" .. native.from .. ")")
+        or "off (reading through UE4SS)", native.write and "on" or "off"))
     return native.read ~= nil
 end
 
@@ -1393,7 +1406,7 @@ local function animate(e, now)
     local k = 1 - 0.5 ^ (math.min(now - (e.animAt or now - 1 / 30), 0.2) * 30)
     e.animAt = now
     e.animScale = (e.animScale or 1) + (want - (e.animScale or 1)) * k
-    mesh.GlobalAnimRateScale = e.animScale
+    -- (GlobalAnimRateScale is written at the end, with MaxWalkSpeed: one native call when pvefast.dll is there)
     -- That scale is for the legs. The gun's own montage (bolt, pump, recoil) plays at 1.0 on its mesh, so the arms'
     -- matching montage is held at 1.0 too or the two drift apart while the bot moves.
     -- (GetCurrentActiveMontage makes a wrapper: asked only when the rate to hold has moved, or every MONTAGE_EVERY s
@@ -1439,6 +1452,12 @@ local function animate(e, now)
         local cap = natural * CFG.LEG_RATE_MAX / (targeting and CFG.AIM_SLOWDOWN or 1)
         if walk > cap then walk = cap end
     end
+    if native.write and native.write(math.tointeger(mesh:GetAddress()), native.oRate,
+        math.floor(e.animScale * 10000 + 0.5), math.tointeger(move:GetAddress()), native.oWalk,
+        walk and math.floor(walk * 100 + 0.5) or -1) then
+        return
+    end
+    mesh.GlobalAnimRateScale = e.animScale
     if walk then move.MaxWalkSpeed = walk end
 end
 

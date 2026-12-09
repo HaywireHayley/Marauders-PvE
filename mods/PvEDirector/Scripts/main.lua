@@ -726,10 +726,12 @@ local function onTick(ctx)
         if not oksum and not tick.summaryErr then tick.summaryErr = true log("raid summary: " .. tostring(errsum)) end
         local okv, errv = pcall(Vendors.tick) -- the traders' extra stock (vendors.lua, #384)
         if not okv and not tick.vendorsErr then tick.vendorsErr = true log("vendors: " .. tostring(errv)) end
-        -- the rivals' heads and bodies, one every 0.5 s after 10 s in the lobby, not all at once in the first space raid
+        -- the rivals' heads and bodies, a few per call from 2 s into the lobby (rivalbodies.preload keeps each call
+        -- inside a small time budget), not all at once in the first space raid (#664: one per 0.5 s after 10 s took
+        -- ~55 s, so a player who launched quickly paid ~4.5 s of newMap:catalog in the first raid's load)
         local nowp = os.clock()
-        if not tick.looksDone and nowp - (tick.menuSince or nowp) >= 10 and nowp >= (tick.looksAt or 0) then
-            tick.looksAt = nowp + 0.5
+        if not tick.looksDone and nowp - (tick.menuSince or nowp) >= 2 and nowp >= (tick.looksAt or 0) then
+            tick.looksAt = nowp + 0.1
             local okp, donep = pcall(require("rivalbodies").preload)
             if not okp then tick.looksDone = true log("looks preload: " .. tostring(donep)) elseif donep then tick.looksDone = true end
         end

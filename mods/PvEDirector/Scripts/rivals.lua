@@ -1601,13 +1601,17 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
         Kills.reset()
         Nav.reset()
         S.pc = pc
+        mark("newMap:reset")
         pcall(Bodies.gearCatalog) -- every look loaded now, under the loading veil
+        mark("newMap:catalog") -- (#664: which part of a new map's first update is slow)
         local ok, st, interiors = pcall(survey, pc, valid(homeInside) and homeInside.SpaceshipToPairTo or nil)
         if not ok then X.log("[rivals] station survey failed: " .. tostring(st)) end
+        mark("newMap:survey")
         S.stations = ok and st or {}
         S.pois = {}
         local okP, errP = pcall(pointsOfInterest, pc, ok and interiors or {}, homeInside)
         if not okP then X.log("[rivals] points of interest failed: " .. tostring(errP)) end
+        mark("newMap:pois")
         -- Crews arrive at and leave by these; some sit on a station's roof.
         for _, station in ipairs(S.stations) do
             local kept = {}
