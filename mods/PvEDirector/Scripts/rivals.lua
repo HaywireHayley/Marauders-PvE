@@ -1565,6 +1565,39 @@ local INTERIOR_FLAGS = {
     { "bLifeSupportDestroyed", "LifeSupportDestroyed" }, { "bEngineDestroyed", "EngineDestroyed" },
     { "bTurretDestroyed", "TurretDestroyed" }, { "bHelmGunDestroyed", "HelmGunDestroyed" },
 }
+-- The interior's engine animation, its life support flames and their sound all hang off the life support pipe: the interior binds the
+-- pipe's health change to PartHealthChange_LifeSupport, which reads GetPipeNumberDamagePercent and hands it to
+-- SetEngineAnimationBasedOnHealth and the flames (read from the game's code, bridge/kdis_salvage.txt). A pipe written to 0 without
+-- announcing it left the engine at 100 percent and nothing burning on a wreck (seen 2026-12-09 aboard a Heavy Warship), and a pipe left
+-- at 0 kept the engine burning on a ship that had been repaired. frac is 0 (broken) to 1 (whole); announced once per change.
+function R.setPipe(ins, frac)
+    if not valid(ins) then return end
+    S.pipeFx = S.pipeFx or {}
+    local addr = ins:GetAddress()
+    local seen = S.pipeFx[addr]
+    if not seen then seen = {} S.pipeFx[addr] = seen end
+    if seen.frac == frac or seen.none then return end
+    if not valid(seen.part) then
+        seen.part = nil
+        pcall(function()
+            local comps = ins:K2_GetComponentsByClass(StaticFindObject("/Script/RaidGame.RaidUseableFrigatePartComponent"))
+            for i = 1, #comps do
+                local p = comps[i]:get()
+                if valid(p) and p:GetFName():ToString():find("LifeSupport", 1, true) then seen.part = p break end
+            end
+        end)
+    end
+    local p = seen.part
+    if not valid(p) then seen.none = true return end
+    seen.frac = frac
+    pcall(function()
+        local max = p.MaxHealth
+        p.Health = frac * ((type(max) == "number" and max > 0) and max or 1)
+        p:Onrep_HealthChange()
+    end)
+    X.log(("[rivals] %s: life support pipe set to %d%% (engine animation and flames follow it)"):format(ins:GetFName():ToString(), math.floor(frac * 100 + 0.5)))
+end
+
 local function wreckInterior(c)
     local ins, ship = c.inside, c.ship
     if not (valid(ins) and valid(ship)) or ship == S.playerShip then return end
@@ -1578,6 +1611,7 @@ local function wreckInterior(c)
     for _, f in ipairs(INTERIOR_FLAGS) do
         if (dead or ship[f[1]] == true) and ins[f[2]] == false then ins[f[2]] = true end
     end
+    if dead then R.setPipe(ins, 0) end
 end
 
 local function damageFxStep()
