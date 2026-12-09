@@ -19,6 +19,16 @@ probe the same system again.
 | [BULLET_IMPACTS.md](internals/BULLET_IMPACTS.md) | How a shot becomes an impact effect: the pool of impact actors, why no bullet holes appeared offline, how the mod stamps them, surfaces, settings, cost. |
 | [RECOIL.md](internals/RECOIL.md) | How the game kicks the view for every gun, hip and aimed, the measured numbers for the single shot guns and pistols, and how recoil.lua makes every gun kick what its data says. |
 | [IMPACT_SOUNDS.md](internals/IMPACT_SOUNDS.md) | Why a shotgun's boom got cut at a close wall, the shared impact sound limit, the experiments, and the cap that fixes it. |
+| [ENGINE_LAYOUT.md](internals/ENGINE_LAYOUT.md) | Addresses and struct offsets the helpers rely on: GUObjectArray, UObject and UStruct, UE4SS settings, the Lua stack layout native helpers use. |
+| [PAKS.md](internals/PAKS.md) | The game's pak, signing, what loading our own content has tried, the test pak, and the open questions. |
+| [NATIVE_HELPERS.md](internals/NATIVE_HELPERS.md) | Every native DLL export the Lua side can call, and what it is for. |
+
+## research/
+
+[research/README.md](research/README.md): findings from contributors outside the core team, sent as an issue (the
+"Research finding" template) or a pull request from [TEMPLATE.md](research/TEMPLATE.md). Confirmed findings move into
+`internals/`. [RESEARCH_LOOP.md](RESEARCH_LOOP.md) covers how to test and probe the running game: the bridge, the switch
+files, and which log lines to read.
 
 ## lore/
 
