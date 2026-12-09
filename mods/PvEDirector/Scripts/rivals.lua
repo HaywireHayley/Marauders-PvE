@@ -1500,6 +1500,7 @@ local function emitter(hull, name, on)
             comp:Activate(true)
         else
             comp:Deactivate()
+            comp:SetVisibility(false, true) -- (what is already burning goes with it; Deactivate only stops new smoke and fire)
         end
     end)
 end
@@ -1537,6 +1538,24 @@ local function hullDamageFx(hull, maxHull)
     end
 end
 
+-- A ship you took over: every smoke and fire effect the wreck had lit is put out now, whatever the last update believed was lit
+-- (a ship taken at 56 hull of 700, put back to full, was still burning at its engine, 2026-12-09).
+function R.clearHullFx(hull)
+    if not valid(hull) then return end
+    S.hullSeen = S.hullSeen or {}
+    S.hullSeen[hull:GetAddress()] = { level = 0 }
+    for _, n in ipairs(HULL_EMITTERS) do emitter(hull, n, false) end
+    for _, s in ipairs(HULL_SYSTEMS) do
+        pcall(function() hull[s[2]](hull, false) end)
+        emitter(hull, s[3], false)
+    end
+    pcall(function() hull:DamageEffects_ShipHull(100) end)
+    for _, fn in ipairs({ "Frigate_Damage_Hull", "Frigate_Damage_Engine", "Frigate_Damage_Turret", "Frigate_Damage_HelmGun" }) do
+        tellAnims(hull, fn, false)
+    end
+    X.log(("[rivals] hull fx: %s put out"):format(hull:GetFName():ToString()))
+end
+
 -- A rival's interior does not follow its hull: a ship shot down (hull 0, systems flagged on the pawn) boarded with its interior at 100 percent,
 -- no alarm, the engine whole (tester report 2026-11-18). So the pawn's damage is copied to the interior while it is loaded, and shipDamageFx
 -- below lights the alarm and effects from it. Only ever more damage, never less: a ship that really took damage inside keeps it. The ship you fly
@@ -1571,6 +1590,10 @@ local function damageFxStep()
     S.hullSeen = S.hullSeen or {}
     pcall(shipDamageFx, S.homeInside)
     pcall(hullDamageFx, S.playerShip, S.playerShipMaxHull)
+    if S.clearFxAt and os.clock() >= S.clearFxAt then -- a second look a few seconds after a take over, in case something lit them again
+        S.clearFxAt = nil
+        pcall(R.clearHullFx, S.playerShip)
+    end
     for _, c in ipairs(S.crews) do
         if c.inside then
             pcall(wreckInterior, c)

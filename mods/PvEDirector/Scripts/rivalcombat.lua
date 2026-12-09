@@ -1100,6 +1100,8 @@ local function checkStolen()
                     end
                     held.added = added
                 end)
+                pcall(R.clearHullFx, ship)
+                S.clearFxAt = os.clock() + 4
                 X.log("[rivals] ship taken over, found: " .. before .. "; helm turrets listed " .. tostring(held.added or "?") .. ", gunners cleared " .. #held)
             end)
             S.home = { box = c.insideBox }

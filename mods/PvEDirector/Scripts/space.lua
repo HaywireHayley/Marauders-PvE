@@ -274,7 +274,13 @@ end
 -- you (the card is made for you to carry). inside may be nil (a crew whose interior isn't loaded): UUID 0.
 local function shipCardAtt(inside, shipName, row)
     local uuid = 0
-    if inside and valid(inside) then pcall(function() uuid = inside.KeyCardUUID end) end
+    -- KeyCardUUID is an FString: tostring() of it wrote "FString: 000002E2..." into the card (seen 2026-12-09), so no airlock matched it.
+    if inside and valid(inside) then
+        pcall(function()
+            local v = inside.KeyCardUUID
+            uuid = (type(v) ~= "number" and v.ToString and v:ToString()) or v
+        end)
+    end
     local captain = "Captain"
     pcall(function()
         local n = require("cache").raidPc().PlayerState.PlayerNamePrivate:ToString()
