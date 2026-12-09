@@ -23,7 +23,7 @@ return {
     SORT_FADE = 1,      -- invqol.lua: the screen goes black with "Sorting..." while the stash SORT runs (#468)
     FOV = 0,            -- fov.lua: field of view in degrees, 0 = the game's own (#328; untested)
     ADS_ZOOM = 1,       -- fov.lua: aim zoom, 1 = the game's, 0 = none, between = a blend (#328; untested)
-    CLIMB_HEIGHT = 1.5, -- climb.lua: x the height you walk up without jumping (1 = the game's, up to 2) (#330; untested)
+    CLIMB_HEIGHT = 1, -- climb.lua: x the height you walk up without jumping (1 = the game's, up to 2) (#330; untested, and 1.5 let you walk onto boxes and railings you should mantle, so it is off)
     TAAU = 1,           -- upscale.lua: the game's resolution scale upsamples inside TAA (TAAU), cleaner below 100 % (#628)
     SHARPEN = 0.5,      -- upscale.lua: r.Tonemapper.Sharpen 0-2, 0 = none (the game's) (#628)
     RENDER_SCALE = 0,   -- upscale.lua: 0 = the game's resolution scale, 50-100 = r.ScreenPercentage, overriding it (#628)
