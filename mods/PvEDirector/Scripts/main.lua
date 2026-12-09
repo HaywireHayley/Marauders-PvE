@@ -1243,7 +1243,7 @@ update = function(pc)
     if not valid(pgosOverlay.w) and now >= pgosOverlay.findAt and not (space and raid.revealed)
         and not (inRaidMap and age > 60) then
         pgosOverlay.findAt = now + (age < 30 and 1 or 10)
-        pgosOverlay.w = FindFirstOf("PgosOverlay_BP_C")
+        pgosOverlay.w = require("census").any("PgosOverlay_BP_C") and FindFirstOf("PgosOverlay_BP_C") or nil -- (#664)
         if valid(pgosOverlay.w) then log(("social overlay found %.1fs into the map: kept collapsed"):format(age)) end
     end
     if valid(pgosOverlay.w) and pgosOverlay.w:GetVisibility() ~= 1 then pgosOverlay.w:SetVisibility(1) end
@@ -1549,7 +1549,7 @@ local function menuPc()
     local pc = Hire.lastPc()
     if not valid(pc) then return nil end
     -- the PGOS "social service unavailable" overlay draws over every viewport widget in the lobby
-    if pc:GetClass():GetFName():ToString() ~= "MainPlayerController_C" then
+    if pc:GetClass():GetFName():ToString() ~= "MainPlayerController_C" and require("census").any("PgosOverlay_BP_C") then
         for _, w in ipairs(FindAllOf("PgosOverlay_BP_C") or {}) do
             if valid(w) and w:GetVisibility() ~= 1 then w:SetVisibility(1) end
         end
