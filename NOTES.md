@@ -6424,3 +6424,64 @@ rate and not at all on a ship you took over, and players lost the taken ship's k
   Not verified: any of it in game; the station airlock accepting a card made this way for a rival interior is still the open question
   from #311. If the card is still lost, the slot lines in the log say whether it was removed or replaced.
 - Test tool: tools/extinguisher_test/ (hurts your ship to a hull level, you spray the engine, it logs the rate: `OK` within 25 percent of 24 a second).
+
+## Taking over a wrecked ship: helm turret list, camera, extinguisher (2026-11-18, branch pod-and-breaching-fix)
+- Why the taken ship's helm did not fire: RaidFrigate::ServerFireFrigate_Implementation (0x183d160) returns when `SpawnedTurretArray` is empty, and otherwise
+  fires only element 0 (when its `ControllerHere` at +0x2b0 is null, through vfunc +0x668). The bow gun actor is not used by the helm click at all.
+  `fitTurrets` (rivalships.lua) destroys the hull's default turret, leaves that stale entry in the array, and spawns the plan's turrets without listing them.
+  So a taken rival ship had an empty or stale list and the helm click did nothing. Camera turrets (`Base_CameraTurret01_C`) are not in the array either.
+- Fix, in two places: `fitTurrets` now lists the turrets it spawns (overwriting a stale slot, else appending), and the take over block in
+  rivalcombat.lua `checkStolen` does the same for ships that were fitted earlier, clears a gunner left on a turret, and logs
+  "helm turrets listed N, gunners cleared M". Verified live on a scout, an interceptor and a fresh ship (shots go where the reticle is; the low shots are
+  the shell arc, the reticle is left alone).
+- Take over also resets the interior: `TotalShipHullHealth` to 1, the four `*Destroyed` flags cleared, `OnRep_ShipHullHealthChange`, and the alarm and
+  life support flame audio stopped. The alarm stops and the gauge reads 100 percent. Not fixed yet: the engine fire and other damage effects stay lit
+  (the hull emitters P_EngineDamage and so on, the `DamageEffects_*` calls and `Frigate_Damage_*` anims). The interceptor hull has none of the scout's
+  P_* properties under those names, and reading a property that does not exist returns a UObject, so the names need a safe class level read.
+- Scout camera: `CameraFP` hangs off `CameraFPBoom` (a spring arm on the collision cylinder). On a scout the boom sits at the ship centre with arm 650,
+  which put the view too far forward. `space.lua cameraFrame` moves that boom 150 units back, once per pawn, found through `CameraFP:GetAttachParent()`
+  with no scan ("scout camera moved 150 units back on the hull"). Checked live, feels right.
+- Fire extinguisher: this section's first version (topping up the game's own rise to 144 points) is superseded by extinguisher.lua as it is now (see the extinguisher section above: the mod raises the hull itself, 24 a second, on any ship you are aboard).
+- Extinguisher test on a taken rival, 2026-11-18 (no result, kept honest here): sprayed fresh bottles at the engine of a taken Marauder Interceptor (hull and every
+  state set by hand, then also the pawn owner set to the player's controller, then the full wrecked state with alarm): nothing moved, hull stayed where it was. A trace
+  of the spray showed only the tool's own BurstStartFireEvent and BurstStopedFireEvent (RaidWeapon_Instant hit RPCs never run offline); the ship and its interior got
+  no calls at all, so the game's own hit handling is native and invisible to hooks. GameplayStatics ApplyDamage on the ship does nothing to its hull (no error).
+  The interior (FrigateInside_DefaultScout) has no engine part and no engine fire effect: only pilot seat, turret, helm gun and life support effects, and its life
+  support pipe part reads Health 1.0 and MaxHealth 0.0 (same on the original Rustbucket). The one run where the spray did raise the hull (about 1 point a tenth of a
+  second) was on an interceptor shot down in play, so the game's own damage code had set the state; hand set damage does not recreate it. Unknown: what exactly the
+  spray looks for. extinguisher.lua only adds to a rise the game makes, so it does nothing when the game makes none; it is unverified and could be left out of the PR.
+  To find the cause: shoot a rival down for real, board it and spray with the tracer on the ship, or look at what the Fast interior (the one the blue interceptor
+  has, with an engine room) offers that DefaultScout lacks.
+- OPEN AND HOT, keep pinned: every interior family has to be accounted for, not only FrigateInside_DefaultScout. Mod designs map to: Starter (Rustbucket);
+  DefaultScout (Light Scout and all six Interceptors); Scout_Insides Cruiser, Breacher, Corvette, Assault, Raider, Marauder (one each); Capital (the six Heavies and the
+  Capital Ship); Strike (Strike Frigate, Vulture); Capital/ Dreadnought, Raider Dreadnought, Capital Marauder. The game has 26, and the map's own AI ships use Fast_Ai and
+  Strike_Ai. Take over, wreck damage, engine fire and extinguisher repair must be checked per family. On DefaultScout the repair parts are a helm gun part (100 of 100)
+  and a life support pipe (Health 1.0, Max 0.0), and the engine is driven by the interior event PartHealthChange_Engine(Health, currMaxHealth) into
+  HasEngineBecomeDamaged and the ABP_ShipEngine HealthChanged animation; calling the event by hand did not mark the engine damaged.
+- Interiors: every Interceptor the mod spawns uses FrigateInside_DefaultScout (the Rustbucket and scout layout, NOTES "Rival interiors"). The take over
+  ship we were chasing had a different interior (blue hull, the bridge in the middle with extra rooms). That points to the dedicated Fast interior, which
+  only the map's own AI interceptor uses (FrigateInside_Fast_Ai_C), so it is probably not any of the six mod designs. The Light, Solar and Star Interceptors are not it
+  (tested, all the scout style interior). Still open: find which hull and interior it was, then decide whether a rival interceptor can use that interior.
+- Wrecks board with an undamaged interior (2026-11-18, read in game after breaching three busted interceptors): the hull pawn read 0 with life support and
+  engine flagged destroyed, but the interior read `TotalShipHullHealth` 1.0 and all four of its `*Destroyed` flags false, so the engine shows 100 percent and there
+  is no alarm or fire. The interior is not driven by the pawn's hull; nothing in the mod copies the pawn's damage to a rival's interior. The test ships were busted by
+  writing the pawn, so this may be partly the test, but the 2026-11-18 Stray Dog report (a ship shot down in play, interior 100 percent) says real wrecks do the same.
+  Done in rivals.lua `wreckInterior` (called from `damageFxStep` before `shipDamageFx`): for a rival with a loaded interior, the pawn's hull fraction and its four flags are copied
+  to the interior, only ever adding damage, hull 0 only counted as dead once the crew's state is wreck (a ship reads 0 until it ticks), the ship you fly left alone, and a
+  property only written when it reads as the right type. `shipDamageFx` then lights the alarm and the effects. The same copy was applied by hand to six busted ships in the
+  running game and the mod's own fx step picked it up (hull, engine, turret, life support and helm gun all seen). Not run through the new code yet: it loads at the next launch.
+  The take over reset stays as it is. Still worth doing: shoot a rival down for real and board it.
+- Test method that worked: from bridge/dir_eval.lua, get the rivals state with `debug.getupvalue(require("rivalships").spawnShip, i)` (upvalue "S"),
+  clear crews (destroy ships and turrets, state gone, `S.nextSkirmish = math.huge`), destroy turrets found with FindAllOf("RaidSubNodeActor_Turret")
+  that are not the player's, stop the player's ship with `CharacterMovement:StopMovementImmediately()`, then spawn a fresh crew through
+  `rivalcrews.newCrew` plus `rivalships.spawnShip(pc, c, at)` (hullRow picks the design), snap it to the spot, and a few seconds later
+  (a ship reads hull 0 until it ticks) set hull 0 and the four `b*Destroyed` flags. Moving a docked ship does not work: the mod puts it back.
+- Probe crash rules (each one crashed the game this session): never scan component classes (TextBlock, ParticleSystem, Niagara) with FindAllOf; never
+  keep an object across ticks without checking it is valid; never call ServerFireProjectile on the ship pawn; never read a property that might not exist
+  and then call something on the result (a ship census reading `InteriorToPairTo` did it); and never read the extinguisher actors that
+  FindAllOf("Base_FireExtinguisher_C") lists (ammo, owner): that probe crashed the game on 2026-11-18, as the earlier watch on one did. Read the held weapon
+  through the pawn instead, and only its class name. A probe that crashes stays in bridge/dir_eval.lua and runs at
+  the next launch: move it away after any crash.
+- Still to do: engine fire and damage effects after take over, the extinguisher run, a turret seat use on a taken ship (it crashed once, untested since),
+  a Dreadnought (Heavy Frigate) take over, the pod breach animation (the original cutscene that slammed you into the side of the ship), pod sounds
+  recheck, and the interceptor with the middle bridge interior.

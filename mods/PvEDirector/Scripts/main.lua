@@ -788,6 +788,10 @@ local function onTick(ctx)
         if raid.space then
             ok, err = ppcall("shipboost", ShipSpeed.frame, ticker)
             if not ok and not raid.shipBoostFailed then raid.shipBoostFailed = true log("ship boost key failed: " .. tostring(err)) end
+            ok, err = ppcall("podguns", Space.podFrame, ticker)
+            if not ok and not raid.podGunsFailed then raid.podGunsFailed = true log("pod guns (per frame) failed: " .. tostring(err)) end
+            ok, err = ppcall("scoutcam", Space.cameraFrame, ticker)
+            if not ok and not raid.scoutCamFailed then raid.scoutCamFailed = true log("scout camera failed: " .. tostring(err)) end
         end
         ok, err = ppcall("deathscreen", DeathScreen.frame, ticker)
         if not ok and not raid.deathFailed then raid.deathFailed = true log("death screen failed: " .. tostring(err)) end

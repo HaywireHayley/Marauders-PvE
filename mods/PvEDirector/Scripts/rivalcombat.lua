@@ -1017,10 +1017,91 @@ local function checkStolen()
                 f:write(c.design and c.design.row or "")
                 f:close()
             end
+            -- What the game will go by for this ship (the interior's own pawn and row, or the hull's): logged so a test shows where a
+            -- taken ship turns back into its interior's ship. Class names only, nothing is read off the objects.
+            pcall(function()
+                local d = c.design
+                X.log(("[rivals] taken ship identity: %s, hull row %s (launches on %s), hull class %s, interior class %s"):format(
+                    tostring(c.shipName), tostring(d and d.row), tostring(d and (d.stand or d.row)),
+                    c.ship:GetClass():GetFName():ToString(), valid(c.inside) and c.inside:GetClass():GetFName():ToString() or "none"))
+            end)
             -- its key card, or a station airlock shuts you out once you step off (#311)
             local carded, err = pcall(require("space").cardForShip, c.inside, c.shipName, c.design and c.design.row)
             if not carded then X.log("key card for the taken ship: " .. tostring(err)) end
             S.playerShip, S.homeInside, S.playerShipMaxHull = c.ship, c.inside, c.maxHull
+            -- A ship you take over is yours in working order, as the live game's breach leaves it. One that had been shot down
+            -- (hull 0, life support destroyed) stayed "dead" to the game and to hullDamageFx while its interior read 100%:
+            -- put the hull and the systems back (what was found is logged; tester report 2026-11-18, the Stray Dog).
+            pcall(function()
+                local ship = c.ship
+                local before = ("hull %s of %s, life support %s, engine %s, turret %s, helm gun %s"):format(
+                    tostring(ship.MainHullHealth), tostring(c.maxHull), tostring(ship.bLifeSupportDestroyed),
+                    tostring(ship.bEngineDestroyed), tostring(ship.bTurretDestroyed), tostring(ship.bHelmGunDestroyed))
+                if (ship.MainHullHealth or 0) < (c.maxHull or 0) then ship.MainHullHealth = c.maxHull end
+                for _, flag in ipairs({ "bLifeSupportDestroyed", "bEngineDestroyed", "bTurretDestroyed", "bHelmGunDestroyed" }) do
+                    if ship[flag] == true then ship[flag] = false end
+                end
+                -- (S.hullSeen keeps what was lit while it was wrecked: the next update sees the hull whole, so it switches the smoke,
+                -- fire and damage animations off. Clearing it made the ship look pristine to that code, and they stayed on.)
+                -- The helm gun it was armed with is the rival's (equipped for its AI; fire did nothing from your seat, 2026-11-18). Dropped:
+                -- armShips then fits your ship a fresh bow gun the way it does for the starter ship, whose fire works.
+                if valid(c.gun) then
+                    pcall(function() c.gun:K2_DestroyActor() end)
+                end
+                c.gun = nil
+                -- A wreck's turrets were stopped (rivalships stillTurrets: tick off): back on, for the new owner.
+                for _, t in ipairs(c.turrets or {}) do
+                    if valid(t.actor) then t.actor:SetActorTickEnabled(true) end
+                end
+                -- The interior (what the HUD and the alarm read) kept the wreck's state: hull fraction low, "life support destroyed"
+                -- alarm and flames audio playing, while the hull said 100% (tester report 2026-11-18, Stray Dog, interceptors).
+                -- Put it back the way the live breach does and silence what the wreck had running.
+                pcall(function()
+                    local ins = c.inside
+                    if not valid(ins) then return end
+                    local old = ins.TotalShipHullHealth
+                    ins.TotalShipHullHealth = 1.0
+                    for _, f in ipairs({ "LifeSupportDestroyed", "EngineDestroyed", "TurretDestroyed", "HelmGunDestroyed" }) do
+                        if ins[f] == true then ins[f] = false end
+                    end
+                    pcall(function() ins:OnRep_ShipHullHealthChange(old or 0) end)
+                    for _, comp in ipairs({ "Audio_ShipAlarm", "Audio_LifeSupportFlames_Part1" }) do
+                        pcall(function() local a = ins[comp] if valid(a) then a:Stop() end end)
+                    end
+                end)
+                -- The helm click (ServerFireFrigate) fires SpawnedTurretArray[0] and nothing at all when the list is empty (read from the
+                -- game's code, 2026-11-18). fitTurrets swapped the hull's default turret for the crew's own but never listed it, so
+                -- a taken scout had an empty list: the click reached the ship and no shot came out. The crew's turrets go in the
+                -- list now (and nobody is left sitting at them: it also needs ControllerHere empty).
+                local listed, held, slots = {}, {}, {}
+                pcall(function()
+                    local arr = ship.SpawnedTurretArray
+                    for i = 1, #arr do
+                        local t = arr[i]
+                        if valid(t) then
+                            listed[t:GetAddress()] = true
+                            local h = t.ControllerHere
+                            if valid(h) and not (valid(S.pc) and h:GetAddress() == S.pc:GetAddress()) then
+                                held[#held + 1] = h:GetFName():ToString()
+                                t.ControllerHere = nil
+                            end
+                        else
+                            slots[#slots + 1] = i -- a destroyed turret the list still points at
+                        end
+                    end
+                    local added = 0
+                    for _, e in ipairs(c.turrets or {}) do
+                        if valid(e.actor) and not listed[e.actor:GetAddress()] then
+                            pcall(function() e.actor.ControllerHere = nil end)
+                            local slot = table.remove(slots, 1)
+                            if slot then arr[slot] = e.actor else arr[#arr + 1] = e.actor end
+                            added = added + 1
+                        end
+                    end
+                    held.added = added
+                end)
+                X.log("[rivals] ship taken over, found: " .. before .. "; helm turrets listed " .. tostring(held.added or "?") .. ", gunners cleared " .. #held)
+            end)
             S.home = { box = c.insideBox }
             -- Its turrets are the mod's (fitTurrets: the hull's own were destroyed), kept on the crew, not in the hull's
             -- SpawnedTurretArray: your gunner finds them here (#70: "mans 0 turret(s)" on a taken ship).

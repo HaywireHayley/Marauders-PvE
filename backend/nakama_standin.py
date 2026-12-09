@@ -695,7 +695,7 @@ def settle_ship(o):
     if "item" in out:
         log(f"ship back from the raid: {o['key']} kept as {out['key']}")
         return {**o, "key": out["key"], "value": out["item"]}
-    log(f"stolen ship saved as {out['row']}")
+    log(f"stolen ship saved as {out['row']} (the game wrote {o['value'][:80]!r})")
     return {**o, "value": re.sub(r"-[A-Za-z_]+_Ship-", f"-{out['row']}-", o["value"])}
 
 

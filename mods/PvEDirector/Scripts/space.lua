@@ -66,6 +66,51 @@ local function hidePodGuns(foot, pod)
     end
 end
 
+-- The scout's third person camera sits too far forward on the hull (tester report 2026-11-18, compared with the starter ship): its
+-- boom pivot is at the ship's centre, the starter's 50 units ahead of it, with a shorter arm. Moved back SCOUT_CAM_BACK on the
+-- ship, once per scout you fly (the pawn's boom is found by one scan when the pawn changes).
+local SCOUT_CAM_BACK = 150
+local camDone -- address of the pawn already adjusted
+function M.cameraFrame(pc)
+    local pawn = pc.Pawn
+    if not (raid and valid(pawn)) then return end
+    local addr = pawn:GetAddress()
+    if camDone == addr then return end
+    camDone = addr
+    if not pawn:GetClass():GetFName():ToString():find("Ship_ScoutFrigate01_Pawn", 1, true) then return end
+    -- The third person camera (CameraFP) hangs off the boom: its parent. (No FindAllOf over components: scans of that kind
+    -- have crashed the game.)
+    local boom
+    pcall(function()
+        local cam = pawn.CameraFP
+        if valid(cam) then boom = cam:GetAttachParent() end
+    end)
+    if not valid(boom) then
+        log("scout camera: boom not found, left as it is")
+        return
+    end
+    local r = boom.RelativeLocation
+    boom:K2_SetRelativeLocation({ X = r.X - SCOUT_CAM_BACK, Y = r.Y, Z = r.Z }, false, {}, true)
+    log(("scout camera moved %d units back on the hull"):format(SCOUT_CAM_BACK))
+end
+
+-- Every frame (main's onTick): the guns are hidden the moment the pod takes you, not at the next update (twice a second). The
+-- first frames of a flight showed your primary weapon for about a second (tester, 2026-11-18; the log had the guns "hid" a
+-- second after the pod appeared). Only the first POD_FRAME_SECONDS of a flight run per frame; the update's pass after that.
+local POD_FRAME_SECONDS = 3
+local podSeen -- { addr, pod = bool, since }
+function M.podFrame(pc)
+    local pawn = pc.Pawn
+    if not (raid and valid(pawn)) then return end
+    local addr = pawn:GetAddress()
+    if not podSeen or podSeen.addr ~= addr then
+        local name = pawn:GetClass():GetFName():ToString()
+        podSeen = { addr = addr, pod = name ~= "PlayerPawn_C" and (pawn.bADropPod == true or name:find("Pod", 1, true) ~= nil), since = os.clock() }
+    end
+    if not podSeen.pod or os.clock() - podSeen.since > POD_FRAME_SECONDS or not valid(raid.target) then return end
+    hidePodGuns(raid.target, pawn)
+end
+
 -- Space maps keep every raid location (Spaceport_01, Fortress_01...) and AI ship interiors as always-loaded
 -- sublevels away from where you fly. Their height fogs and unbound post-process volumes apply to the whole world,
 -- and UE4 draws only one height fog, whichever registered first: open space came out blue and murky (an AI frigate

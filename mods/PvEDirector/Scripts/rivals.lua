@@ -1537,6 +1537,30 @@ local function hullDamageFx(hull, maxHull)
     end
 end
 
+-- A rival's interior does not follow its hull: a ship shot down (hull 0, systems flagged on the pawn) boarded with its interior at 100 percent,
+-- no alarm, the engine whole (tester report 2026-11-18). So the pawn's damage is copied to the interior while it is loaded, and shipDamageFx
+-- below lights the alarm and effects from it. Only ever more damage, never less: a ship that really took damage inside keeps it. The ship you fly
+-- is left alone (a take over restores it, rivalcombat.lua checkStolen). A ship reads hull 0 until it ticks, so hull 0 only counts as dead once
+-- the crew's state says wreck. Properties are only written when they read as the right type: other interior classes name them differently.
+local INTERIOR_FLAGS = {
+    { "bLifeSupportDestroyed", "LifeSupportDestroyed" }, { "bEngineDestroyed", "EngineDestroyed" },
+    { "bTurretDestroyed", "TurretDestroyed" }, { "bHelmGunDestroyed", "HelmGunDestroyed" },
+}
+local function wreckInterior(c)
+    local ins, ship = c.inside, c.ship
+    if not (valid(ins) and valid(ship)) or ship == S.playerShip then return end
+    local hp = ship.MainHullHealth
+    if type(hp) ~= "number" then return end
+    local dead = hp <= 0 and c.state == "wreck"
+    if hp <= 0 and not dead then return end
+    local frac = dead and 0 or math.max(0, math.min(1, hp / math.max(1, c.maxHull or hp)))
+    local cur = ins.TotalShipHullHealth
+    if type(cur) == "number" and frac < cur - 0.001 then ins.TotalShipHullHealth = frac end
+    for _, f in ipairs(INTERIOR_FLAGS) do
+        if (dead or ship[f[1]] == true) and ins[f[2]] == false then ins[f[2]] = true end
+    end
+end
+
 local function damageFxStep()
     local ships = {}
     for _, c in ipairs(S.crews or {}) do
@@ -1548,7 +1572,10 @@ local function damageFxStep()
     pcall(shipDamageFx, S.homeInside)
     pcall(hullDamageFx, S.playerShip, S.playerShipMaxHull)
     for _, c in ipairs(S.crews) do
-        if c.inside then pcall(shipDamageFx, c.inside) end
+        if c.inside then
+            pcall(wreckInterior, c)
+            pcall(shipDamageFx, c.inside)
+        end
         if c.ship and c.ship ~= S.playerShip then pcall(hullDamageFx, c.ship, c.maxHull) end
     end
 end
