@@ -509,7 +509,21 @@ end
 -- World survey ---------------------------------------------------------------------------------------------------
 -- Interiors = navmesh volumes we can name; each gets entry points (station airlock buttons, arrival starts) and a
 -- space-side target to fly to (a station node's docking volume, or the AI frigate that owns that interior).
-local function survey(pc, shipActor)
+-- The first part of the survey (nav volumes, their names from anchors, airlocks and streaming volumes, team starts) reads
+-- only level geometry, which is the same every time a map loads: kept per map for the session as plain numbers and
+-- strings (#664: four FindAllOf walks, ~50 ms each, ~0.2 s of every raid's load). The rest holds this world's objects
+-- (frigates, docks) and is surveyed every time.
+local geometryCache = {}
+local function copyData(t)
+    if type(t) ~= "table" then return t end
+    local o = {}
+    for k, v in pairs(t) do o[k] = copyData(v) end
+    return o
+end
+local function surveyGeometry(pc)
+    local okMap, map = pcall(function() return pc:GetWorld():GetFName():ToString() end)
+    map = okMap and map or nil
+    if map and geometryCache[map] then return copyData(geometryCache[map]), map, true end
     local interiors = {}
     for _, v in ipairs(Census.all("NavMeshBoundsVolume", Census.FRESH)) do
         if valid(v) and not v:GetFName():ToString():find("Rivals", 1, true) then
@@ -569,6 +583,17 @@ local function survey(pc, shipActor)
             if it then table.insert(it.entries, s:K2_GetActorLocation()) end
         end
     end
+    if map and #interiors > 0 then geometryCache[map] = copyData(interiors) end
+    return interiors, map
+end
+
+local function survey(pc, shipActor)
+    local interiors, map, kept = surveyGeometry(pc)
+    local function interiorAt(l, margin)
+        for _, it in ipairs(interiors) do if inBox(it.box, l, margin) then return it end end
+    end
+    local function key5(s) return s:lower():gsub("^node_", ""):gsub("[^a-z]", ""):sub(1, 5) end
+    X.log(("[rivals] survey geometry: %s"):format((kept and "kept for " or "scanned for ") .. (map or "?")))
     -- AI frigate interiors: the big pirate ships; their space-side target is the frigate itself.
     for _, ins in ipairs(Census.all("RaidSpaceshipInside", Census.FRESH)) do
         if valid(ins) and ins.IsAnAIShip and valid(ins.SpaceshipToPairTo) then
