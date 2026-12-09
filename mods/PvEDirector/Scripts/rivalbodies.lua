@@ -34,7 +34,17 @@ end
 -- (main.lua, every 0.5 s once the lobby has been up a while), so the raid finds them in memory. Loaded meshes are
 -- rooted, as gearCatalog roots them, and female.lua caches its versions, so gearCatalog then takes milliseconds.
 local preQueue -- nil: not started; a list with .i: in progress; false: done
+local PRELOAD_BUDGET, PRELOAD_MAX = 0.008, 4 -- per call: stop after 8 ms or 4 loads, whichever comes first
+local preloadOne
 function M.preload()
+    local t0 = os.clock()
+    for _ = 1, PRELOAD_MAX do
+        if preloadOne() then return true end
+        if os.clock() - t0 >= PRELOAD_BUDGET then break end
+    end
+    return false
+end
+function preloadOne()
     if preQueue == false then return true end
     if not preQueue then
         preQueue = { i = 0, t0 = os.clock() }
