@@ -1,7 +1,7 @@
 # Testing and probing the running game
 
 How the maintainers test changes and read things out of the running game, so contributors can reproduce findings. The
-setup is in [README.md](../README.md#setup). Use a throwaway save for tests, and put the game folder back to stock when
+setup is in [README.md](../README.md). Use a throwaway save for tests, and put the game folder back to stock when
 you're done: `powershell -NoProfile -File scripts\mode.ps1 online`.
 
 ## Start and stop
