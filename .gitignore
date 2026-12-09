@@ -74,6 +74,7 @@ native/*.dll
 # the two DLLs the mod needs at runtime are kept so contributors don't need a compiler
 !native/pvenet.dll
 !native/pvepatch.dll
+!native/pvefast.dll
 __pycache__/
 *.pyc
 
