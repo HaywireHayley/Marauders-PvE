@@ -57,6 +57,7 @@ local function gunItem(gun)
 end
 
 -- Returns whether the overlay exists (the match HUD itself can appear a moment after the pawn).
+local HUD_WAIT = 3 -- seconds to wait for the game's own overlay before making ours (#680)
 local function ensureHud(pc)
     local hud = pc.MyHUD
     if not (valid(hud) and hud:GetClass():GetFName():ToString() == "MatchHUD_C") then return false end
@@ -78,6 +79,12 @@ local function ensureHud(pc)
         end
         return true
     end
+    -- #680: the game builds its own overlay about 0.6 s after the match HUD, and building it spawns weapon actors for
+    -- the guns already in your Prim/Sec/Pistol slots. Fed into ours before that, every gun was spawned twice (two
+    -- actors with the item's id: 2 cycled through the copies, attachments landed on the one you weren't holding).
+    -- So wait for the game's own; only if it hasn't come after HUD_WAIT s, make ours as before.
+    raid.hudSeenAt = raid.hudSeenAt or os.clock()
+    if os.clock() - raid.hudSeenAt < HUD_WAIT then return false end
     local overlay = lib("/Script/UMG.Default__WidgetBlueprintLibrary"):Create(pc,
         lib("/SIGISPlugin/Widgets/HUD/SIGIS_HUDOverlay.SIGIS_HUDOverlay_C"), pc)
     if not valid(overlay) then log("couldn't create the SIGIS HUD overlay") return false end
