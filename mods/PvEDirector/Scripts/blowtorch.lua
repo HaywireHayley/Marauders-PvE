@@ -50,7 +50,10 @@ local HULL_PER_SECOND = 25 -- hull points a second once the parts are whole (575
 -- gun's own SIGIS item's StackAmount (what the player's charge really is) and on CurrentAmmoInClip, which follows it.
 -- Fractions carry over, so the rate is exact. Untested in game for the extinguisher (its class name is a guess: anything
 -- with "Extinguish" in it).
-local TOOL_CHARGE = 3
+local TOOL_CHARGE = 3 -- the torch
+-- The fire extinguisher empties in the game's own time (a bottle is about 6 s): its heal is extinguisher.lua's HULL_PER_SECOND of
+-- spray (144 a bottle, the guides' 25% of a Rustbucket), so the bottle needs no extra length (user, 2026-12-09)
+local EXTINGUISHER_CHARGE = 1
 local TOOLS = { "BlowTorch", "Extinguish" }
 
 function P.init(ctx) X = ctx end
@@ -285,14 +288,14 @@ local function toolItem(gun)
 end
 
 -- Puts back (1 - 1/TOOL_CHARGE) of what the tool in your hands spent since the last call.
-local function stretch(s, gun)
+local function stretch(s, gun, kind)
     local addr = gun:GetAddress()
     local t = s.tool
     if not t or t.addr ~= addr then
         t = { addr = addr, item = toolItem(gun), carry = 0 }
         s.tool = t
     end
-    local keep = 1 - 1 / TOOL_CHARGE
+    local keep = 1 - 1 / (kind == "Extinguish" and EXTINGUISHER_CHARGE or TOOL_CHARGE)
     local item = t.item
     local stack = X.valid(item) and item.StackAmount or nil
     if type(stack) == "number" and type(t.stack) == "number" and stack < t.stack then
@@ -334,7 +337,7 @@ function P.frame(pc)
         local addr = gun:GetAddress()
         if s.toolAddr ~= addr then s.toolAddr = addr s.toolKind = isTool(gun) or false end
         tool = s.toolKind or nil
-        if tool then pcall(stretch, s, gun) end
+        if tool then pcall(stretch, s, gun, tool) end
     else
         s.toolAddr = nil
     end
