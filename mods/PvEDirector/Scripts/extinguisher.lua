@@ -36,29 +36,32 @@ local function nameOf(o)
 end
 
 -- Where the extinguisher is sprayed to mend the hull, kept for as long as you stay aboard the same interior: the engine's repair
--- area. The substitute interiors (an Interceptor's is the Default Scout one) have no such area (2026-12-09: only SkeletalMesh_Engine
--- and its sound by those names, and nothing healed), so there it is any of the ship's repairable parts (the engine, life support,
--- turret and helm gun parts), the ones the game's own repair works on.
+-- area where the interior has one. The substitute interiors (an Interceptor's is the Default Scout one) have none (2026-12-09:
+-- nothing healed there), so it is the engine block itself, SkeletalMesh_Engine, which every interior has (the game's own
+-- SetEngineAnimationBasedOnHealth drives it), and the life support pipe that sits in the engine room (confirmed healing, same day).
+-- The helm gun and turret parts are not spots: spraying the helm does not mend the hull.
 local function repairSpots(s, inside)
     local key = tostring(inside:GetAddress())
     if s.areaOf ~= key or (s.spots and s.spots[1] and not X.valid(s.spots[1])) then
         s.areaOf, s.spots = key, {}
         pcall(function()
             local all = inside:K2_GetComponentsByClass(X.lib("/Script/Engine.SceneComponent"))
+            local mesh
             for i = 1, #all do
                 local c = all[i]:get()
-                if X.valid(c) and nameOf(c) == "ShipEngineRepairInteractArea" then s.spots = { c } break end
+                if X.valid(c) then
+                    local n = nameOf(c)
+                    if n == "ShipEngineRepairInteractArea" then s.spots = { c } return end
+                    if n == "SkeletalMesh_Engine" then mesh = c end
+                end
+            end
+            if mesh then s.spots[1] = mesh end
+            local parts = inside:K2_GetComponentsByClass(X.lib("/Script/RaidGame.RaidUseableFrigatePartComponent"))
+            for i = 1, #parts do
+                local c = parts[i]:get()
+                if X.valid(c) and nameOf(c):find("LifeSupport", 1, true) then s.spots[#s.spots + 1] = c end
             end
         end)
-        if #s.spots == 0 then
-            pcall(function()
-                local parts = inside:K2_GetComponentsByClass(X.lib("/Script/RaidGame.RaidUseableFrigatePartComponent"))
-                for i = 1, #parts do
-                    local c = parts[i]:get()
-                    if X.valid(c) then s.spots[#s.spots + 1] = c end
-                end
-            end)
-        end
     end
     return s.spots
 end
