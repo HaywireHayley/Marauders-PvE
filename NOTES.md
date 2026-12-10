@@ -6397,7 +6397,7 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   boarding a rival's interior (should be appended by the notify), co-op joiners. Left as is: levelprops' two one-time
   passes (three ~45 ms scans at 4 s and 30 s into a raid) and rivals newMap at raid start.
 
-## Fire extinguisher hull repair and a taken ship's key card (2026-11-25; NOT tested in game)
+## Fire extinguisher hull repair and a taken ship's key card (2026-11-25; tested in game 2026-12-09, see "Ship damage, repair and keeping a taken ship" below)
 Reported by the user: the extinguisher (the real ship repair tool; the torch's hull repair from #70 was a stopgap) healed at the wrong
 rate and not at all on a ship you took over, and players lost the taken ship's key card after going through an airlock.
 - Where it came from: an `extinguisher.lua` had sat in the install since 2026-11-19 (and in `git stash` "pod-and-breaching-fix wip"),
@@ -6415,6 +6415,8 @@ rate and not at all on a ship you took over, and players lost the taken ship's k
   With the 3x charge a bottle gives 432 points, not 144: `HULL_PER_SECOND` is the knob.
 - Not verified: that the charge drop really shows each spray on the extinguisher's item (the torch's does), that the engine area is
   where the game's own repair is aimed, the rate by feel, a Heavy or other taken ship that borrows another interior.
+  (2026-12-09: the charge drop does show each spray, the rate is about 20 percent of a 700 hull a bottle, and the engine block, not an
+  area, is the target on Starter and DefaultScout interiors. Those lines are in the new section below.)
 - Key card (space.lua, #311 and #410): `cardForShip` (you take the helm) used to return early when you already carried the card
   (taken off a crew body, #410), leaving the old ship's card in the KeyCard slot, which is the one the airlock reads. It now
   puts the card in the slot (removes the old one, adds the taken one's). `guardKeyCard` now marks that card as the one to keep: if the
@@ -6436,12 +6438,13 @@ rate and not at all on a ship you took over, and players lost the taken ship's k
   the shell arc, the reticle is left alone).
 - Take over also resets the interior: `TotalShipHullHealth` to 1, the four `*Destroyed` flags cleared, `OnRep_ShipHullHealthChange`, and the alarm and
   life support flame audio stopped. The alarm stops and the gauge reads 100 percent. Not fixed yet: the engine fire and other damage effects stay lit
-  (the hull emitters P_EngineDamage and so on, the `DamageEffects_*` calls and `Frigate_Damage_*` anims). The interceptor hull has none of the scout's
-  P_* properties under those names, and reading a property that does not exist returns a UObject, so the names need a safe class level read.
+  (the hull emitters P_EngineDamage and so on, the `DamageEffects_*` calls and `Frigate_Damage_*` anims). (Corrected 2026-12-09: the
+  engine fire, flames and gauge are driven by the interior's `ShipHullHealthChangeEvent` once the life support pipe is set, not by hull emitter
+  properties; see "Ship damage, repair and keeping a taken ship" below.)
 - Scout camera: `CameraFP` hangs off `CameraFPBoom` (a spring arm on the collision cylinder). On a scout the boom sits at the ship centre with arm 650,
   which put the view too far forward. `space.lua cameraFrame` moves that boom 150 units back, once per pawn, found through `CameraFP:GetAttachParent()`
   with no scan ("scout camera moved 150 units back on the hull"). Checked live, feels right.
-- Fire extinguisher: this section's first version (topping up the game's own rise to 144 points) is superseded by extinguisher.lua as it is now (see the extinguisher section above: the mod raises the hull itself, 24 a second, on any ship you are aboard).
+- Fire extinguisher: this section's first version (topping up the game's own rise to 144 points) is superseded by extinguisher.lua as it is now (see the extinguisher section above: the mod raises the hull itself, 24 a second, on any ship you are aboard). The 2026-11-18 note below that nothing moved on a taken rival is resolved: DefaultScout has no repair area but has an engine block, which is now the target.
 - Extinguisher test on a taken rival, 2026-11-18 (no result, kept honest here): sprayed fresh bottles at the engine of a taken Marauder Interceptor (hull and every
   state set by hand, then also the pawn owner set to the player's controller, then the full wrecked state with alarm): nothing moved, hull stayed where it was. A trace
   of the spray showed only the tool's own BurstStartFireEvent and BurstStopedFireEvent (RaidWeapon_Instant hit RPCs never run offline); the ship and its interior got
@@ -6485,6 +6488,44 @@ rate and not at all on a ship you took over, and players lost the taken ship's k
 - Still to do: engine fire and damage effects after take over, the extinguisher run, a turret seat use on a taken ship (it crashed once, untested since),
   a Dreadnought (Heavy Frigate) take over, the pod breach animation (the original cutscene that slammed you into the side of the ship), pod sounds
   recheck, and the interceptor with the middle bridge interior.
+## Ship damage, repair and keeping a taken ship (2026-12-09; tested in game unless marked)
+Charts and tables: [docs/internals/SHIP_DAMAGE_AND_REPAIR.md](docs/internals/SHIP_DAMAGE_AND_REPAIR.md) and
+[docs/internals/KEEPING_A_SHIP.md](docs/internals/KEEPING_A_SHIP.md). One session of live testing on a taken Galaxy Interceptor.
+Each entry below is its own issue so it can be listed on its own.
+- **Mantle and step height (own entry).** `features.lua CLIMB_HEIGHT` is back to 1, the game's own. The raised value let you walk
+  onto boxes and railings. Tested.
+- **Engine gauge and fire on wrecks.** The interior's `ShipHullHealthChangeEvent(OldAmount, NewAmount)` takes the hull as a share
+  from 0 to 1. Given points it drew 52,500 percent. Fired with a share after the pipe is set, it drives the engine gauge, the
+  animation, the life support flames and the broken part sound (bytecode, ubergraph 16596 to 13734). `R.setPipe` does the pipe and
+  the event; a wreck gets 0, a take over gets 1. Not confirmed in game after the relaunch. The earlier note that the interceptor
+  hull lacks the scout's `P_*` properties was wrong: the effects come from the interior, not from hull properties.
+- **Extinguisher.** It heals the hull at 24 points a second while the charge is dropping and the aim is at a repair spot. One
+  bottle is about 6 s and 144 points (the guides: 25 percent of a Rustbucket's 575). On a 700 hull Interceptor that is about 20.6
+  percent, and the tester saw about 20. The Starter and DefaultScout interiors have no `ShipEngineRepairInteractArea` but do have
+  `SkeletalMesh_Engine`, so the engine block is the target when the area is missing. The event gets whole percents, or the engine
+  display shows decimals. The bottle empties in the game's own time (`EXTINGUISHER_CHARGE` 1, the torch keeps `TOOL_CHARGE` 3).
+- **Tool ammo bar sawing.** The charge stretch ran every 0.1 s, so the bar fell, jumped back and fell again. It now runs every frame.
+- **Key card with no id.** A rival's interior has an empty `KeyCardUUID`, so the taken ship's card read `Name!!Row` and the
+  details were blank. `shipCardAtt` gives the interior an eight digit id and every card made for it uses it. Airlocks accept it.
+- **Debris thrown too far.** `spacefx.lua explode` had lost its `FindFirstOf("World")` lookup, so a field read empty and the
+  debris flew off. Put back as first written. Tested.
+- **Pod flight stutter.** `census.lua` watches `RaidWeapon`, and the pod's gun hiding uses that list instead of scanning every
+  weapon four times a flight. Not confirmed in game.
+- **Bottomless mags lag.** With the F9 toggle on and a ship's turret in hand, the frame searched every inventory item once a
+  second, about 60 ms a scan. After three misses it looks every 20 s. Tested by the profiler and the tester.
+- **God mode left ships immune.** It sets `bCanBeDamaged` false on whatever you control and the ship kept it when you left. It
+  now goes back on the pawn you leave.
+- **F9 Extract now lost the ship.** It calls the plain `Client_GetOutWithLoot`, which saves no ship item, and the hook told the
+  stand in the ship was lost. The hook now writes `ship_keep.txt` while F9 extract runs, and `keep_ship` puts the ship back.
+- **A taken ship saved as the wrong ship.** The game saves from the interior, and Interceptors borrow the Light Scout interior, so a
+  taken Galaxy Interceptor came home as a Light Scout named "The Deliverance". `settle_ship` writes the hull's row and the name the
+  mod showed (line two of `ship_stolen.txt`). The hangar shows the game's own copy until the next login. Weapons: the item has no
+  weapon field we know how to write, so the hangar shows the stock turret of the row. Not resolved.
+- **Test lessons.** The running game uses its own launch time copy of the scripts (`RaidGame/Binaries/Win64/Mods/PvEDirector/Scripts`).
+  Writes to the install apply at the next launch, and `package.searchpath` in a live probe loads that stale copy. To swap a module
+  live use `dofile` on the install path, run its `init` and `setRaid` with the old module's upvalues, and replace the old function.
+  A test crew with its whole crew dead and the hull at 0 is dropped as `gone`, not made a wreck: keep one member alive.
+
 ## Loot found in a raid survives a crash (#663, 2026-12-08; tested in game)
 - raidfound.lua (called first thing in raidsummary.frame, whether RAID_SUMMARY is on or not) takes a baseline
   inventory snapshot 5 s into the raid, then every 30 s writes the rows of items whose GUID wasn't in the baseline to
