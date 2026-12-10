@@ -7,9 +7,9 @@
 its own GitHub release (tag public-test-<build>): never replace a published zip.
 
 Only what a player's game needs goes in (an allow-list, so new dev files stay out by default): the launcher, the
-stand-in backend with an anonymous starting account, the two mods, the two native DLLs, UE4SS, the art, the switch
+stand-in backend with an anonymous starting account, the two mods, the native DLLs, UE4SS, the art, the switch
 scripts, and the installer, README and default settings from this folder. No notes, probes, tests, captures, dumps,
-backups, saves or logs. Rebuild native/pvenet.dll and native/pvepatch.dll first if their sources changed.
+backups, saves or logs. Rebuild native/pvenet.dll, native/pvepatch.dll and native/pvefast.dll first if their sources changed.
 
 What to upload (uploads over ~10 MB failed from the maintainer's connection, 2026-11-19, so every file is kept under
 PART_MAX): MaraudersOffline-<build>.zip, the build without its two big dependencies (the one the launcher's updater
@@ -53,6 +53,7 @@ FILES = [  # (from, to), relative to the dev tree and the release
     ("scripts/videosettings.py", "scripts/videosettings.py"),
     ("native/pvenet.dll", "native/pvenet.dll"),
     ("native/pvepatch.dll", "native/pvepatch.dll"),
+    ("native/pvefast.dll", "native/pvefast.dll"),  # Rust helper (#664): census counts, bot aim; the mod falls back without it
     ("config/UE4SS-settings.ini", "config/UE4SS-settings.ini"),
     ("config/raid_conditions.txt", "config/raid_conditions.txt"),  # the raid conditions (#78, conditions.lua)
     ("config/kits.json", "config/kits.json"),  # the launcher's Kits presets (#385, saves.py kits)

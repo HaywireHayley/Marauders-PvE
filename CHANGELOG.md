@@ -2,6 +2,47 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 10 Dec 2026, build 61 (`public-test-20261210.61`)
+
+The fix for cash and levels lost to F9's Zero to Hero skip, one copy of each gun in raids, spork's ship, repair and
+pod breach fixes, shorter raid loads, and a VR option to hide the first-person mask. On build 1 of 17 Nov or later,
+the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Cash, XP and level lost after F9 "Skip Zero to Hero step" in a raid (#677, PR #678):** in a raid the game doesn't
+  hold your profile, so the skip's hand-in saved "zero plus the step's reward" over your real cash, XP and skill
+  points. One player went from 4.7 million to 32,000 cash, another from their level down to 3. The skip now only works
+  in the lobby, and the backend ignores any drop in cash, XP or skill points written during a raid. If it happened to
+  you: launcher > your save > **Give items or cash** sets your Cash and Player level back.
+- **Two copies of every gun in raids (#680, PR #681, found by spork):** the game spawned your loadout's guns a second
+  time, so 2 cycled through the copies and attachments changed in a raid went on the copy you weren't holding. The
+  loadout now goes in a few seconds later and each gun spawns once.
+- **Ships, repair and pod breaching (PR #683, from #674 and #675, thanks spork):** a taken ship comes home as the ship
+  you flew, with its name (#434); a taken ship's key cards work in airlocks; fire extinguishers repair the hull (about
+  a fifth of an Interceptor's hull per bottle) and empty in the game's own time; F9 Extract now keeps the ship you came
+  in or took; God mode no longer leaves the ship you got out of unable to take damage; debris from blasts stays close;
+  the pod breach cinematic plays, and breaching your own ship lands you on a floor; hull damage effects show at the
+  right strength; and the hitches at the first pod flight, at a breach and with Bottomless mags on are gone. Step
+  height is back to the game's own (1): 1.5 let you walk onto boxes and railings (F10 > Features still sets it).
+- **Shorter raid loads (#664, PRs #668, #669, #670, #672):** from the second raid of a session, the freeze as a raid
+  starts went from about 5 s to under half a second in our test, and boarding came 12 s after the load instead of 26.
+  The mod's object searches skip the work when nothing changed, through a new native helper (`pvefast.dll`), which
+  also does the soldiers' aim reads and writes.
+- **Loot kept after a crash (#663, PR #667):** if the game crashes or is closed mid-raid, the items you picked up in that
+  raid go to the gift box at your next login, at the item's default stack and condition. The gear you brought in
+  already came back (#49).
+- **VR: hide the first-person mask (#679, PR #682):** F10 > Features > **First-person mask** = 0 hides the mask frame
+  the camera sits in, for playing in VR through UEVR.
+- Docs (PRs #671, #676): the research log is split into one file per system under docs/notes/, with summaries of what
+  the issue threads settled.
+
+Tested in game (Space_Alpha, throwaway saves): F9's Zero to Hero skip refused in a raid; the raw hand-in reproduced
+the XP reset in a raid and added XP in the lobby; a three-gun loadout gave six gun actors before the change and three
+after (two raids); the mask hidden at 0 and shown at 1. spork tested the ship and pod items in their PRs; here they
+were only smoke-tested (three raids and F9 Extract now). Not tested in game: the backend's in-raid guard (tested by
+replaying the report's numbers), the mask under UEVR itself, loot recovery after a real crash, and land raids.
+
 ## Public test, 6 Dec 2026, build 60 (`public-test-20261206.60`)
 
 The mod's messages now show on screen. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one
