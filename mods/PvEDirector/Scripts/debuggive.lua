@@ -79,10 +79,34 @@ local function valid(o)
     return ok and v
 end
 
-local function findItem(gun)
+-- The gun's item: first among the player's own items (the inventory component's StashedItems, equipped guns included: a look
+-- through a few dozen reads), kept by GUID so switching back to a gun costs nothing. Only a gun not found there (its first look)
+-- falls back to FindAllOf, which walks every object in the world: 53 ms a time, one at every weapon switch (profile, 2026-12-10
+-- 21:28, "mags" max 55 ms with one scan in the window), the hitch with the toggle on.
+local byGuid = {}
+local function inventoryItem(guid)
+    local c = byGuid[guid]
+    if valid(c) then return c end
+    local inv = require("player").inventory()
+    if not valid(inv) then return nil end
+    local found
+    pcall(function()
+        inv.StashedItems:ForEach(function(_, e)
+            local it = e:get()
+            if not found and valid(it) and it.UniqueItemGUID:ToString() == guid then found = it end
+        end)
+    end)
+    byGuid[guid] = found
+    return found
+end
+
+local function findItem(gun, deep)
     local guid = gun.UUIDSIGIS:ToString()
-    for _, it in ipairs(FindAllOf("SIGISInventoryItem") or {}) do
-        if valid(it) and it.UniqueItemGUID:ToString() == guid then return it end
+    if guid == "" or guid == "None" then return nil end -- no item to find
+    local it = inventoryItem(guid)
+    if it or not deep then return it end
+    for _, o in ipairs(FindAllOf("SIGISInventoryItem") or {}) do
+        if valid(o) and o.UniqueItemGUID:ToString() == guid then byGuid[guid] = o return o end
     end
     return nil
 end
@@ -96,12 +120,12 @@ function G.frame(pc)
     if not valid(gun) then last = {} return end
     local addr = gun:GetAddress()
     if last.addr ~= addr then -- a different gun: find its item once, then count from what it holds now
-        last = { addr = addr, item = findItem(gun), at = os.clock() }
+        last = { addr = addr, item = findItem(gun, true), at = os.clock() }
     elseif not valid(last.item) and os.clock() - last.at > (last.misses and last.misses >= 3 and 20 or 1) then
         -- A gun with no SIGIS item (a ship's turret, when you fly one) was searched for every second, a 60 ms scan of every item each
         -- time: the space lag with bottomless mags on (2026-12-09). Three misses in a row and it is looked for only every 20 s.
         local misses = last.misses or 0
-        last.item, last.at = findItem(gun), os.clock()
+        last.item, last.at = findItem(gun, false), os.clock() -- (the world scan was this one's, every 20 s)
         last.misses = valid(last.item) and 0 or misses + 1
     end
     local clip = gun.CurrentAmmoInClip
@@ -124,7 +148,7 @@ function G.actions()
           help = "Guns never run dry: every shot is put back", when = inRaid, unusable = "In a raid, on foot",
           run = function()
               bottomless = not bottomless
-              last = {}
+              last, byGuid = {}, {}
               return bottomless and "Bottomless mags on" or "Bottomless mags off"
           end },
         { id = "gunpick", label = function() return ("Gun: %s   (click for the next one)"):format(GUNS[gi][2]) end,

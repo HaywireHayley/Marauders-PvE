@@ -59,14 +59,15 @@ flowchart TD
 - The pod's animation Blueprint (`AnimBP_DropPod01`) is not in the dump, and the offline audit says it calls `IsServer` without
   saying which way it goes. If the pod's breach pose does not show after this, that is the next thing to read. (Not confirmed)
 
-## Known problem: breaching your own ship (Tested, not fixed)
+## Breaching your own ship (found in game 2026-12-10; the fix is Not confirmed)
 
 The pod will breach your own rustbucket. The game's breach then puts the body at one of the home interior's own breach points, which for
 the Starter interior is in the top corner of the interior's box, inside the hull shell (read live: ceiling 20 units above, a wall 10
 units away, floor 98 below). The pod exit check finds no floor there and moves you 20 units to the top of that gap, so you walk in
 a crevice and are not in a room. Rival ships do not have this: the mod brings you in at a floor of their interior (breachInto). The
-void rescue's own spot for the home interior (`breachLanding(S.homeInside)`) was a real floor. Likely fix: when the pod's target is
-your own ship, use that spot. The merchant breach logged the same "no floor under you, moved to the floor" line but landed you fine.
+void rescue's own spot for the home interior (`breachLanding(S.homeInside)`) was a real floor. The fix (`intoHome`, rivalcombat.lua): when
+the pod's target is your own ship (`S.breachOwnAt`, set in `breachMovie`), the exit check puts you on that spot instead of running
+`podExitCheck`. Logs "you breached your own ship: out of the pod at ..., put on its floor at ...". The merchant breach logged the same "no floor under you, moved to the floor" line but landed you fine.
 
 ## Switches
 

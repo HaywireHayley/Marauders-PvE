@@ -829,6 +829,24 @@ local function podExitCheck(foot)
     if parked then afterPod(foot) end
 end
 
+-- Just out of a pod that breached your own ship. The game puts the body at one of the interior's own breach points, and the
+-- Starter's is in the top corner of its box, in the hull shell (2026-12-10: ceiling 20 above, a wall 10 away); podExitCheck then
+-- took the top of that gap for a floor. A rival's ship has breachInto for this; your own gets the void rescue's floor, which
+-- was a real one there.
+local function intoHome(foot)
+    local ok, spot = pcall(breachLanding, S.homeInside)
+    if not (ok and spot) then
+        local e = entryPoints(S.homeInside)[1]
+        spot = e and { X = e.X, Y = e.Y, Z = e.Z + 100 } or nil
+    end
+    if not spot then return podExitCheck(foot) end
+    local l = foot:K2_GetActorLocation()
+    Out.call(foot, "K2_SetActorLocation", spot, false, {}, true)
+    afterPod(foot)
+    X.log(("[rivals] you breached your own ship: out of the pod at %.0f,%.0f,%.0f, put on its floor at %.0f,%.0f,%.0f")
+        :format(l.X, l.Y, l.Z, spot.X, spot.Y, spot.Z))
+end
+
 -- force: the pod is at the hull (or already gone), so with no navmesh yet you come in at a dock start (made to be stood
 -- at) rather than not at all. Returns whether you're in.
 local function breachInto(c, force)
@@ -970,6 +988,7 @@ local function breachMovie(pawn, now)
         X.log("[rivals] breach cinematic: the pod is breaching but names no target")
         return
     end
+    if valid(S.playerShip) and target:GetAddress() == S.playerShip:GetAddress() then S.breachOwnAt = now end
     local id, how
     for _, c in ipairs(S.crews) do
         if c.design and valid(c.ship) and c.ship:GetAddress() == target:GetAddress() then
@@ -1032,7 +1051,9 @@ local function playerBoarding(now)
         if S.podSeen and now - S.podSeen >= CFG.POD_EXIT_CHECK and now - S.podSeen < CFG.VOID_BOARD_RECENT
             and math.abs(l.X) + math.abs(l.Y) + math.abs(l.Z) > CFG.VOID_NEAR then -- (in the void: rescueFromVoid's)
             S.podSeen, S.podAt = nil, nil
-            local ok, err = pcall(podExitCheck, pawn)
+            local own = S.breachOwnAt and now - S.breachOwnAt < CFG.VOID_BOARD_RECENT * 2 and valid(S.homeInside)
+            S.breachOwnAt = nil
+            local ok, err = pcall(own and intoHome or podExitCheck, pawn)
             if not ok then X.log("[rivals] pod exit check: " .. tostring(err)) end
         end
         return
