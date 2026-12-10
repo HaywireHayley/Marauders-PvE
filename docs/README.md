@@ -1,7 +1,7 @@
 # Docs
 
-Reference material that sits next to the code. The research log with the reasoning and the dead ends stays in
-[NOTES.md](../NOTES.md).
+Everything the project has learned, next to the code. The research log, with the reasoning, measurements and dead ends,
+is in [notes/](notes/README.md), one file per system.
 
 ## Start here (state of the project)
 
@@ -13,12 +13,13 @@ Much of what was learned lives in issue threads. These pages pull it together, s
 | [DECISIONS.md](DECISIONS.md) | Choices made in issue threads and why, rejected options, the co-op/server options, the wishlist. |
 | [GRAPHICS.md](GRAPHICS.md) | DX12, upscaling (TAAU, sharpen), OptiScaler, ReShade, Special K: what was tested and what to tell players. |
 | [LINUX.md](LINUX.md) | Linux, Steam Deck and Proton: how it starts, the UE4SS fix, what's verified, collecting logs. |
+| [notes/](notes/README.md) | The research log, one file per system: every finding with its reasoning, measurements and dead ends (it used to be NOTES.md). |
 
 ## internals/
 
 How the game works inside, read out of the running game: chains of calls with flowcharts, number tables, what is still
 unknown. Each file tags its facts by source: measured live, read from Blueprint bytecode, hooked, or a marked guess.
-A reference here is for a chain or a table too big for a NOTES.md section, written so the next person does not have to
+A reference here is for a chain or a table too big for a research-log section, written so the next person does not have to
 probe the same system again.
 
 | File | What it covers |
@@ -62,6 +63,6 @@ Two older references still sit at the top of the repo, written by the maintainer
 want that.
 
 Adding one: give it its own file in `internals/` when a finding needs a diagram or a table, tag each fact with its
-source, add it to the table above and link it from the NOTES.md section that explains why. Game files, decompiled
+source, add it to the table above and link it from the research-log section in `notes/` that explains why. Game files, decompiled
 output, bytecode dumps and the pak key never go in here (see CONTRIBUTING.md); describe what was found instead of
 pasting the dump.

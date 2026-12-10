@@ -1,7 +1,7 @@
 # Linux, Steam Deck and Proton
 
 How the mod starts on Linux, what has been verified, and how to collect logs. Issues: #127 (design), #161 (Proton
-start, closed 2026-12-02 by #624). Details: NOTES.md, "Linux / Steam Deck via Proton", "Linux launch log, first Proton
+start, closed 2026-12-02 by #624). Details: [notes/linux.md](notes/linux.md), "Linux / Steam Deck via Proton", "Linux launch log, first Proton
 reports" and "Linux: the steamclient64 message box found in the exe".
 
 ## How it starts

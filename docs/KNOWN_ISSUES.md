@@ -1,7 +1,7 @@
 # Known issues and open investigations
 
 Open problems, with what has already been learned, so a new session doesn't start from zero. The issue is the place
-for new reports. When one is fixed, delete its row here and add a dated section to NOTES.md. Last reviewed 2026-12-10,
+for new reports. When one is fixed, delete its row here and add a dated section to the research log ([notes/README.md](notes/README.md)). Last reviewed 2026-12-10,
 from issues and PRs updated since 2026-11-10.
 
 ## Inventory and saves

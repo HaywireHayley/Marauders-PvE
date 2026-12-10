@@ -1,7 +1,7 @@
 # Graphics: DX12, upscaling, injectors
 
 What has been tested for rendering and image quality, and what to tell players who ask. The full test notes are in
-NOTES.md, "Upscaling: TAAU, sharpen, render scale, motion blur" (2026-12-05). Issues: #628 (open: upscaling and
+[notes/performance.md](notes/performance.md), "Upscaling: TAAU, sharpen, render scale, motion blur" (2026-12-05). Issues: #628 (open: upscaling and
 micro-stutter), #648 (DX12 launcher option, closed).
 
 ## Summary

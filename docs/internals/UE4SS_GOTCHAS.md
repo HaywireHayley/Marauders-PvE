@@ -1,7 +1,7 @@
 # UE4SS and engine gotchas
 
 A one-page list of the traps found so far, so they aren't found again by crashing the game. AGENTS.md has the rules
-that matter most. This page has the full list, with the issue each came from. Details are in NOTES.md.
+that matter most. This page has the full list, with the issue each came from. Details are in the research log ([../notes/README.md](../notes/README.md)).
 
 ## Calls that crash, or that return nonsense
 
@@ -12,7 +12,7 @@ that matter most. This page has the full list, with the issue each came from. De
 | A UFunction that returns an FString | Junk text (even `Concat_StrStr`) | Read the property (`PlayerNamePrivate`, `TextBlock.Text`) | #200, #268 |
 | `GetDataTableRowNames` | Crashes in its out-param write-back | Read rows another way | #232 |
 | Out-param calls without `Out.call` | Leaks one Lua registry slot per call | `Out.call` | #1 |
-| `Server_MoveLobbyItem`; `GetItemName` from the menu | Crash | `Server_MenuMoveLobbyItem` does nothing; avoid both | NOTES.md |
+| `Server_MoveLobbyItem`; `GetItemName` from the menu | Crash | `Server_MenuMoveLobbyItem` does nothing; avoid both | the research log ([../notes/README.md](../notes/README.md)) |
 | `Interact` on `RaidUseableComp_DropPod01` | Crash | | #251 |
 | Hooking `PlaySound2D` | Crash | `SpawnSoundAtLocation` is audible from Lua | #20 |
 | Building a TMap struct from Lua | Not possible in UE4SS 3.0.1 | Set the widget fields directly | #85 |

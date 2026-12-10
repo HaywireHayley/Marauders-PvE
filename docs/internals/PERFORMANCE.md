@@ -1,7 +1,7 @@
 # Performance: how to measure, what things cost, what was decided
 
 Frame time and load time, gathered from #2, #37, #105-#113, #336, #521, #543, #552, #601, #628, #650 and #664-#672.
-The dated sections in NOTES.md hold the details ("Frame-time audit", "Steady 30-60 ms raid hitches", "Native census in
+The dated sections in the research log ([../notes/README.md](../notes/README.md)) hold the details ("Frame-time audit", "Steady 30-60 ms raid hitches", "Native census in
 Rust", and others).
 
 ## Reading a "the game stutters" report
