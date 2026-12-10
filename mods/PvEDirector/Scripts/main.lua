@@ -132,6 +132,11 @@ local CFG = {
     AIM_UNDER_FIRE_SECONDS = 1.5, -- ...for this long
     AIM_RANGE_PER_10M = 0.04,-- added to the multiplier per 10 m of range
     AIM_MISS_MAX = 1.0,      -- the worst AIMissRate allowed (past ~0.9 the game's aim doesn't get any worse)
+    -- Pauses in shooting at you (#673): AIMissRate stops mattering past ~0.85, so below that floor accuracy comes from
+    -- shooting less. This share of the time held, plus half of how far the miss rate goes past 0.85 (AIM_MISS_MAX up to
+    -- 1.5 then still makes them worse); each pause lasts AIM_HOLD_SECONDS.
+    AIM_HOLD_FIRE = 0,
+    AIM_HOLD_SECONDS = { 0.4, 1.0 },
     -- Rival crews against the station's guards and soldiers only (not each other, you or your crew): they came in to
     -- raid the place and know their business; the guards are bored conscripts.
     EDGE_GUARD_MISS = 1.6,   -- a guard shooting at a rival misses this much more...
