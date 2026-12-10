@@ -170,3 +170,15 @@ voice (cosequipped), but raids always had Raider_Head_Skel_01, Raider_Body_Skel_
 - Probe pitfalls hit: calling GetFName on an empty SkeletalMesh of a lobby stand crashed the game (check
   GetAddress() ~= 0 first); a bridge `raid` with no god mode ends in death after ~2 minutes in Spaceport (guards), which
   looks like the raid "bouncing" to the lobby.
+
+## First-person mask: what it is, and a toggle for VR (#679, 2026-12-10; tested in game)
+- The mask and goggles frame in raids is `PlayerPawn_C.FPSMask`: a StaticMeshComponent, mesh `FPS_Mask_Skel_01`, owner-only
+  (`bOnlyOwnerSee`), attached to `CameraFP` at (-2.6, 0, -3.5), yaw -90, scale 0.8. Materials: `plaster_green`,
+  `MI_DevGlass_FPS_Mask` (the glass), `plaster`. `SetVisibility(false, false)` hides the frame and nose cup and nothing else.
+- Condensation (Discord: the fog sits top-left of the mask whatever the FOV, centred on the nose cup in the stock game):
+  it is the glass material, `MI_DevGlass_FPS_Mask` (parent `M_Mask_Glass_MASTER`): Mask Position (0.50, 0.48),
+  Mask UV (1.00, 2.17), Mask Radius 0.433, Condensation Tile 1, Wind Intensity/Speed/Weight 0.05/0.10/0.025, texture
+  T_Clouds_01. Not looked at further: whether Mask Position is in screen or mesh UV space, and whether the mod's FOV
+  (99.8 read in that raid) or the window's aspect moves it. The mod never touches the mask or its material.
+- Toggle: features.lua `FP_MASK` (F10 > Features "First-person mask", 1 = shown, 0 = hidden), applied in fov.lua every
+  0.5 s per pawn. Tested: 0 -> `FPSMask:IsVisible()` false in a raid; 1 -> true. Not tested under UEVR itself.
