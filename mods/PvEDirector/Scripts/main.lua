@@ -1342,6 +1342,12 @@ update = function(pc)
     if valid(ps) and ps.TeamNumber ~= PLAYER_TEAM then ps.TeamNumber = PLAYER_TEAM end
     local immune = DebugActions.godMode()
     if pawn.bCanBeDamaged == immune then pawn.bCanBeDamaged = not immune end
+    -- God mode sets this on whatever you control, a ship included: the one you left kept it and took no damage from anything
+    -- (the Rustbucket left behind for a taken Interceptor, 2026-12-09). It goes back on the pawn you leave, and when god mode ends.
+    local godPawn = raid.godPawn
+    local same = godPawn and valid(godPawn) and godPawn:GetAddress() == pawn:GetAddress()
+    if godPawn and (not immune or not same) and valid(godPawn) then pcall(function() godPawn.bCanBeDamaged = true end) end
+    if not immune then raid.godPawn = nil elseif not same then raid.godPawn = pawn end
     DebugActions.holdStamina(pawn) -- god mode: unlimited stamina
 
     if not raid.loadout and Loadout.ensureHud(pc) then raid.loadout = os.clock() Loadout.applyLoadout(pc) end
