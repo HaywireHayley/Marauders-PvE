@@ -285,7 +285,7 @@ So these come from logged hits (health lost per hit with the zone and armour wor
 | DP 28 | DP28Rifle | Rifle_DP28_Child_C | 35 | patch notes match | 0.109 |
 | EM 2 | EM2Rifle | Rifle_EM2_Child_C | 30 | logged hits | 0.12 |
 | FAL | FALRifle | Rifle_FAL_Child_C | 37 | logged hits | 0.15 |
-| FireExtinguisher | FireExtinguisher | Base_FireExtinguisher_C | none | tool, not handled | 0.12 |
+| FireExtinguisher | FireExtinguisher | Base_FireExtinguisher_C | none | tool: mends a ship's hull, 24 a second (see NOTES.md) | 0.12 |
 | Flare gun | Flaregun01 | Flaregun01_Child_C | none | flare, not handled | 1.724 |
 | Grease Gun | GreaseGun | Rifle_GreaseGun_Child_C | 25 | logged hits | 0.133 |
 | Heavy Liberator | HeavyLiberatorShotgun | Shotgun_HeavyLiberator_Child_C | pellets | shotgun: 10 pellets of 18, see the shotgun section | 0.267 |

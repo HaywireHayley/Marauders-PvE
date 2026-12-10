@@ -728,3 +728,182 @@ reference with flowcharts: [docs/internals/SALVAGE_CHAIN.md](../internals/SALVAG
 - Result: Chandler played it 2026-11-20 to 22. The log shows `sky hidden: on foot` and `sky shown again` at each change between
   walking and the helm or a turret, no `sky change failed`, and the seams are black instead of blue.
 - Reference: [docs/internals/SKY_SEAMS.md](../internals/SKY_SEAMS.md).
+
+## Fire extinguisher hull repair and a taken ship's key card (2026-11-25; tested in game 2026-12-09, see "Ship damage, repair and keeping a taken ship" below; all in this file)
+Reported by the user: the extinguisher (the real ship repair tool; the torch's hull repair from #70 was a stopgap) healed at the wrong
+rate and not at all on a ship you took over, and players lost the taken ship's key card after going through an airlock.
+- Where it came from: an `extinguisher.lua` had sat in the install since 2026-11-19 (and in `git stash` "pod-and-breaching-fix wip"),
+  never committed, with a `R.aboardShip()` in the install's rivals.lua and three lines in main.lua. It watched the hull for a native rise and
+  topped each rise up to 144 hull points a bottle (the TechRaptor ship guide: one extinguisher is about 25 percent of a Rustbucket's 575).
+  Measured 2026-11-18: the native repair is about 1 hull point every 0.1 s on a 700 hull while sprayed at the engine, about 60 a bottle.
+  On a taken ship the native repair never raised the hull, so there was nothing to top up.
+- New `extinguisher.lua` (in the repo now): while you spray, it raises the hull itself, 24 a second (144 over a 6 s bottle) on any ship
+  you are aboard (`rivals.lua R.aboardShip`: yours or one you took, or a rival's you boarded). A native rise counts toward the 24, so
+  it is never doubled. Spraying is read from the tool's charge dropping: the extinguisher's BurstCounter reads 0 while it sprays
+  (bridge/fire_probe.txt, 2026-11-18, hull rising with burst 0), and no RaidWeapon hook sees it. `blowtorch.lua` already stretches
+  the charge of both tools (#438, 3x), so `Blowtorch.spentAt()` notes when it saw the item's StackAmount drop. Aim: the interior's
+  `ShipEngineRepairInteractArea` within 80 cm of your aim line, 3 m out (the same area the torch uses), or any native rise. The hull and the
+  interior's `ShipHullHealthChangeEvent` are told as the torch does. Life support (the broken pipe of a ship shot to 0) stays the torch's.
+  With the 3x charge a bottle gives 432 points, not 144: `HULL_PER_SECOND` is the knob.
+- Not verified: that the charge drop really shows each spray on the extinguisher's item (the torch's does), that the engine area is
+  where the game's own repair is aimed, the rate by feel, a Heavy or other taken ship that borrows another interior.
+  (2026-12-09: the charge drop does show each spray, the rate is about 20 percent of a 700 hull a bottle, and the engine block, not an
+  area, is the target on Starter and DefaultScout interiors. Those lines are in the new section below.)
+- Key card (space.lua, #311 and #410): `cardForShip` (you take the helm) used to return early when you already carried the card
+  (taken off a crew body, #410), leaving the old ship's card in the KeyCard slot, which is the one the airlock reads. It now
+  puts the card in the slot (removes the old one, adds the taken one's). `guardKeyCard` now marks that card as the one to keep: if the
+  slot later holds a card of another ship (the game makes a card for your own ship at times), it puts the taken ship's back, five
+  times at most, 2 s apart. It also logs what the slot holds whenever that changes ("key card: the KeyCard slot now holds ..."),
+  because the loss after an airlock was seen only in player reports and no log shows what removed or replaced the card.
+  Not verified: any of it in game; the station airlock accepting a card made this way for a rival interior is still the open question
+  from #311. If the card is still lost, the slot lines in the log say whether it was removed or replaced.
+- Test tool: tools/extinguisher_test/ (hurts your ship to a hull level, you spray the engine, it logs the rate: `OK` within 25 percent of 24 a second).
+
+## Taking over a wrecked ship: helm turret list, camera, extinguisher (2026-11-18, branch pod-and-breaching-fix)
+- Why the taken ship's helm did not fire: RaidFrigate::ServerFireFrigate_Implementation (0x183d160) returns when `SpawnedTurretArray` is empty, and otherwise
+  fires only element 0 (when its `ControllerHere` at +0x2b0 is null, through vfunc +0x668). The bow gun actor is not used by the helm click at all.
+  `fitTurrets` (rivalships.lua) destroys the hull's default turret, leaves that stale entry in the array, and spawns the plan's turrets without listing them.
+  So a taken rival ship had an empty or stale list and the helm click did nothing. Camera turrets (`Base_CameraTurret01_C`) are not in the array either.
+- Fix, in two places: `fitTurrets` now lists the turrets it spawns (overwriting a stale slot, else appending), and the take over block in
+  rivalcombat.lua `checkStolen` does the same for ships that were fitted earlier, clears a gunner left on a turret, and logs
+  "helm turrets listed N, gunners cleared M". Verified live on a scout, an interceptor and a fresh ship (shots go where the reticle is; the low shots are
+  the shell arc, the reticle is left alone).
+- Take over also resets the interior: `TotalShipHullHealth` to 1, the four `*Destroyed` flags cleared, `OnRep_ShipHullHealthChange`, and the alarm and
+  life support flame audio stopped. The alarm stops and the gauge reads 100 percent. Not fixed yet: the engine fire and other damage effects stay lit
+  (the hull emitters P_EngineDamage and so on, the `DamageEffects_*` calls and `Frigate_Damage_*` anims). (Corrected 2026-12-09: the
+  engine fire, flames and gauge are driven by the interior's `ShipHullHealthChangeEvent` once the life support pipe is set, not by hull emitter
+  properties; see "Ship damage, repair and keeping a taken ship" below.)
+- Scout camera: `CameraFP` hangs off `CameraFPBoom` (a spring arm on the collision cylinder). On a scout the boom sits at the ship centre with arm 650,
+  which put the view too far forward. `space.lua cameraFrame` moves that boom 150 units back, once per pawn, found through `CameraFP:GetAttachParent()`
+  with no scan ("scout camera moved 150 units back on the hull"). Checked live, feels right.
+- Fire extinguisher: this section's first version (topping up the game's own rise to 144 points) is superseded by extinguisher.lua as it is now (see the extinguisher section above: the mod raises the hull itself, 24 a second, on any ship you are aboard). The 2026-11-18 note below that nothing moved on a taken rival is resolved: DefaultScout has no repair area but has an engine block, which is now the target.
+- Extinguisher test on a taken rival, 2026-11-18 (no result, kept honest here): sprayed fresh bottles at the engine of a taken Marauder Interceptor (hull and every
+  state set by hand, then also the pawn owner set to the player's controller, then the full wrecked state with alarm): nothing moved, hull stayed where it was. A trace
+  of the spray showed only the tool's own BurstStartFireEvent and BurstStopedFireEvent (RaidWeapon_Instant hit RPCs never run offline); the ship and its interior got
+  no calls at all, so the game's own hit handling is native and invisible to hooks. GameplayStatics ApplyDamage on the ship does nothing to its hull (no error).
+  The interior (FrigateInside_DefaultScout) has no engine part and no engine fire effect: only pilot seat, turret, helm gun and life support effects, and its life
+  support pipe part reads Health 1.0 and MaxHealth 0.0 (same on the original Rustbucket). The one run where the spray did raise the hull (about 1 point a tenth of a
+  second) was on an interceptor shot down in play, so the game's own damage code had set the state; hand set damage does not recreate it. Unknown: what exactly the
+  spray looks for. extinguisher.lua only adds to a rise the game makes, so it does nothing when the game makes none; it is unverified and could be left out of the PR.
+  To find the cause: shoot a rival down for real, board it and spray with the tracer on the ship, or look at what the Fast interior (the one the blue interceptor
+  has, with an engine room) offers that DefaultScout lacks.
+- OPEN AND HOT, keep pinned: every interior family has to be accounted for, not only FrigateInside_DefaultScout. Mod designs map to: Starter (Rustbucket);
+  DefaultScout (Light Scout and all six Interceptors); Scout_Insides Cruiser, Breacher, Corvette, Assault, Raider, Marauder (one each); Capital (the six Heavies and the
+  Capital Ship); Strike (Strike Frigate, Vulture); Capital/ Dreadnought, Raider Dreadnought, Capital Marauder. The game has 26, and the map's own AI ships use Fast_Ai and
+  Strike_Ai. Take over, wreck damage, engine fire and extinguisher repair must be checked per family. On DefaultScout the repair parts are a helm gun part (100 of 100)
+  and a life support pipe (Health 1.0, Max 0.0), and the engine is driven by the interior event PartHealthChange_Engine(Health, currMaxHealth) into
+  HasEngineBecomeDamaged and the ABP_ShipEngine HealthChanged animation; calling the event by hand did not mark the engine damaged.
+- Interiors: every Interceptor the mod spawns uses FrigateInside_DefaultScout (the Rustbucket and scout layout, NOTES "Rival interiors"). The take over
+  ship we were chasing had a different interior (blue hull, the bridge in the middle with extra rooms). That points to the dedicated Fast interior, which
+  only the map's own AI interceptor uses (FrigateInside_Fast_Ai_C), so it is probably not any of the six mod designs. The Light, Solar and Star Interceptors are not it
+  (tested, all the scout style interior). Still open: find which hull and interior it was, then decide whether a rival interceptor can use that interior.
+- Wrecks board with an undamaged interior (2026-11-18, read in game after breaching three busted interceptors): the hull pawn read 0 with life support and
+  engine flagged destroyed, but the interior read `TotalShipHullHealth` 1.0 and all four of its `*Destroyed` flags false, so the engine shows 100 percent and there
+  is no alarm or fire. The interior is not driven by the pawn's hull; nothing in the mod copies the pawn's damage to a rival's interior. The test ships were busted by
+  writing the pawn, so this may be partly the test, but the 2026-11-18 Stray Dog report (a ship shot down in play, interior 100 percent) says real wrecks do the same.
+  Done in rivals.lua `wreckInterior` (called from `damageFxStep` before `shipDamageFx`): for a rival with a loaded interior, the pawn's hull fraction and its four flags are copied
+  to the interior, only ever adding damage, hull 0 only counted as dead once the crew's state is wreck (a ship reads 0 until it ticks), the ship you fly left alone, and a
+  property only written when it reads as the right type. `shipDamageFx` then lights the alarm and the effects. The same copy was applied by hand to six busted ships in the
+  running game and the mod's own fx step picked it up (hull, engine, turret, life support and helm gun all seen). Not run through the new code yet: it loads at the next launch.
+  The take over reset stays as it is. Still worth doing: shoot a rival down for real and board it.
+- Test method that worked: from bridge/dir_eval.lua, get the rivals state with `debug.getupvalue(require("rivalships").spawnShip, i)` (upvalue "S"),
+  clear crews (destroy ships and turrets, state gone, `S.nextSkirmish = math.huge`), destroy turrets found with FindAllOf("RaidSubNodeActor_Turret")
+  that are not the player's, stop the player's ship with `CharacterMovement:StopMovementImmediately()`, then spawn a fresh crew through
+  `rivalcrews.newCrew` plus `rivalships.spawnShip(pc, c, at)` (hullRow picks the design), snap it to the spot, and a few seconds later
+  (a ship reads hull 0 until it ticks) set hull 0 and the four `b*Destroyed` flags. Moving a docked ship does not work: the mod puts it back.
+- Probe crash rules (each one crashed the game this session): never scan component classes (TextBlock, ParticleSystem, Niagara) with FindAllOf; never
+  keep an object across ticks without checking it is valid; never call ServerFireProjectile on the ship pawn; never read a property that might not exist
+  and then call something on the result (a ship census reading `InteriorToPairTo` did it); and never read the extinguisher actors that
+  FindAllOf("Base_FireExtinguisher_C") lists (ammo, owner): that probe crashed the game on 2026-11-18, as the earlier watch on one did. Read the held weapon
+  through the pawn instead, and only its class name. A probe that crashes stays in bridge/dir_eval.lua and runs at
+  the next launch: move it away after any crash.
+- Still to do: engine fire and damage effects after take over, the extinguisher run, a turret seat use on a taken ship (it crashed once, untested since),
+  a Dreadnought (Heavy Frigate) take over, the pod breach animation (the original cutscene that slammed you into the side of the ship), pod sounds
+  recheck, and the interceptor with the middle bridge interior.
+## Ship damage, repair and keeping a taken ship (2026-12-09; tested in game unless marked)
+Charts and tables: [docs/internals/SHIP_DAMAGE_AND_REPAIR.md](../internals/SHIP_DAMAGE_AND_REPAIR.md) and
+[docs/internals/KEEPING_A_SHIP.md](../internals/KEEPING_A_SHIP.md). One session of live testing on a taken Galaxy Interceptor.
+Each entry below is its own issue so it can be listed on its own.
+- **Mantle and step height (own entry).** `features.lua CLIMB_HEIGHT` is back to 1, the game's own. The raised value let you walk
+  onto boxes and railings. Tested.
+- **Engine gauge and fire on wrecks.** The interior's `ShipHullHealthChangeEvent(OldAmount, NewAmount)` takes the hull as a share
+  from 0 to 1. Given points it drew 52,500 percent. Fired with a share after the pipe is set, it drives the engine gauge, the
+  animation, the life support flames and the broken part sound (bytecode, ubergraph 16596 to 13734). `R.setPipe` does the pipe and
+  the event; a wreck gets 0, a take over gets 1. Not confirmed in game after the relaunch. The earlier note that the interceptor
+  hull lacks the scout's `P_*` properties was wrong: the effects come from the interior, not from hull properties.
+- **Extinguisher.** It heals the hull at 24 points a second while the charge is dropping and the aim is at a repair spot. One
+  bottle is about 6 s and 144 points (the guides: 25 percent of a Rustbucket's 575). On a 700 hull Interceptor that is about 20.6
+  percent, and the tester saw about 20. The Starter and DefaultScout interiors have no `ShipEngineRepairInteractArea` but do have
+  `SkeletalMesh_Engine`, so the engine block is the target when the area is missing. The event gets whole percents, or the engine
+  display shows decimals. The bottle empties in the game's own time (`EXTINGUISHER_CHARGE` 1, the torch keeps `TOOL_CHARGE` 3).
+- **Tool ammo bar sawing.** The charge stretch ran every 0.1 s, so the bar fell, jumped back and fell again. It now runs every frame.
+- **Key card with no id.** A rival's interior has an empty `KeyCardUUID`, so the taken ship's card read `Name!!Row` and the
+  details were blank. `shipCardAtt` gives the interior an eight digit id and every card made for it uses it. Airlocks accept it.
+- **Debris thrown too far.** `spacefx.lua explode` had lost its `FindFirstOf("World")` lookup, so a field read empty and the
+  debris flew off. Put back as first written. Tested.
+- **Pod flight stutter.** `census.lua` watches `RaidWeapon`, and the pod's gun hiding uses that list instead of scanning every
+  weapon four times a flight. Not confirmed in game.
+- **Bottomless mags lag.** With the F9 toggle on and a ship's turret in hand, the frame searched every inventory item once a
+  second, about 60 ms a scan. After three misses it looks every 20 s. Tested by the profiler and the tester.
+- **God mode left ships immune.** It sets `bCanBeDamaged` false on whatever you control and the ship kept it when you left. It
+  now goes back on the pawn you leave.
+- **F9 Extract now lost the ship.** It calls the plain `Client_GetOutWithLoot`, which saves no ship item, and the hook told the
+  stand in the ship was lost. The hook now writes `ship_keep.txt` while F9 extract runs, and `keep_ship` puts the ship back.
+- **A taken ship saved as the wrong ship.** The game saves from the interior, and Interceptors borrow the Light Scout interior, so a
+  taken Galaxy Interceptor came home as a Light Scout named "The Deliverance". `settle_ship` writes the hull's row and the name the
+  mod showed (line two of `ship_stolen.txt`). The hangar shows the game's own copy until the next login. Weapons: the item has no
+  weapon field we know how to write, so the hangar shows the stock turret of the row. Not resolved.
+- **Test lessons.** The running game uses its own launch time copy of the scripts (`RaidGame/Binaries/Win64/Mods/PvEDirector/Scripts`).
+  Writes to the install apply at the next launch, and `package.searchpath` in a live probe loads that stale copy. To swap a module
+  live use `dofile` on the install path, run its `init` and `setRaid` with the old module's upvalues, and replace the old function.
+  A test crew with its whole crew dead and the hull at 0 is dropped as `gone`, not made a wreck: keep one member alive.
+
+
+## Pod breach cinematic and the pod's own animation (2026-12-10; cinematic tested in game, rival pod animation not confirmed)
+- Tool: a static reader of the cooked Blueprint bytecode in dumps/pak (names, imports, exports, then the kismet script in its disk
+  form, with the in memory offsets worked out so jump targets match). It found what kdis.py could only find with the game running.
+- Ability_DropPod_Breach (ServerInitiated): pod IsBreaching, Trigger_HudFade(true), then on ActivationMode. Authority (the only one
+  offline): pod to the target's socket, attach sound, wait EndDelayTimeAmount (1.3 s), PC.ShipBreaching. Anything else (a client
+  copy, never offline): PC.PlayBreachMovie(id, target) for a RaidFrigate (GetFrigateID), a RaidNodeActor or the colony cruiser
+  (GetNodeSequenceTypeID). So the breach cinematic (level sequence DropPodBreach with a Seq_<ship> stand in, hull decal, explosion,
+  sound) never played offline: the fade, then the dark with the body parked at 0,0,0. That is the "black void" the void camera hides.
+- Static locations (merchant ship, colony cruiser, nodes) use the same ability and the node branch of it, so the mod's hook keys on
+  the pod's own DropIsBreaching flag and asks the target for its id, not on rival ships only.
+- FrigateID is the ship info row (a name). Rival hulls are shared base pawns, so every Interceptor reports FrigateFast_Ship: the
+  rival design's row is passed for them (the game has Seq_GalaxyInterceptor, Seq_MarauderInterceptor ...).
+- rivalcombat.lua breachMovie (CFG.BREACH_MOVIE): pod flag goes up -> PlayBreachMovie(id, target); logs "breach cinematic:
+  PlayBreachMovie(id, class) from the ...". ForceStopSequnce once you are clear of the dark for 1 s or after VOID_BOARD_WAIT
+  ("breach cinematic stopped"); the void camera is not set while it runs.
+- Rival pods (podHit, CFG.POD_BREACH_ANIM, POD_BREACH_HOLD 1.6 s): attached to the hull, IsBreaching, then
+  BreachingEffects_Part1_Movement(false). Part1_Movement(true) is the boost visuals and false is the breach animation (the 2026-11
+  notes above had it the other way round). No game Blueprint calls these three pod events, only native code.
+- DamageEffects_ShipHull takes a share 0 to 1 (see docs/internals/SHIP_DAMAGE_AND_REPAIR.md item 6); hullDamageFx gave 0 to 100.
+  The first four hull changes log "hull read: GetHullHealth=...": compare it with MainHullHealth over the maximum.
+- To check next launch: log lines "breach cinematic: ..." (what id and class, for a ship and for the merchant), whether the cinematic
+  shows and the camera comes back, whether a rival pod shows its breach pose for about 1.6 s, "hull read:" and whether a damaged hull
+  now darkens. If the pod pose does not show, read AnimBP_DropPod01 (not in the dump; the offline audit says it calls IsServer).
+- Docs: docs/internals/POD_BREACH.md.
+- TESTED (2026-12-10, Space_Solo_02 then Space_Solo_01, user report "it worked"): the cinematic played and the camera came back for a
+  Light Interceptor wreck, a Light Scout wreck, your own rustbucket and the merchant ship. Log: PlayBreachMovie(FrigateFast_Ship ...),
+  (FrigateScout_Ship ...) by the design row, (FrigateStarter_Ship, Ship_StarterFrigate01_Pawn_C) by the ship id, (Merchant_Ship,
+  Node_MerchantWhitebox_01_C) by the node sequence type. "breach cinematic stopped" about 1 s after each. Not tried: Fortress, Spaceport,
+  colony cruiser, the other rival hulls. Not confirmed: the rival pod's breach pose (not asked), the hull damage look at part damage
+  (both hull reads were 0.0 on dead hulls, so the scale of GetHullHealth is still open).
+- Found by this test: breaching your own ship lands you in a crevice of the hull shell (see docs/internals/POD_BREACH.md). FIX (NOT tested
+  in game): rivalcombat.lua intoHome, same floor as the void rescue; look for "you breached your own ship" in the log.
+- User report: bottomless mags still stutters. Read off bridge/profile.txt (profiler on, 2026-12-10 21:28): the only mags cost left after
+  4ab3945 was FindAllOf(SIGISInventoryItem), 53 ms, once per weapon switch ("mags" max 55 ms in that window; before 4ab3945, 9 scans of ~65 ms
+  per 10 s in a ship). debuggive.lua now looks through the player's own StashedItems (equipped guns are in it: Pockets.cells reads
+  Prim/Sec from there), keeps the item by GUID, and does the world scan only the first time a gun isn't found there. NOT tested in game;
+  expect no SIGISInventoryItem line in profile.txt on a weapon switch. The small stutter getting
+  into a pod was the same scan (profile.txt 21:35:43, old code live: FindAllOf SIGISInventoryItem 56 ms, mags max 58 ms, worst gap 72 ms):
+  the pod's gun has no item. The world scan now runs only for a gun in your hands on foot (11cc0bc). blowtorch.lua toolItem and loadout.lua itemById scan the same way,
+  once per tool or gun, left as they are. The 60 ms hitches every 30 s in the same profile are RaidLockedDoor (minimap doors) and
+  EscapeZoneSpaceGate_C scans, not mags.
+- Hitches at the first pod flight and at a breach (profile.txt 2026-12-10 21:37:13 and 21:37:23, NOT tested in game): the first interior of a
+  raid scanned RaidFrigateIntSpawn (53 ms, freeInteriorSlot), NavMeshBoundsVolume (57 ms) and NavigationSystemV1 (45 ms) (addInteriorNav) in
+  the frame a pod neared a ship (116 ms gap); a breach into a station or an AI ship scanned the guard spot classes again, 3 x 50 ms
+  (rivalbodies seedSpots through X.findAll, which looks again at 3 s), in the 318 ms gap. Now: rivals.lua's raid start survey keeps the
+  spawn list (Census.all) and freeInteriorSlot reads it; startSpaceNav keeps the nav volume and system for addInteriorNav; seedSpots
+  reads the raid's kept lists and looks fresh only when none is near the station. The rest of that 298 ms (the guard setup itself) is
+  not measured: read profile.txt again after a breach.

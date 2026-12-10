@@ -249,6 +249,13 @@ local CFG = {
     POD_ACCEL = 1.5,
     POD_TIMEOUT = 12,               -- a pod that hasn't hit by then boards anyway
     BREACH_DELAY = 2.5,             -- after a pod embeds, its rider cuts through this much later
+    -- A rival's pod that hits a hull stays on it this long running the pod's own breach animation (DropPodisBreaching on its anim
+    -- instance) before it goes (false: it vanishes on impact, as before 2026-12-10).
+    POD_BREACH_ANIM = true,
+    POD_BREACH_HOLD = 1.6,
+    -- Your pod's breach: the game plays its cinematic (PlayBreachMovie) only for a client copy of Ability_DropPod_Breach, which
+    -- offline never exists, so it is started here from the pod's own breaching flag (rivalcombat.lua breachMovie).
+    BREACH_MOVIE = true,
     BREACH_JOINED = 150,            -- a boarder spawn spot counts as inside if a path from inside ends this close to it
     BREACH_HELM_CLEAR = 600,        -- boarders don't come in this close to your helm (#473)...
     BREACH_FLOOR_Z = 250,           -- ...or higher/lower than this off the breach point's floor (cockpit roof, #473)
@@ -1525,6 +1532,7 @@ local function emitter(hull, name, on)
             comp:Activate(true)
         else
             comp:Deactivate()
+            comp:SetVisibility(false, true) -- (what is already burning goes with it; Deactivate only stops new smoke and fire)
         end
     end)
 end
@@ -1546,7 +1554,16 @@ local function hullDamageFx(hull, maxHull)
         local was = seen.level
         seen.level = level
         for i, n in ipairs(HULL_EMITTERS) do emitter(hull, n, i <= level) end
-        pcall(function() hull:DamageEffects_ShipHull(frac * 100) end)
+        -- DamageEffects_ShipHull wants the hull as a share from 0 to 1 (its MapRangeClamped runs 1 to 0 onto 0 to 5, Bytecode); it was
+        -- given 0 to 100, so the hull's damaged look stayed at nothing above 1 percent.
+        pcall(function() hull:DamageEffects_ShipHull(frac) end)
+        if (S.hullReads or 0) < 4 then
+            S.hullReads = (S.hullReads or 0) + 1
+            pcall(function()
+                X.log(("[rivals] hull read: %s GetHullHealth=%s MainHullHealth=%s of %s (share given %.3f)"):format(
+                    hull:GetFName():ToString(), tostring(hull:GetHullHealth()), tostring(hull.MainHullHealth), tostring(maxHull), frac))
+            end)
+        end
         if (level > 0) ~= (was > 0) then tellAnims(hull, "Frigate_Damage_Hull", level > 0) end
         if dead and was < 4 then
             X.log(("[rivals] hull fx: %s disabled"):format(hull:GetFName():ToString()))
@@ -1562,6 +1579,87 @@ local function hullDamageFx(hull, maxHull)
     end
 end
 
+-- A ship you took over: every smoke and fire effect the wreck had lit is put out now, whatever the last update believed was lit
+-- (a ship taken at 56 hull of 700, put back to full, was still burning at its engine, 2026-12-09).
+function R.clearHullFx(hull)
+    if not valid(hull) then return end
+    S.hullSeen = S.hullSeen or {}
+    S.hullSeen[hull:GetAddress()] = { level = 0 }
+    for _, n in ipairs(HULL_EMITTERS) do emitter(hull, n, false) end
+    for _, s in ipairs(HULL_SYSTEMS) do
+        pcall(function() hull[s[2]](hull, false) end)
+        emitter(hull, s[3], false)
+    end
+    pcall(function() hull:DamageEffects_ShipHull(1) end)
+    for _, fn in ipairs({ "Frigate_Damage_Hull", "Frigate_Damage_Engine", "Frigate_Damage_Turret", "Frigate_Damage_HelmGun" }) do
+        tellAnims(hull, fn, false)
+    end
+    X.log(("[rivals] hull fx: %s put out"):format(hull:GetFName():ToString()))
+end
+
+-- A rival's interior does not follow its hull: a ship shot down (hull 0, systems flagged on the pawn) boarded with its interior at 100 percent,
+-- no alarm, the engine whole (tester report 2026-11-18). So the pawn's damage is copied to the interior while it is loaded, and shipDamageFx
+-- below lights the alarm and effects from it. Only ever more damage, never less: a ship that really took damage inside keeps it. The ship you fly
+-- is left alone (a take over restores it, rivalcombat.lua checkStolen). A ship reads hull 0 until it ticks, so hull 0 only counts as dead once
+-- the crew's state says wreck. Properties are only written when they read as the right type: other interior classes name them differently.
+local INTERIOR_FLAGS = {
+    { "bLifeSupportDestroyed", "LifeSupportDestroyed" }, { "bEngineDestroyed", "EngineDestroyed" },
+    { "bTurretDestroyed", "TurretDestroyed" }, { "bHelmGunDestroyed", "HelmGunDestroyed" },
+}
+-- The interior's engine animation, its life support flames and their sound all hang off the life support pipe: the interior binds the
+-- pipe's health change to PartHealthChange_LifeSupport, which reads GetPipeNumberDamagePercent and hands it to
+-- SetEngineAnimationBasedOnHealth and the flames (read from the game's code, bridge/kdis_salvage.txt). A pipe written to 0 without
+-- announcing it left the engine at 100 percent and nothing burning on a wreck (seen 2026-12-09 aboard a Heavy Warship), and a pipe left
+-- at 0 kept the engine burning on a ship that had been repaired. frac is 0 (broken) to 1 (whole); announced once per change.
+function R.setPipe(ins, frac)
+    if not valid(ins) then return end
+    S.pipeFx = S.pipeFx or {}
+    local addr = ins:GetAddress()
+    local seen = S.pipeFx[addr]
+    if not seen then seen = {} S.pipeFx[addr] = seen end
+    if seen.frac == frac or seen.none then return end
+    if not valid(seen.part) then
+        seen.part = nil
+        pcall(function()
+            local comps = ins:K2_GetComponentsByClass(StaticFindObject("/Script/RaidGame.RaidUseableFrigatePartComponent"))
+            for i = 1, #comps do
+                local p = comps[i]:get()
+                if valid(p) and p:GetFName():ToString():find("LifeSupport", 1, true) then seen.part = p break end
+            end
+        end)
+    end
+    local p = seen.part
+    if not valid(p) then seen.none = true return end
+    seen.frac = frac
+    pcall(function()
+        local max = p.MaxHealth
+        p.Health = frac * ((type(max) == "number" and max > 0) and max or 1)
+        p:Onrep_HealthChange()
+    end)
+    -- The engine gauge and the flames are not run by the pipe's own change (that only moves the repair widget): they run
+    -- from the interior's hull health event, which reads the pipe (FrigateInside_Starter ubergraph 12636, from
+    -- ShipHullHealthChangeEvent). So the event is fired, from the other side of the pipe's value, as the hull would.
+    local okEv, errEv = pcall(function() ins:ShipHullHealthChangeEvent(frac > 0 and 0 or 1, frac > 0 and 1 or 0) end) -- (a share, 0 to 1)
+    if not okEv then X.log("[rivals] hull health event on the interior failed: " .. tostring(errEv)) end
+    X.log(("[rivals] %s: life support pipe set to %d%% (engine animation and flames follow it)"):format(ins:GetFName():ToString(), math.floor(frac * 100 + 0.5)))
+end
+
+local function wreckInterior(c)
+    local ins, ship = c.inside, c.ship
+    if not (valid(ins) and valid(ship)) or ship == S.playerShip then return end
+    local hp = ship.MainHullHealth
+    if type(hp) ~= "number" then return end
+    local dead = hp <= 0 and c.state == "wreck"
+    if hp <= 0 and not dead then return end
+    local frac = dead and 0 or math.max(0, math.min(1, hp / math.max(1, c.maxHull or hp)))
+    local cur = ins.TotalShipHullHealth
+    if type(cur) == "number" and frac < cur - 0.001 then ins.TotalShipHullHealth = frac end
+    for _, f in ipairs(INTERIOR_FLAGS) do
+        if (dead or ship[f[1]] == true) and ins[f[2]] == false then ins[f[2]] = true end
+    end
+    if dead then R.setPipe(ins, 0) end
+end
+
 local function damageFxStep()
     local ships = {}
     for _, c in ipairs(S.crews or {}) do
@@ -1572,8 +1670,15 @@ local function damageFxStep()
     S.hullSeen = S.hullSeen or {}
     pcall(shipDamageFx, S.homeInside)
     pcall(hullDamageFx, S.playerShip, S.playerShipMaxHull)
+    if S.clearFxAt and os.clock() >= S.clearFxAt then -- a second look a few seconds after a take over, in case something lit them again
+        S.clearFxAt = nil
+        pcall(R.clearHullFx, S.playerShip)
+    end
     for _, c in ipairs(S.crews) do
-        if c.inside then pcall(shipDamageFx, c.inside) end
+        if c.inside then
+            pcall(wreckInterior, c)
+            pcall(shipDamageFx, c.inside)
+        end
         if c.ship and c.ship ~= S.playerShip then pcall(hullDamageFx, c.ship, c.maxHull) end
     end
 end
@@ -1661,7 +1766,9 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
         end
         S.shipSpawns = {}
         local slots = 0
-        for _, s in ipairs(FindAllOf("RaidFrigateIntSpawn") or {}) do
+        -- (kept for the raid: rivalcombat's freeInteriorSlot reads the same list when the first interior is made, which scanned
+        -- again, 53 ms, in the frame a pod neared a ship: the 116 ms gap at the first pod flight, profile 2026-12-10 21:37:13)
+        for _, s in ipairs(Census.all("RaidFrigateIntSpawn")) do
             if valid(s) then
                 if s.bForFrigateSpawning and not s.bForFrigateAISpawning then
                     table.insert(S.shipSpawns, s:K2_GetActorLocation())
@@ -2131,6 +2238,15 @@ end
 function R.where()
     if not S then return nil end
     return (playerPlace())
+end
+-- The ship you are aboard and its interior and full hull: yours (or one you took), or the rival's you boarded (the fire
+-- extinguisher, extinguisher.lua). ship, inside, maxHull; nil in a station or in space.
+function R.aboardShip()
+    if not S then return nil end
+    local place = playerPlace()
+    if place == "ship" then return S.playerShip, S.homeInside, S.playerShipMaxHull end
+    if place == "rival" and S.aboard and valid(S.aboard.ship) then return S.aboard.ship, S.aboard.inside, S.aboard.maxHull end
+    return nil
 end
 -- Your last pod breach: { at, time (os.clock), ship } or nil.
 function R.lastBreach() return S and S.breach or nil end

@@ -181,6 +181,7 @@ local CFG = {
     CHECKOUT_FILE = require("pvebackend") .. "checkout.txt",
     SHIP_LOST_FILE = require("pvebackend") .. "ship_lost.txt",
     SHIP_GATE_FILE = require("pvebackend") .. "ship_gate.txt",
+    SHIP_KEEP_FILE = require("pvebackend") .. "ship_keep.txt",
     EXTRACT_SECONDS = 3,     -- after extracting, back to the main menu this much later
     OFFLINE_BACKEND_FLAG = PROJECT .. "bridge/offline_backend",
     GIVE_GUN = true,         -- no gun in the loadout (or no stand-in): hand the player a soldier's gun...
@@ -250,6 +251,7 @@ local HelmAim = require("helmaim") -- helm shots aim at your view line, so they 
 local TurretDamage = require("turretdamage") -- ship turrets land impact + explosion damage, not just the explosion (turretdamage.lua)
 local Blowtorch = require("blowtorch") -- the blowtorch burns a vault door's three locks offline
 local Recoil = require("recoil") -- recoil as the weapon data says (aimed values, the hip kick)
+local Extinguisher = require("extinguisher") -- the fire extinguisher mends a ship's hull at the guide's rate, on a ship you took too
 local BulletHoles = require("bulletholes") -- bullet holes in walls and floors, which the offline game never makes
 local ImpactSound = require("impactsound") -- caps the impact sounds a shotgun makes, so they stop cutting its boom
 AI.init({ log = log, valid = valid, dist = dist })
@@ -773,6 +775,8 @@ local function onTick(ctx)
         if not ok and not raid.magsFailed then raid.magsFailed = true log("bottomless mags failed: " .. tostring(err)) end
         ok, err = ppcall("blowtorch", Blowtorch.frame, ticker)
         if not ok and not raid.torchFailed then raid.torchFailed = true log("blowtorch failed: " .. tostring(err)) end
+        ok, err = ppcall("extinguisher", Extinguisher.frame, ticker)
+        if not ok and not raid.extFailed then raid.extFailed = true log("extinguisher failed: " .. tostring(err)) end
         ok, err = ppcall("bulletholes", BulletHoles.frame, ticker)
         if not ok and not raid.holesFailed then raid.holesFailed = true log("bullet holes failed: " .. tostring(err)) end
         ok, err = ppcall("impactsound", ImpactSound.frame, ticker)
@@ -787,6 +791,10 @@ local function onTick(ctx)
         if raid.space then
             ok, err = ppcall("shipboost", ShipSpeed.frame, ticker)
             if not ok and not raid.shipBoostFailed then raid.shipBoostFailed = true log("ship boost key failed: " .. tostring(err)) end
+            ok, err = ppcall("podguns", Space.podFrame, ticker)
+            if not ok and not raid.podGunsFailed then raid.podGunsFailed = true log("pod guns (per frame) failed: " .. tostring(err)) end
+            ok, err = ppcall("scoutcam", Space.cameraFrame, ticker)
+            if not ok and not raid.scoutCamFailed then raid.scoutCamFailed = true log("scout camera failed: " .. tostring(err)) end
         end
         ok, err = ppcall("deathscreen", DeathScreen.frame, ticker)
         if not ok and not raid.deathFailed then raid.deathFailed = true log("death screen failed: " .. tostring(err)) end
@@ -1021,7 +1029,7 @@ raid = { world = nil }
 -- The modules keep their own reference to the per-raid table: each is handed the new one whenever it's replaced.
 local function shareRaid()
     require("recoil").reset()
-    for _, m in ipairs({ PlayAreas, Bots, Loadout, Launch, Space, DebugActions, RaidTime, LevelProps, Blowtorch, Civilians, DeathScreen, Lobby, Census, require("raidsummary") }) do
+    for _, m in ipairs({ PlayAreas, Bots, Loadout, Launch, Space, DebugActions, RaidTime, LevelProps, Blowtorch, Extinguisher, Civilians, DeathScreen, Lobby, Census, require("raidsummary") }) do
         if m then m.setRaid(raid) end
     end
 end
@@ -1142,6 +1150,7 @@ SkyHide.init({ log = log, valid = valid })
 HelmAim.init({ log = log, valid = valid, lib = lib })
 Unstuck.init({ log = log, valid = valid, navLib = navLib, navMesh = navMesh, queryFilter = queryFilter })
 Blowtorch.init({ log = log, valid = valid, lib = lib })
+Extinguisher.init({ log = log, valid = valid, lib = lib, rivals = function() return Rivals end, spentAt = Blowtorch.spentAt })
 require("launchers").init({ log = log, valid = valid }) -- 40mm rounds ignore their gun and shooter (#360)
 BulletHoles.init({ log = log, valid = valid })
 ImpactSound.init({ log = log, valid = valid })
@@ -1335,6 +1344,12 @@ update = function(pc)
     if valid(ps) and ps.TeamNumber ~= PLAYER_TEAM then ps.TeamNumber = PLAYER_TEAM end
     local immune = DebugActions.godMode()
     if pawn.bCanBeDamaged == immune then pawn.bCanBeDamaged = not immune end
+    -- God mode sets this on whatever you control, a ship included: the one you left kept it and took no damage from anything
+    -- (the Rustbucket left behind for a taken Interceptor, 2026-12-09). It goes back on the pawn you leave, and when god mode ends.
+    local godPawn = raid.godPawn
+    local same = godPawn and valid(godPawn) and godPawn:GetAddress() == pawn:GetAddress()
+    if godPawn and (not immune or not same) and valid(godPawn) then pcall(function() godPawn.bCanBeDamaged = true end) end
+    if not immune then raid.godPawn = nil elseif not same then raid.godPawn = pawn end
     DebugActions.holdStamina(pawn) -- god mode: unlimited stamina
 
     if not raid.loadout and Loadout.ensureHud(pc) then raid.loadout = os.clock() Loadout.applyLoadout(pc) end

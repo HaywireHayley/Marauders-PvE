@@ -482,14 +482,22 @@ end
 -- room you're meant to play in (a few hundred in a big station), on the navmesh and in random order.
 local function seedSpots(st)
     local pool, seeds = st.spots, {}
-    for _, cls in ipairs(CFG.SPREAD_SEEDS) do
-        for _, a in ipairs(X.findAll(cls)) do -- shared with main.lua's boarding rescan (same classes, same moment)
-            if valid(a) then
-                local l = a:K2_GetActorLocation()
-                if nearStation(st, l) then seeds[#seeds + 1] = l end
+    -- The raid's kept lists (census.lua: scanned once, at the raid's start), not X.findAll's: that one looks again when its list is
+    -- 3 s old, three 50 ms scans in the frame a breach brought the guards up (318 ms gap, profile 2026-12-10 21:37:23). Only a
+    -- station with nothing near it in the kept lists gets a fresh look (its level may have streamed in since).
+    local Census = require("census")
+    local function collect(fresh)
+        for _, cls in ipairs(CFG.SPREAD_SEEDS) do
+            for _, a in ipairs(fresh and X.findAll(cls) or Census.all(cls)) do
+                if valid(a) then
+                    local l = a:K2_GetActorLocation()
+                    if nearStation(st, l) then seeds[#seeds + 1] = l end
+                end
             end
         end
     end
+    collect(false)
+    if #seeds == 0 then collect(true) end
     for i = #seeds, 2, -1 do local j = math.random(i) seeds[i], seeds[j] = seeds[j], seeds[i] end
     local n = 0
     for _, l in ipairs(seeds) do

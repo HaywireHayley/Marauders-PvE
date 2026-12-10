@@ -17,6 +17,7 @@ import argparse
 import base64
 import json
 import os
+import random
 import re
 import shutil
 import threading
@@ -35,6 +36,7 @@ CHECKOUT = os.path.join(HERE, "checkout.txt")  # item ids taken into a raid, wri
 SHIP_STOLEN = os.path.join(HERE, "ship_stolen.txt")  # table row of a ship you took the helm of, written by the mod
 SHIP_LOST = os.path.join(HERE, "ship_lost.txt")  # you died: the ship you took in isn't coming back
 SHIP_GATE = os.path.join(HERE, "ship_gate.txt")  # written by the mod: 1 in a space gate, 0 back out of it
+SHIP_KEEP = os.path.join(HERE, "ship_keep.txt")  # written by the mod: the F9 Extract now button, the ship comes home too
 RAID_FOUND = os.path.join(HERE, "raid_found.txt")  # item rows picked up in the current raid, kept by the mod
 GIFTS_IN = os.path.join(HERE, "gifts_in.txt")  # item rows to put in your gift box, one per line (mod, launcher, you)
 # What the client asked for that nothing answers (issue #80): unknown RPCs, unhandled endpoints, collections read
@@ -66,12 +68,12 @@ NAME = None  # --name: display name for an account built in a --dir folder
 def use_dir(folder, name=None):
     """Every per-player file in `folder` instead of next to this script; a new account there starts from the
     anonymous seed.json (never this PC's private capture) as a different user."""
-    global STATE, LOG, LOADOUT, COSMETICS, CHECKOUT, SHIP_STOLEN, SHIP_LOST, SHIP_GATE, GIFTS_IN, COVERAGE, SEED, NAME
+    global STATE, LOG, LOADOUT, COSMETICS, CHECKOUT, SHIP_STOLEN, SHIP_LOST, SHIP_GATE, SHIP_KEEP, GIFTS_IN, COVERAGE, SEED, NAME
     os.makedirs(folder, exist_ok=True)
-    STATE, LOG, LOADOUT, COSMETICS, CHECKOUT, SHIP_STOLEN, SHIP_LOST, SHIP_GATE, GIFTS_IN, COVERAGE = (
+    STATE, LOG, LOADOUT, COSMETICS, CHECKOUT, SHIP_STOLEN, SHIP_LOST, SHIP_GATE, SHIP_KEEP, GIFTS_IN, COVERAGE = (
         os.path.join(folder, f) for f in ("state.json", "server.log", "loadout.json", "cosmetics.json", "checkout.txt",
-                                          "ship_stolen.txt", "ship_lost.txt", "ship_gate.txt", "gifts_in.txt",
-                                          "coverage.json"))
+                                          "ship_stolen.txt", "ship_lost.txt", "ship_gate.txt", "ship_keep.txt",
+                                          "gifts_in.txt", "coverage.json"))
     SEED = os.path.join(HERE, "seed.json")
     NAME = name
 
@@ -719,8 +721,37 @@ def settle_ship(o):
     if "item" in out:
         log(f"ship back from the raid: {o['key']} kept as {out['key']}")
         return {**o, "key": out["key"], "value": out["item"]}
-    log(f"stolen ship saved as {out['row']}")
-    return {**o, "value": re.sub(r"-[A-Za-z_]+_Ship-", f"-{out['row']}-", o["value"])}
+    log(f"stolen ship saved as {out['row']} (the game wrote {o['value'][:80]!r})")
+    name = re.sub(r'[-!"\\]', " ", out.get("name") or "").strip()
+    if name:
+        # The game rolls a name when the taken ship's interior isn't linked to any ship info ("The Deliverance" for a ship the
+        # mod showed as "Widowmaker"): the hangar lists the name you flew.
+        value = re.sub(r"-[A-Za-z_]+_Ship-(\d+)-[^-\"]*-", lambda m: f"-{out['row']}-{m.group(1)}-{name}-", o["value"], count=1)
+    else:
+        value = re.sub(r"-[A-Za-z_]+_Ship-", f"-{out['row']}-", o["value"])
+    return {**o, "value": value}
+
+
+def keep_ship():
+    """The F9 Extract now button leaves through the game's plain extraction, which saves no ship item at all (only the
+    gate's Client_GetOutWithLootAndShip does), so the ship you came in or took was simply lost. Put it back here: your
+    own ship as it went in, a stolen one as a new item with its row and the name you saw."""
+    out = state.pop("ship_out", None)
+    if not out:
+        return
+    inv = state["storage"].setdefault("inventory", {})
+    if "item" in out:
+        key, value = out["key"], out["item"]
+    else:
+        key = str(random.randint(10000000, 99999999))
+        while key in inv:
+            key = str(random.randint(10000000, 99999999))
+        name = re.sub(r"[-!]", " ", out.get("name") or "").strip() or "Taken ship"
+        value = '{\r\n\t"value": "%s-%s-1-%s-0!0!0!0!0",\r\n\t"equip": true\r\n}' % (key, out["row"], name)
+    now = stamp()
+    inv[key] = {"value": value, "user_id": state["user"]["id"], "version": uuid.uuid4().hex, "permission_read": 1,
+                "permission_write": 1, "create_time": now, "update_time": now}
+    log(f"ship kept by the extract button: {key} {value[:90]!r}")
 
 
 # Saves with items on top of each other (#239, #240): three helmets in the Head slot, a drum mag and a rifle lying on a
@@ -995,8 +1026,11 @@ def watch_checkout():
                     save_state(state)
                     log(f"gifts: {added} in the gift box (shown at the next login)")
         row = take_file(SHIP_STOLEN)
+        row, _, ship_name = (row or "").partition("\n")  # the row, then the name the mod showed
+        row, ship_name = row.strip() or None, ship_name.strip()
         lost = take_file(SHIP_LOST)
         gate = take_file(SHIP_GATE)
+        keep = take_file(SHIP_KEEP)
         if lost is not None or gate:
             with lock:  # dead, out on foot / by pod, or in a space gate: the raid ended the game's way
                 if state.get("raid_out"):
@@ -1009,7 +1043,7 @@ def watch_checkout():
             with lock:
                 state.pop("ship_out", None)
                 if row:
-                    state["ship_out"] = {"row": row}
+                    state["ship_out"] = {"row": row, "name": ship_name}
                 save_state(state)
             log(f"ship in play: stolen {row}" if row else "ship lost")
         if gate and state.get("ship_out"):
@@ -1017,6 +1051,14 @@ def watch_checkout():
                 state["ship_out"]["gate"] = gate == "1"
                 save_state(state)
             log(f"ship in the gate: {gate == '1'}")
+        if keep:
+            with lock:  # F9 Extract now: the raid is over, and the ship comes home with you
+                if state.get("raid_out"):
+                    state["raid_out"]["ended"] = True
+                mark_home_containers()
+                take_file(RAID_FOUND)  # the game's own end handles the loot
+                keep_ship()
+                save_state(state)
         if not os.path.exists(CHECKOUT):
             continue
         try:

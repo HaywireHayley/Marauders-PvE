@@ -404,6 +404,24 @@ local function fitTurrets(c)
             end
         end
     end
+    -- The helm click (ServerFireFrigate) fires SpawnedTurretArray[0]; the destroyed default turret was left in that list and the
+    -- new ones never listed, so a ship you took over could not fire its helm (scout list empty, interceptor list one dead entry;
+    -- tester 2026-11-18). Stale entries are overwritten by the fitted turrets, the rest appended.
+    pcall(function()
+        local arr = c.ship.SpawnedTurretArray
+        local slots, listed = {}, {}
+        for i = 1, #arr do
+            local t = arr[i]
+            if valid(t) then listed[t:GetAddress()] = true else slots[#slots + 1] = i end
+        end
+        for _, e in ipairs(c.turrets) do
+            if valid(e.actor) and not listed[e.actor:GetAddress()] then
+                local slot = table.remove(slots, 1)
+                if slot then arr[slot] = e.actor else arr[#arr + 1] = e.actor end
+                listed[e.actor:GetAddress()] = true
+            end
+        end
+    end)
     c.turretPlan = nil
 end
 
