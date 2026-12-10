@@ -27,6 +27,11 @@ got = s.settle_ship(dict(BAD))
 assert got["key"] == "95830966" and "95830966-HeavyRaider_Ship-1-Helldiver" in got["value"] and "ship_out" not in s.state, got
 print("stolen ship keeps the game's id and name, with its real row")
 
+s.state = {"ship_out": {"row": "GalaxyInterceptor_Ship", "name": "Widow-maker", "gate": True}}
+got = s.settle_ship(dict(BAD))
+assert got["value"] == '{\r\n\t"value": "95830966-GalaxyInterceptor_Ship-1-Widow maker-0!0!0!0!0",\r\n\t"equip": true\r\n}', got
+print("stolen ship saved with the name you flew, not the one the game rolled")
+
 s.state = {}
 assert s.settle_ship(dict(BAD)) == BAD, "with nothing remembered (a bought ship) the item must be left alone"
 print("bought ship left alone")

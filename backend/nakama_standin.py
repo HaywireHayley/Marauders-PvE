@@ -699,7 +699,14 @@ def settle_ship(o):
         log(f"ship back from the raid: {o['key']} kept as {out['key']}")
         return {**o, "key": out["key"], "value": out["item"]}
     log(f"stolen ship saved as {out['row']} (the game wrote {o['value'][:80]!r})")
-    return {**o, "value": re.sub(r"-[A-Za-z_]+_Ship-", f"-{out['row']}-", o["value"])}
+    name = re.sub(r'[-!"\\]', " ", out.get("name") or "").strip()
+    if name:
+        # The game rolls a name when the taken ship's interior isn't linked to any ship info ("The Deliverance" for a ship the
+        # mod showed as "Widowmaker"): the hangar lists the name you flew.
+        value = re.sub(r"-[A-Za-z_]+_Ship-(\d+)-[^-\"]*-", lambda m: f"-{out['row']}-{m.group(1)}-{name}-", o["value"], count=1)
+    else:
+        value = re.sub(r"-[A-Za-z_]+_Ship-", f"-{out['row']}-", o["value"])
+    return {**o, "value": value}
 
 
 def keep_ship():
