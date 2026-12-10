@@ -284,6 +284,16 @@ local function shipCardAtt(inside, shipName, row)
             local v = inside.KeyCardUUID
             uuid = (type(v) ~= "number" and v.ToString and v:ToString()) or v
         end)
+        -- A rival's interior is never given a KeyCardUUID (the game sets yours as the raid starts): the taken ship's card read
+        -- "Rusty Mule!!GalaxyInterceptor_Ship" with nothing for an airlock to match (2026-12-09). It is given one the way yours
+        -- looks (eight digits) and kept, so the card, the ship and every card made for it afterwards agree.
+        if uuid == "" or uuid == 0 or uuid == nil then
+            local made = tostring(math.random(10000000, 99999999))
+            if pcall(function() inside.KeyCardUUID = made end) then
+                uuid = made
+                log(("key card: %s had no key card id; gave it %s"):format(shipName or "the ship", made))
+            end
+        end
     end
     local captain = "Captain"
     pcall(function()
