@@ -6588,6 +6588,8 @@ Each entry below is its own issue so it can be listed on its own.
   4ab3945 was FindAllOf(SIGISInventoryItem), 53 ms, once per weapon switch ("mags" max 55 ms in that window; before 4ab3945, 9 scans of ~65 ms
   per 10 s in a ship). debuggive.lua now looks through the player's own StashedItems (equipped guns are in it: Pockets.cells reads
   Prim/Sec from there), keeps the item by GUID, and does the world scan only the first time a gun isn't found there. NOT tested in game;
-  expect no SIGISInventoryItem line in profile.txt on a weapon switch. blowtorch.lua toolItem and loadout.lua itemById scan the same way,
+  expect no SIGISInventoryItem line in profile.txt on a weapon switch. The small stutter getting
+  into a pod was the same scan (profile.txt 21:35:43, old code live: FindAllOf SIGISInventoryItem 56 ms, mags max 58 ms, worst gap 72 ms):
+  the pod's gun has no item. The world scan now runs only for a gun in your hands on foot (11cc0bc). blowtorch.lua toolItem and loadout.lua itemById scan the same way,
   once per tool or gun, left as they are. The 60 ms hitches every 30 s in the same profile are RaidLockedDoor (minimap doors) and
   EscapeZoneSpaceGate_C scans, not mags.
