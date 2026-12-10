@@ -1595,6 +1595,11 @@ function R.setPipe(ins, frac)
         p.Health = frac * ((type(max) == "number" and max > 0) and max or 1)
         p:Onrep_HealthChange()
     end)
+    -- The engine gauge and the flames are not run by the pipe's own change (that only moves the repair widget): they run
+    -- from the interior's hull health event, which reads the pipe (FrigateInside_Starter ubergraph 12636, from
+    -- ShipHullHealthChangeEvent). So the event is fired, from the other side of the pipe's value, as the hull would.
+    local okEv, errEv = pcall(function() ins:ShipHullHealthChangeEvent(frac > 0 and 0 or 1, frac) end)
+    if not okEv then X.log("[rivals] hull health event on the interior failed: " .. tostring(errEv)) end
     X.log(("[rivals] %s: life support pipe set to %d%% (engine animation and flames follow it)"):format(ins:GetFName():ToString(), math.floor(frac * 100 + 0.5)))
 end
 
