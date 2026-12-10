@@ -1570,7 +1570,7 @@ local INTERIOR_FLAGS = {
 -- SetEngineAnimationBasedOnHealth and the flames (read from the game's code, bridge/kdis_salvage.txt). A pipe written to 0 without
 -- announcing it left the engine at 100 percent and nothing burning on a wreck (seen 2026-12-09 aboard a Heavy Warship), and a pipe left
 -- at 0 kept the engine burning on a ship that had been repaired. frac is 0 (broken) to 1 (whole); announced once per change.
-function R.setPipe(ins, frac, hullPts) -- hullPts: the ship's full hull in points, the units ShipHullHealthChangeEvent is told in
+function R.setPipe(ins, frac)
     if not valid(ins) then return end
     S.pipeFx = S.pipeFx or {}
     local addr = ins:GetAddress()
@@ -1598,8 +1598,7 @@ function R.setPipe(ins, frac, hullPts) -- hullPts: the ship's full hull in point
     -- The engine gauge and the flames are not run by the pipe's own change (that only moves the repair widget): they run
     -- from the interior's hull health event, which reads the pipe (FrigateInside_Starter ubergraph 12636, from
     -- ShipHullHealthChangeEvent). So the event is fired, from the other side of the pipe's value, as the hull would.
-    local full = (type(hullPts) == "number" and hullPts > 0) and hullPts or 1
-    local okEv, errEv = pcall(function() ins:ShipHullHealthChangeEvent(frac > 0 and 0 or full, frac > 0 and full or 0) end)
+    local okEv, errEv = pcall(function() ins:ShipHullHealthChangeEvent(frac > 0 and 0 or 1, frac > 0 and 1 or 0) end) -- (a share, 0 to 1)
     if not okEv then X.log("[rivals] hull health event on the interior failed: " .. tostring(errEv)) end
     X.log(("[rivals] %s: life support pipe set to %d%% (engine animation and flames follow it)"):format(ins:GetFName():ToString(), math.floor(frac * 100 + 0.5)))
 end
@@ -1617,7 +1616,7 @@ local function wreckInterior(c)
     for _, f in ipairs(INTERIOR_FLAGS) do
         if (dead or ship[f[1]] == true) and ins[f[2]] == false then ins[f[2]] = true end
     end
-    if dead then R.setPipe(ins, 0, c.maxHull) end
+    if dead then R.setPipe(ins, 0) end
 end
 
 local function damageFxStep()

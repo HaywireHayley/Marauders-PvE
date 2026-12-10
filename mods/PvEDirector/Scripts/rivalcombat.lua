@@ -1069,7 +1069,7 @@ local function checkStolen()
                         pcall(function() local a = ins[comp] if valid(a) then a:Stop() end end)
                     end
                     -- the engine animation and the flames follow the life support pipe (rivals.lua setPipe): make it whole
-                    pcall(R.setPipe, ins, 1, c.maxHull)
+                    pcall(R.setPipe, ins, 1)
                 end)
                 -- The helm click (ServerFireFrigate) fires SpawnedTurretArray[0] and nothing at all when the list is empty (read from the
                 -- game's code, 2026-11-18). fitTurrets swapped the hull's default turret for the crew's own but never listed it, so
