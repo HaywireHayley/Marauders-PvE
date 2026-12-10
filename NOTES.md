@@ -6485,3 +6485,28 @@ rate and not at all on a ship you took over, and players lost the taken ship's k
 - Still to do: engine fire and damage effects after take over, the extinguisher run, a turret seat use on a taken ship (it crashed once, untested since),
   a Dreadnought (Heavy Frigate) take over, the pod breach animation (the original cutscene that slammed you into the side of the ship), pod sounds
   recheck, and the interceptor with the middle bridge interior.
+## Loot found in a raid survives a crash (#663, 2026-12-08; tested in game)
+- raidfound.lua (called first thing in raidsummary.frame, whether RAID_SUMMARY is on or not) takes a baseline
+  inventory snapshot 5 s into the raid, then every 30 s writes the rows of items whose GUID wasn't in the baseline to
+  <backend>/raid_found.txt (tmp + rename). Extraction or death removes the file.
+- Stand-in: return_unfinished_raid (login, stand-in start, next checkout) puts those rows in the gift box when the
+  raid hadn't ended; ship_lost/gate=1 discards the file. Only rows: stacks and condition come back as the row's default.
+- Tested: luacheck, ruff, and the stand-in part on a scratch copy of state.json (crash: 2 gifts, bad row skipped;
+  ended raid: none). In game (Space_Alpha, test save): raid_found.txt listed KEYCARD (handed out after the baseline)
+  then StenSMG (Server_AddItem from the bridge); game killed with taskkill; at the next login the stand-in put both in
+  the gift box and removed the file. Not tested: a real pickup from a container, extraction/death clearing the file.
+
+## Native census in Rust: skip FindAllOf when nothing changed (#664 phase 1, 2026-12-08; tested in game)
+- native/pvefast (Rust, cdylib, x86_64-pc-windows-gnu; `native/build.sh pvefast`) exports pve_count(class FName
+  comparison index) -> count, fingerprint: walks GUObjectArray directly (same RVA/layout as pvepatch.c), class chain
+  through UStruct.SuperStruct @0x40, leaving out pending-kill/unreachable objects, class defaults and templates
+  (RF_ClassDefaultObject|RF_ArchetypeObject, and anything whose outer chain is one). Lua stack poked directly as
+  pvepatch.c does (UE4SS exports no Lua API; Lua can't make an object from an address, so only counts come back).
+- Parity (menu, 10 classes incl. Actor 4413, UserWidget 3612, StaticMeshComponent 4390, SceneComponent 4849): native
+  = FindAllOf for all. StaticMeshComponent was 4595 before templates were left out. Native ~3-5 ms, FindAllOf 20-26 ms.
+- census.lua: refresh() skips the scan when the count is 0 or the fingerprint equals the kept list's; any(cls) is false
+  only for a native 0. The first non-empty scan of each class is checked against FindAllOf (mismatch: native off for it,
+  logged). levelprops uses Census.refresh; the PgosOverlay lookups (main.lua x2, hire.lua) are guarded with any().
+- In game: Space_Alpha level props scanned once per class instead of twice (pass 2 skipped, ~120 ms saved at raid
+  start, 44 props started as before, no mismatch logged); lobby scans per 10 s 330-640 ms -> ~50 ms once settled
+  (PgosOverlay lookup x5-x10 per 10 s -> found once and kept). Not tested: combat, co-op, Linux/Proton.

@@ -10,7 +10,7 @@ set -e
 TARGET="${1:-pvenative}"
 SUFFIX="$2"
 # The old form `build.sh 2` (suffix only) still builds pvenative2.dll.
-case "$TARGET" in pvenative|pvepatch|pvenet|all) ;; *) SUFFIX="$TARGET"; TARGET=pvenative ;; esac
+case "$TARGET" in pvenative|pvepatch|pvenet|pvefast|all) ;; *) SUFFIX="$TARGET"; TARGET=pvenative ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="${3:-$HERE}"
 mkdir -p "$OUT"
@@ -30,7 +30,11 @@ build() {
     pvenet)    $CC $FLAGS -o "$OUT/pvenet.dll" "$HERE/pvenet.c" -lws2_32 ;;
     # Dev helper: needs the repo root baked in for its command/reply files.
     pvenative) $CC $FLAGS -DPVE_ROOT="\"$ROOT\"" -DPREFIX="\"native$SUFFIX\"" -o "$OUT/pvenative$SUFFIX.dll" "$HERE/pvenative.c" ;;
-    *) echo "unknown target: $1 (pvenative, pvepatch, pvenet, all)" >&2; exit 2 ;;
+    # Rust (#664): cargo with the x86_64-pc-windows-gnu target (`rustup target add x86_64-pc-windows-gnu`); links with
+    # the same MinGW. Not in "all": CI has no Rust toolchain yet, and the committed pvefast.dll is what ships.
+    pvefast)   (cd "$HERE/pvefast" && cargo build -q --release --target x86_64-pc-windows-gnu) &&
+               cp "$HERE/pvefast/target/x86_64-pc-windows-gnu/release/pvefast.dll" "$OUT/pvefast.dll" ;;
+    *) echo "unknown target: $1 (pvenative, pvepatch, pvenet, pvefast, all)" >&2; exit 2 ;;
   esac
   echo "built $OUT/$1$( [ "$1" = pvenative ] && printf %s "$SUFFIX").dll"
 }

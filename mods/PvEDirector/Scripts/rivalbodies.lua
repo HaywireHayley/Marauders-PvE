@@ -34,7 +34,17 @@ end
 -- (main.lua, every 0.5 s once the lobby has been up a while), so the raid finds them in memory. Loaded meshes are
 -- rooted, as gearCatalog roots them, and female.lua caches its versions, so gearCatalog then takes milliseconds.
 local preQueue -- nil: not started; a list with .i: in progress; false: done
+local PRELOAD_BUDGET, PRELOAD_MAX = 0.008, 4 -- per call: stop after 8 ms or 4 loads, whichever comes first
+local preloadOne
 function M.preload()
+    local t0 = os.clock()
+    for _ = 1, PRELOAD_MAX do
+        if preloadOne() then return true end
+        if os.clock() - t0 >= PRELOAD_BUDGET then break end
+    end
+    return false
+end
+function preloadOne()
     if preQueue == false then return true end
     if not preQueue then
         preQueue = { i = 0, t0 = os.clock() }
@@ -68,11 +78,21 @@ function M.preload()
     return false
 end
 
-local landCatalog -- land raids have no rivals state; your crew (crew.lua) still needs looks there
+-- Kept for the whole session, not per map (#664): the meshes are rooted, so they outlive every raid. Rebuilding it on
+-- each new map took ~2.1 s of every raid's load (newMap:catalog), even with the lobby preload done. Checked cheaply
+-- before reuse: if its first and last meshes are still valid, the rest are too (all rooted together).
+local sessionCatalog
+local function catalogLive(cat)
+    local h, b = cat.heads, cat.bodies
+    return #h > 0 and #b > 0 and valid(h[1]) and valid(h[#h]) and valid(b[1]) and valid(b[#b])
+end
 local function gearCatalog()
     -- Every head and body in the game, loaded once: a look for each rival.
     if S and S.catalog then return S.catalog end
-    if not S and landCatalog then return landCatalog end
+    if sessionCatalog and catalogLive(sessionCatalog) then
+        if S then S.catalog = sessionCatalog end
+        return sessionCatalog
+    end
     local cat = { heads = {}, bodies = {} }
     for key, paths in pairs({ heads = Gear.heads, bodies = Gear.bodies }) do
         for _, path in ipairs(paths) do
@@ -91,7 +111,8 @@ local function gearCatalog()
         for _, mesh in ipairs(list) do X.female.version(mesh, true) end
     end
     X.log(("[rivals] looks: %d heads, %d bodies"):format(#cat.heads, #cat.bodies))
-    if S then S.catalog = cat else landCatalog = cat end
+    sessionCatalog = cat
+    if S then S.catalog = cat end
     return cat
 end
 

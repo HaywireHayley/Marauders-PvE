@@ -73,7 +73,7 @@ function P.update(age)
     local kind = KINDS[s.kind]
     local timers = X.lib("/Script/Engine.Default__KismetSystemLibrary")
     local n = 0
-    for _, a in ipairs(FindAllOf(kind.cls) or {}) do
+    for _, a in ipairs(Census.refresh(kind.cls)) do -- (skipped natively when there are none or no new ones: #664)
         if X.valid(a) then
             local key = a:GetAddress()
             if not s.done[key] then
