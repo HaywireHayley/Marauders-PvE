@@ -1014,7 +1014,7 @@ local function checkStolen()
             -- What the game would save is the interior's row: the backend gets the hull's.
             local f = io.open(CFG.SHIP_STOLEN_FILE, "w")
             if f then
-                f:write(c.design and c.design.row or "")
+                f:write((c.design and c.design.row or "") .. "\n" .. tostring(c.shipName or "")) -- the row, then the name you saw
                 f:close()
             end
             -- What the game will go by for this ship (the interior's own pawn and row, or the hull's): logged so a test shows where a

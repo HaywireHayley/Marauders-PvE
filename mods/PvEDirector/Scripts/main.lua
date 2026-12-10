@@ -181,6 +181,7 @@ local CFG = {
     CHECKOUT_FILE = require("pvebackend") .. "checkout.txt",
     SHIP_LOST_FILE = require("pvebackend") .. "ship_lost.txt",
     SHIP_GATE_FILE = require("pvebackend") .. "ship_gate.txt",
+    SHIP_KEEP_FILE = require("pvebackend") .. "ship_keep.txt",
     EXTRACT_SECONDS = 3,     -- after extracting, back to the main menu this much later
     OFFLINE_BACKEND_FLAG = PROJECT .. "bridge/offline_backend",
     GIVE_GUN = true,         -- no gun in the loadout (or no stand-in): hand the player a soldier's gun...

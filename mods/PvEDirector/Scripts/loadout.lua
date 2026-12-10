@@ -186,7 +186,10 @@ end
 -- the player's session. Offline this hook does that last part: back to the main menu after EXTRACT_SECONDS.
 local function extractNow()
     local inv = inventory()
-    if valid(inv) then inv:Client_GetOutWithLoot() end
+    if valid(inv) then
+        raid.keepShip = true
+        inv:Client_GetOutWithLoot()
+    end
 end
 
 -- Equips the first weapon the pawn carries (the loadout's guns arrive unequipped). Returns whether it had one.
@@ -293,7 +296,13 @@ function M.init(ctx)
     require("gatetaps").init(ctx)
     RegisterHook("/Script/SIGISPlugin.SIGISInventoryComponent:Client_GetOutWithLoot", function()
         if not raid.extractedAt then raid.extractedAt = os.clock() end
-        tellBackend(CFG.SHIP_LOST_FILE, "") -- out on foot or by pod: a ship leaves through Client_GetOutWithLootAndShip
+        if raid.keepShip then
+            -- The F9 Extract now button: the game saves no ship item on this path, so the stand-in puts the ship you came in
+            -- or took back itself (ship_keep.txt), the way the gate would have.
+            tellBackend(CFG.SHIP_KEEP_FILE, "1")
+        else
+            tellBackend(CFG.SHIP_LOST_FILE, "") -- out on foot or by pod: a ship leaves through Client_GetOutWithLootAndShip
+        end
     end)
 
     -- "NOT ENOUGH SPACE" (#307, #308): log what the inventory held when the game refused, at most every 3 s. Reports
