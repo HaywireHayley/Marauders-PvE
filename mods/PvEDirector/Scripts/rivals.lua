@@ -1766,7 +1766,9 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
         end
         S.shipSpawns = {}
         local slots = 0
-        for _, s in ipairs(FindAllOf("RaidFrigateIntSpawn") or {}) do
+        -- (kept for the raid: rivalcombat's freeInteriorSlot reads the same list when the first interior is made, which scanned
+        -- again, 53 ms, in the frame a pod neared a ship: the 116 ms gap at the first pod flight, profile 2026-12-10 21:37:13)
+        for _, s in ipairs(Census.all("RaidFrigateIntSpawn")) do
             if valid(s) then
                 if s.bForFrigateSpawning and not s.bForFrigateAISpawning then
                     table.insert(S.shipSpawns, s:K2_GetActorLocation())

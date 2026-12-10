@@ -6593,3 +6593,10 @@ Each entry below is its own issue so it can be listed on its own.
   the pod's gun has no item. The world scan now runs only for a gun in your hands on foot (11cc0bc). blowtorch.lua toolItem and loadout.lua itemById scan the same way,
   once per tool or gun, left as they are. The 60 ms hitches every 30 s in the same profile are RaidLockedDoor (minimap doors) and
   EscapeZoneSpaceGate_C scans, not mags.
+- Hitches at the first pod flight and at a breach (profile.txt 2026-12-10 21:37:13 and 21:37:23, NOT tested in game): the first interior of a
+  raid scanned RaidFrigateIntSpawn (53 ms, freeInteriorSlot), NavMeshBoundsVolume (57 ms) and NavigationSystemV1 (45 ms) (addInteriorNav) in
+  the frame a pod neared a ship (116 ms gap); a breach into a station or an AI ship scanned the guard spot classes again, 3 x 50 ms
+  (rivalbodies seedSpots through X.findAll, which looks again at 3 s), in the 318 ms gap. Now: rivals.lua's raid start survey keeps the
+  spawn list (Census.all) and freeInteriorSlot reads it; startSpaceNav keeps the nav volume and system for addInteriorNav; seedSpots
+  reads the raid's kept lists and looks fresh only when none is near the station. The rest of that 298 ms (the guard setup itself) is
+  not measured: read profile.txt again after a breach.

@@ -392,7 +392,7 @@ end
 -- Rivals' interiors, spawned when you board one: the runtime navmesh grows to cover them.
 -- (the brush donor and the navigation system are looked up once a raid: the two object scans cost ~90 ms per interior)
 local function addInteriorNav(pc, inside)
-    if not valid(raid.navSrc) then raid.navSrc = (FindAllOf("NavMeshBoundsVolume") or {})[1] end
+    if not valid(raid.navSrc) then raid.navSrc = Census.all("NavMeshBoundsVolume")[1] end
     if not valid(raid.navSys) then raid.navSys = FindFirstOf("NavigationSystemV1") end
     local vol = interiorNavVolume(pc:GetWorld(), raid.navSrc, inside)
     if valid(vol) then raid.navSys:OnNavigationBoundsUpdated(vol) end
@@ -418,6 +418,9 @@ local function startSpaceNav(pc, home)
     raid.navMesh = world:SpawnActor(lib("/Script/NavigationSystem.RecastNavMesh"), { X = 0, Y = 0, Z = 0 },
         { Pitch = 0, Yaw = 0, Roll = 0 })
     local vols = FindAllOf("NavMeshBoundsVolume") or {}
+    -- kept for addInteriorNav: the first rival interior looked both up again (NavMeshBoundsVolume 57 ms, NavigationSystemV1 45 ms) in
+    -- the frame a pod neared a ship (profile 2026-12-10 21:37:13)
+    raid.navSrc, raid.navSys = vols[1], ns
     if valid(home) then table.insert(vols, interiorNavVolume(world, vols[1], home)) end
     for _, v in ipairs(vols) do if valid(v) then ns:OnNavigationBoundsUpdated(v) end end
     raid.navStarted = true
