@@ -28,11 +28,12 @@ local writeSchema -- (below presetValue, which it uses)
 -- profile = multipliers on every bot type's defaults (Rivals, Bosses, Guards, Soldiers tabs); aim = values for the Aim
 -- tab, anything left out at its default. Normal is the defaults. AIMissRate stops mattering above ~0.9 and shows little
 -- change below ~0.45, so the hardest levels work mostly by capping the worst moments (AIM_MISS_MAX) and through reaction
--- and senses, not by pushing the base lower still.
+-- and senses, not by pushing the base lower still. Easy also pauses their shooting (AIM_HOLD_FIRE, #673): past the floor
+-- that is the only way left to make them hit less.
 local PRESETS = {
     { name = "Easy", profile = { miss = 1.5, reaction = 1.6, spotTime = 1.5, sight = 0.75, hearing = 0.75, dispersion = 1.4 },
       aim = { AIM_MISS_MAX = 1.0, AIM_SETTLE_SECONDS = 3.5, AIM_SETTLE_PENALTY = 2.2, AIM_MOVING = 1.6, AIM_TARGET_MOVING = 1.45,
-              AIM_UNDER_FIRE = 1.4 } },
+              AIM_UNDER_FIRE = 1.4, AIM_HOLD_FIRE = 0.3 } },
     { name = "Normal", profile = {}, aim = {} },
     { name = "Hard", profile = { miss = 0.75, reaction = 0.7, spotTime = 0.8, sight = 1.15, hearing = 1.15, dispersion = 0.8 },
       aim = { AIM_MISS_MAX = 0.8, AIM_SETTLE_SECONDS = 1.0, AIM_SETTLE_PENALTY = 1.25, AIM_MOVING = 1.1, AIM_UNDER_FIRE = 1.15 } },
@@ -157,6 +158,9 @@ local function define()
         { "AIM_UNDER_FIRE_SECONDS", "How long being hit throws them off (seconds)", 0, 6, 0.1, "" },
         { "AIM_RANGE_PER_10M", "Worse aim at long range", 0, 0.5, 0.01, "How much more they miss for every 10 metres away you are" },
         { "AIM_MISS_MAX", "Their worst possible aim", 0.3, 1.5, 0.01, "Lower = even their worst shots are fairly accurate (lowering this makes them harder)" },
+        { "AIM_HOLD_FIRE", "Pauses in their shooting", 0, 0.8, 0.01, "Share of the time an enemy who can see you holds fire. Their aim stops getting worse past a point; this keeps making them easier. Raising their worst possible aim above 0.85 adds pauses too" },
+        { "AIM_HOLD_SECONDS", 1, "Length of a pause, shortest (seconds)", 0.1, 3, 0.1, "" },
+        { "AIM_HOLD_SECONDS", 2, "Length of a pause, longest (seconds)", 0.1, 5, 0.1, "" },
     })
     local move = { name = "Moving" , id = "Fighting" }
     add(move, CFG, {

@@ -898,6 +898,24 @@ function M.longWay(e, here, to)
     return partial or len > dist2d(here, to) * CFG.COVER_PATH_STRETCH + CFG.COVER_PATH_SLACK
 end
 
+-- Pauses (#673): AIMissRate past ~0.85 doesn't make a bot miss more (ai.lua's measured floor), so on low settings it
+-- still hit almost every shot. Shooting less is the other lever: while it sees you and is firing, each update (0.5 s)
+-- may start a pause of AIM_HOLD_SECONDS, the chance worked out so the share of time held is AIM_HOLD_FIRE plus half of
+-- the miss rate past 0.85. The hold is the reaction-time one (holdUntil), so the fight resumes on its own.
+local HOLD_FLOOR, UPDATE_SECONDS = 0.85, 0.5
+local function pauseFire(e, los, now)
+    if not los or e.holdUntil or (e.reloadUntil and now < e.reloadUntil) or M.isMelee(e) then return end
+    local miss = e.bot.AIMissRate
+    local share = math.min(0.8, CFG.AIM_HOLD_FIRE + math.max(0, (type(miss) == "number" and miss or 0) - HOLD_FLOOR) * 0.5)
+    if share <= 0 then return end
+    local r = CFG.AIM_HOLD_SECONDS
+    local len = (r[1] + r[2]) / 2
+    if math.random() >= math.min(1, UPDATE_SECONDS * share / (len * (1 - share))) then return end
+    holdFire(e)
+    e.holdUntil = now + r[1] + math.random() * math.max(0, r[2] - r[1])
+    M.pauses = (M.pauses or 0) + 1 -- (the 10 s status line)
+end
+
 local function combatHints(e, pawn, playerLoc)
     local bb, ctrl = e.ctrl.BlackboardComp, e.ctrl
     local los = soldierSees(e, pawn)
@@ -932,6 +950,7 @@ local function combatHints(e, pawn, playerLoc)
             e.bot.AIMissRate = math.min(CFG.AIM_MISS_MAX,
                 e.bot.AIMissRate * (side == "guard" and CFG.EDGE_GUARD_MISS or CFG.EDGE_RIVAL_MISS))
         end
+        if not side then pauseFire(e, los, now) end
     end
 
     -- A move that barely progresses (blocked by geometry or another soldier) looks like walking on the spot.
@@ -1252,9 +1271,9 @@ local function updateBots(pc)
         end
         local fps = since and now > since and (raid.frames or 0) / (now - since) or nil
         raid.frames = 0
-        log(("soldiers alive %d, fighting %d, patrolling %d, parked %d, player hp %s | fps %s | crew: %s"):format(living,
+        log(("soldiers alive %d, fighting %d, patrolling %d, parked %d, player hp %s | fps %s | crew: %s | fire pauses %d"):format(living,
             fighting, walking, parked, alive and string.format("%.0f", pawn.Health) or "dead",
-            fps and string.format("%.0f", fps) or "-", Crew and Crew.status() or "-"))
+            fps and string.format("%.0f", fps) or "-", Crew and Crew.status() or "-", M.pauses or 0))
         -- bridge/cover_nobake (testing): random-point cover search only, as before cover.lua
         local nb = io.open(PROJECT .. "bridge/cover_nobake", "r")
         if nb then nb:close() end

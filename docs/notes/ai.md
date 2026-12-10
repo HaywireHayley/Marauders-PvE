@@ -788,3 +788,19 @@ early) until within MELEE_REACH (230), and it lets go past MELEE_LET_GO (330).
   it); a station whose templates are empty falls back to X.garrison soldiers, which don't hunt. routGuards may count
   the squad as the station's group. If you leave before the delay ends, the squad waits until you're back inside.
 - Switch: features.lua RETAKE_SQUADS (F10 Features). Luacheck only; untested in game.
+
+## Bots stay accurate with the Aim sliders at their worst: pauses in their shooting (#673, 2026-12-10; tested in game)
+- Cause (from the measurements above): AIMissRate is flat past ~0.85, and on Easy most moments already sit at
+  AIM_MISS_MAX 1.0 (soldier base 0.6 x 1.5, then the settle and moving multipliers). So no slider made them worse.
+  Every raid bot does get a mind (soldiers, rival bodies, boarders, crew), so the `if e.mind` gap wasn't the cause.
+- Fix: bots.lua `pauseFire`, from combatHints every 0.5 s while a bot sees you and is firing at you (not bot-vs-bot
+  edges, not melee, not reloading or already held). It may start a pause of AIM_HOLD_SECONDS (0.4-1.0) using the
+  reaction-time hold (holdFire + holdUntil), so the fight resumes on its own. The chance per update is
+  0.5 x share / (mean pause x (1 - share)), so the time held comes out at about `share`. share = AIM_HOLD_FIRE + half
+  of the bot's AIMissRate past 0.85 (cap 0.8), so AIM_MISS_MAX up to 1.5 still makes them worse. New Aim tab rows:
+  "Pauses in their shooting" (0-0.8) and the pause length range. Easy sets AIM_HOLD_FIRE 0.3; Normal and harder leave
+  it at 0. The 10 s status line now ends "fire pauses N" (a raid-long count).
+- Verified (Spaceport_01, god mode, 3 F9 soldiers plus the map's, about 50 s each): AIM_HOLD_FIRE 0 gave 195 bot shots
+  (ServerMultiSimulateWeaponFire from guns not the player's) and 13 pauses (Easy's miss rate past 0.85). 0.6 gave
+  107 shots and 206 pauses. Bots near you with MyEnemy = you, sampled each second: 1.3 of 3 on average, against 0.8.
+- Not verified: hits on the player per shot (god mode). Ship guns (GUN_* sliders) and the senses still don't use this.
