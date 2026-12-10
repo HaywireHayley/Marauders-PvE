@@ -120,7 +120,9 @@ function G.frame(pc)
     if not valid(gun) then last = {} return end
     local addr = gun:GetAddress()
     if last.addr ~= addr then -- a different gun: find its item once, then count from what it holds now
-        last = { addr = addr, item = findItem(gun, true), at = os.clock() }
+        -- (the world scan only for a gun in your hands on foot: the pod's or a turret's gun has no item, and the scan at the first
+        -- pod flight was the stutter getting into a pod, 2026-12-10 21:35: one 56 ms scan, "mags" max 58 ms, worst gap 72 ms)
+        last = { addr = addr, item = findItem(gun, pawn:GetClass():GetFName():ToString() == "PlayerPawn_C"), at = os.clock() }
     elseif not valid(last.item) and os.clock() - last.at > (last.misses and last.misses >= 3 and 20 or 1) then
         -- A gun with no SIGIS item (a ship's turret, when you fly one) was searched for every second, a 60 ms scan of every item each
         -- time: the space lag with bottomless mags on (2026-12-09). Three misses in a row and it is looked for only every 20 s.
