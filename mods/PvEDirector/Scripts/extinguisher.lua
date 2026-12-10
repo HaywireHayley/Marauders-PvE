@@ -35,20 +35,32 @@ local function nameOf(o)
     return n
 end
 
--- The engine repair area of an interior, kept for as long as you stay aboard the same one.
-local function engineArea(s, inside)
+-- Where the extinguisher is sprayed to mend the hull, kept for as long as you stay aboard the same interior: the engine's repair
+-- area. The substitute interiors (an Interceptor's is the Default Scout one) have no such area (2026-12-09: only SkeletalMesh_Engine
+-- and its sound by those names, and nothing healed), so there it is any of the ship's repairable parts (the engine, life support,
+-- turret and helm gun parts), the ones the game's own repair works on.
+local function repairSpots(s, inside)
     local key = tostring(inside:GetAddress())
-    if s.areaOf ~= key then
-        s.areaOf, s.area = key, nil
+    if s.areaOf ~= key or (s.spots and s.spots[1] and not X.valid(s.spots[1])) then
+        s.areaOf, s.spots = key, {}
         pcall(function()
             local all = inside:K2_GetComponentsByClass(X.lib("/Script/Engine.SceneComponent"))
             for i = 1, #all do
                 local c = all[i]:get()
-                if X.valid(c) and nameOf(c) == "ShipEngineRepairInteractArea" then s.area = c break end
+                if X.valid(c) and nameOf(c) == "ShipEngineRepairInteractArea" then s.spots = { c } break end
             end
         end)
+        if #s.spots == 0 then
+            pcall(function()
+                local parts = inside:K2_GetComponentsByClass(X.lib("/Script/RaidGame.RaidUseableFrigatePartComponent"))
+                for i = 1, #parts do
+                    local c = parts[i]:get()
+                    if X.valid(c) then s.spots[#s.spots + 1] = c end
+                end
+            end)
+        end
     end
-    return X.valid(s.area) and s.area or nil
+    return s.spots
 end
 
 -- True when the engine's area is within REACH of the line you aim along, RANGE out.
@@ -102,9 +114,16 @@ function P.frame(pc)
     local spentAt = X.spentAt and X.spentAt()
     local spraying = spentAt ~= nil and now - spentAt <= SPRAY_FOR
     if spraying and hull < maxHull then
-        local area = X.valid(inside) and engineArea(s, inside) or nil
+        local spots = X.valid(inside) and repairSpots(s, inside) or nil
         local native = rise > 0
-        if native or (area and aimedAtEngine(pc, area)) then
+        local aimed = false
+        if not native and spots then
+            for _, spot in ipairs(spots) do
+                local okAim, at = pcall(aimedAtEngine, pc, spot)
+                if okAim and at then aimed = true break end
+            end
+        end
+        if native or aimed then
             local extra = HULL_PER_SECOND * dt - math.max(rise, 0)
             if extra > 0 then
                 local to = math.min(maxHull, hull + extra)
