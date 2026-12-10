@@ -3,7 +3,9 @@
 Used to check whether the game mounts an unsigned pak beside its signed pakchunk0 (#636). Nothing from the game goes in.
 usage: python make_test_pak.py <out.pak>
 """
-import hashlib, struct, sys
+import hashlib
+import struct
+import sys
 
 MOUNT = "../../../"
 FILES = {"RaidGame/Content/PvETest/pvetest.txt": b"Marauders PvE unsigned pak test (#636). If you can read this through the game, it mounted.\n"}

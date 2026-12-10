@@ -2,7 +2,6 @@
 name: Research finding
 about: Share something you found out about how the game works (offline modding only)
 title: "Research: "
-labels: research
 ---
 
 **Game build:**
