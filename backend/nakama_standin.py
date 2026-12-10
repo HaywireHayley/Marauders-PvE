@@ -139,17 +139,35 @@ def stamp(t=None):
     return datetime.fromtimestamp(t or time.time(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def log_cash(old, new):
+def stat_number(o):
+    """A playerstats object's number ({"value": "123"}), or None."""
+    try:
+        return int(float(json.loads(o.get("value") or "{}").get("value", 0))) if o else None
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def log_cash(old, new, key="cash"):
     """Every change to the bank goes to server.log: the game's own spending (shop, insurance, repairs) leaves no other
-    trace, so a bank that "went to $0" could not be explained (#604)."""
-    def val(o):
-        try:
-            return int(float(json.loads(o.get("value") or "{}").get("value", 0))) if o else None
-        except (ValueError, TypeError, AttributeError):
-            return None
-    before, after = val(old), val(new)
+    trace, so a bank that "went to $0" could not be explained (#604). XP and skill points too (#677)."""
+    before, after = stat_number(old), stat_number(new)
     if before != after:
-        log(f"cash {before} -> {after}" + (f" ({after - before:+d})" if None not in (before, after) else ""))
+        log(f"{key} {before} -> {after}" + (f" ({after - before:+d})" if None not in (before, after) else ""))
+
+
+# #677: in a raid the game's controller doesn't hold your profile: cash, XP and skill points read about 0 there. The
+# F9 Zero to Hero skip's collect saved "0 + the reward" over the real values (4.7M cash and a level gone). Nothing in a
+# raid lowers these, so from raid start until the lobby loads the profile again (masterstartfunction) a write that
+# lowers one is not stored.
+RAID_GUARDED_STATS = ("cash", "xp", "points")
+
+
+def raid_lowers_stat(o, old):
+    """True for a write, during a raid, that would lower cash, XP or skill points (#677)."""
+    if not state.get("in_raid") or o.get("collection") != "playerstats" or o.get("key") not in RAID_GUARDED_STATS:
+        return False
+    before, after = stat_number(old), stat_number(o)
+    return None not in (before, after) and after < before
 
 
 def log(msg):
@@ -496,6 +514,7 @@ def user_record():
 
 def rpc(name, body):
     if name == "masterstartfunction":
+        state.pop("in_raid", None)  # the lobby loads the profile from here (#677)
         if refresh_board(state):
             save_state(state)
         m = dict(state["master"])
@@ -620,8 +639,12 @@ class Handler(BaseHTTPRequestHandler):
                     o = {**o, "value": json.dumps({"value": str(CHEAT_CASH)})}
                 col = st.setdefault(o["collection"], {})
                 old = col.get(o["key"])
-                if o["collection"] == "playerstats" and o["key"] == "cash":
-                    log_cash(old, o)
+                if raid_lowers_stat(o, old):
+                    log(f"raid: ignored {o['key']} {stat_number(old)} -> {stat_number(o)} (the game doesn't hold your "
+                        f"profile in a raid, #677)")
+                    o = {**o, "value": old["value"]}
+                if o["collection"] == "playerstats" and o["key"] in RAID_GUARDED_STATS:
+                    log_cash(old, o, o["key"])
                 now = stamp()
                 col[o["key"]] = {"value": o.get("value", "{}"), "user_id": uid, "version": uuid.uuid4().hex,
                                  "permission_read": o.get("permission_read", 1),
@@ -1021,6 +1044,7 @@ def watch_checkout():
                 if "_Ship-" in item["value"]:
                     state["ship_out"] = {"key": key, "item": item["value"]}
             state["raid_out"] = {"items": taken, "ended": False}
+            state["in_raid"] = True  # until the lobby's masterstartfunction (#677)
             save_state(state)
         log(f"raid start: took {gone} out of the stash (missing: {sorted(set(ids) - set(gone))})")
 
