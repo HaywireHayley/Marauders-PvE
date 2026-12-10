@@ -50,7 +50,7 @@ local function hidePodGuns(foot, pod)
     if not scan or now - raid.podScans.at < scan then return end
     raid.podScans.n = raid.podScans.n + 1
     local me, at = foot:GetAddress(), pod:K2_GetActorLocation()
-    for _, g in ipairs(FindAllOf("RaidWeapon") or {}) do
+    for _, g in ipairs(Census.all("RaidWeapon")) do -- (kept current, no scan: census.lua; the four scans a flight were ~60 ms hitches in a pod)
         if valid(g) then
             local owned = false
             local podAt = pod:GetAddress()
@@ -58,9 +58,11 @@ local function hidePodGuns(foot, pod)
             if owned then
                 hide(g, "yours")
             else
-                local l = g:K2_GetActorLocation()
-                local dx, dy, dz = l.X - at.X, l.Y - at.Y, l.Z - at.Z
-                if dx * dx + dy * dy + dz * dz < 800 * 800 then hide(g, "on the pod") end
+                local okAt, l = pcall(function() return g:K2_GetActorLocation() end) -- (a kept list can hold a default object, which has no place)
+                if okAt and l then
+                    local dx, dy, dz = l.X - at.X, l.Y - at.Y, l.Z - at.Z
+                    if dx * dx + dy * dy + dz * dz < 800 * 800 then hide(g, "on the pod") end
+                end
             end
         end
     end
@@ -100,6 +102,8 @@ end
 local POD_FRAME_SECONDS = 3
 local podSeen -- { addr, pod = bool, since }
 function M.podFrame(pc)
+    -- The weapon list is taken once, as the raid starts, so the pod's scans find it kept (a scan is ~60 ms)
+    if raid and not raid.weaponsWarm then raid.weaponsWarm = true pcall(Census.all, "RaidWeapon") end
     local pawn = pc.Pawn
     if not (raid and valid(pawn)) then return end
     local addr = pawn:GetAddress()
