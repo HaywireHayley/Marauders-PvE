@@ -771,13 +771,31 @@ local function bodiesAlive(c)
             e.rival.alive = false
             X.log(("[rivals] %s (%s, %s) was killed%s"):format(e.rival.name, e.rival.tier.name, e.rival.gunName or "?",
                 e.rival.impostor and " (a man calling himself the Red Baron: not the Baron)" or ""))
-            -- Rivals stand in for other players: their deaths count for "Kill N Marauders" (tag Human). Bodies only
-            -- exist near you and share the soldiers' team, so you're the only one who can kill them.
-            pcall(function() S.pc:Client_CheckMissionEvent(FName("Human"), 2) end)
+            -- Contracts: claimKill below, when the game reports the kill (only yours are reported).
             Kills.rivalDied() -- the kill list files it under the soldier body's kind: moved to Marauder (killstats.lua)
         end
     end
     return n
+end
+
+-- Rivals stand in for other players, so killing one counts for "Kill N Marauders" (tag Human). The game reports YOUR
+-- kills through Client_CheckMissionEvent(<the body's kind, e.g. AIRaider>, Kill) the moment the body dies; rivals.lua
+-- hooks it and calls this before the game reads the tag. A rival body that has just died (health 0, not yet noticed by
+-- bodiesAlive) is the one you killed, and its event's tag becomes Human. #658: this used to be a second event sent from
+-- bodiesAlive for every rival death, whoever the killer: your crew's, a soldier's or another crew's kills counted for
+-- you, and the "any kill" and weapon steps (their tags list every kind AND Human) counted each rival you killed twice.
+-- Returns true when the tag should be Human.
+local function claimKill()
+    local raid = X and X.raid()
+    if not (raid and raid.bots) then return false end
+    for _, e in ipairs(raid.bots) do
+        local r = e.rival
+        if r and r.alive and not r.claimed and valid(e.bot) and hpOf(e.bot) <= 0 then
+            r.claimed = true
+            return true
+        end
+    end
+    return false
 end
 
 -- Some stay with the ship: a docked crew's ship is never left empty for anyone to take. They're extra people (not drawn
@@ -1492,7 +1510,7 @@ end
 
 
 -- What rivals.lua and the later modules call
-M.adoptQueued, M.bodiesAlive, M.breachSpots = adoptQueued, bodiesAlive, breachSpots
+M.adoptQueued, M.bodiesAlive, M.breachSpots, M.claimKill = adoptQueued, bodiesAlive, breachSpots, claimKill
 M.crewArrival, M.dematerialize, M.entryPoints = crewArrival, dematerialize, entryPoints
 M.finishBody, M.garrisonStation, M.gearCatalog = finishBody, garrisonStation, gearCatalog
 M.holdGun, M.insideAnchor, M.joined = holdGun, insideAnchor, joined
