@@ -7,7 +7,7 @@ comparisons with other projects. You don't need write access to the repository t
 
 - **An issue:** open one with the **Research finding** template. A maintainer files it here and credits you.
 - **A pull request:** copy [TEMPLATE.md](TEMPLATE.md) to `research/<topic>.md`, fill it in, and open a PR
-  ([CONTRIBUTING.md](../../CONTRIBUTING.md) walks through it).
+  (the ground rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 When a finding is confirmed and the mod uses it, it moves into `internals/` (or into an existing page there) and the
 note here links to it.

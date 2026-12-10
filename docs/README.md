@@ -1,13 +1,25 @@
 # Docs
 
-Reference material that sits next to the code. The research log with the reasoning and the dead ends stays in
-[NOTES.md](../NOTES.md).
+Everything the project has learned, next to the code. The research log, with the reasoning, measurements and dead ends,
+is in [notes/](notes/README.md), one file per system.
+
+## Start here (state of the project)
+
+Much of what was learned lives in issue threads. These pages pull it together, so you don't have to read the issues:
+
+| File | What it covers |
+| --- | --- |
+| [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Open bugs and investigations, what is already known about each, and the next step. |
+| [DECISIONS.md](DECISIONS.md) | Choices made in issue threads and why, rejected options, the co-op/server options, the wishlist. |
+| [GRAPHICS.md](GRAPHICS.md) | DX12, upscaling (TAAU, sharpen), OptiScaler, ReShade, Special K: what was tested and what to tell players. |
+| [LINUX.md](LINUX.md) | Linux, Steam Deck and Proton: how it starts, the UE4SS fix, what's verified, collecting logs. |
+| [notes/](notes/README.md) | The research log, one file per system: every finding with its reasoning, measurements and dead ends (it used to be NOTES.md). |
 
 ## internals/
 
 How the game works inside, read out of the running game: chains of calls with flowcharts, number tables, what is still
 unknown. Each file tags its facts by source: measured live, read from Blueprint bytecode, hooked, or a marked guess.
-A reference here is for a chain or a table too big for a NOTES.md section, written so the next person does not have to
+A reference here is for a chain or a table too big for a research-log section, written so the next person does not have to
 probe the same system again.
 
 | File | What it covers |
@@ -21,6 +33,8 @@ probe the same system again.
 | [IMPACT_SOUNDS.md](internals/IMPACT_SOUNDS.md) | Why a shotgun's boom got cut at a close wall, the shared impact sound limit, the experiments, and the cap that fixes it. |
 | [ENGINE_LAYOUT.md](internals/ENGINE_LAYOUT.md) | Addresses and struct offsets the helpers rely on: GUObjectArray, UObject and UStruct, UE4SS settings, the Lua stack layout native helpers use. |
 | [PAKS.md](internals/PAKS.md) | The game's pak, signing, what loading our own content has tried, the test pak, and the open questions. |
+| [PERFORMANCE.md](internals/PERFORMANCE.md) | Reading a stutter report, what engine calls cost, the profiles on record, raid load time, the Rust decision. |
+| [UE4SS_GOTCHAS.md](internals/UE4SS_GOTCHAS.md) | Calls that crash or return junk, hook quirks, what can't be driven from Lua, the crash catalogue by hash, the offline-authority pattern. |
 | [NATIVE_HELPERS.md](internals/NATIVE_HELPERS.md) | Every native DLL export the Lua side can call, and what it is for. |
 
 ## research/
@@ -49,6 +63,6 @@ Two older references still sit at the top of the repo, written by the maintainer
 want that.
 
 Adding one: give it its own file in `internals/` when a finding needs a diagram or a table, tag each fact with its
-source, add it to the table above and link it from the NOTES.md section that explains why. Game files, decompiled
+source, add it to the table above and link it from the research-log section in `notes/` that explains why. Game files, decompiled
 output, bytecode dumps and the pak key never go in here (see CONTRIBUTING.md); describe what was found instead of
 pasting the dump.

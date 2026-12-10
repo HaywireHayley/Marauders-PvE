@@ -33,9 +33,10 @@ Small pull requests (one fix or feature each) get reviewed much faster than big 
   it and tell the maintainer.
 - **Leave the game folder stock** when you're done: closing the launcher's game does this; otherwise run
   `powershell -NoProfile -File scripts\mode.ps1 online`.
-- **Write down what you learn** in `NOTES.md`, in the section it belongs to. It's how the next person (or AI agent) understands why the code is the way it is.
+- **Write down what you learn** in the research log, [`docs/notes/`](docs/notes/README.md): a dated section at the end
+  of the file for that system. It's how the next person (or AI agent) understands why the code is the way it is.
   A finding big enough for its own diagram or table (a whole chain of calls, a data table) goes in a file under
-  [`docs/internals/`](docs/README.md), linked from that NOTES.md section.
+  [`docs/internals/`](docs/README.md), linked from that log section.
 
 ## Testing tips
 

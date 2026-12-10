@@ -1,9 +1,17 @@
 # Guide for AI agents
 
 Start with [README.md](README.md) ("For developers": how it works, folder map, setup) and
-[CONTRIBUTING.md](CONTRIBUTING.md) (ground rules). [NOTES.md](NOTES.md) is the project's memory: before changing a
-system, search it for that system's section, and add what you learned to the section it belongs to (dated, with the
-issue number, what was verified and what wasn't).
+[CONTRIBUTING.md](CONTRIBUTING.md) (ground rules). Everything else the project knows is in [docs/](docs/README.md):
+
+| Where | What | When to read it, when to write it |
+| --- | --- | --- |
+| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Open bugs and investigations, what's known, the next step | Before working on a bug. Update it when you learn something or fix one. |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | What was decided in issue threads and why, rejected options | Before proposing a feature. Add a row when a thread settles something. |
+| [docs/notes/](docs/notes/README.md) | The research log, one file per system (raids, ai, rivals, space, crew, weapons, performance, crashes...) | Before changing a system, read its file. After, add a dated section at its end: the issue number, what was verified and what wasn't. |
+| [docs/internals/](docs/README.md) | Reference pages: call chains, number tables, engine layout, [UE4SS_GOTCHAS.md](docs/internals/UE4SS_GOTCHAS.md), [PERFORMANCE.md](docs/internals/PERFORMANCE.md) | Before probing the engine. Write one when a finding needs a table or diagram. |
+
+Most sessions don't read the issue tracker: when an issue thread settles something, put it in one of these.
+`NOTES.md` at the top of the repo is now only an index from old section titles to their files in docs/notes/.
 
 ## Ground rules (from CONTRIBUTING.md, restated because they're the ones that matter most)
 - Offline only. Nothing here may touch live Marauders matches or servers.

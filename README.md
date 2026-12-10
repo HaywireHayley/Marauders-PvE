@@ -298,8 +298,8 @@ mod's own work. Stutter that grows over a raid shows up there, where an average 
 
 Everything below is for working on the mod itself. To just play, use the download above.
 
-New here? Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to send changes, and `NOTES.md` for how everything works
-(it's the full research log, newest findings at the bottom of each section). Every damage and armour number (health, hit zones, vest and helmet ratings, base damage per gun, shotguns) is in [docs/internals/DAMAGE_REFERENCE.md](docs/internals/DAMAGE_REFERENCE.md). Credits are in [CREDITS.md](CREDITS.md).
+New here? Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to send changes, and [docs/](docs/README.md) for how everything works
+(the research log by system is in [docs/notes/](docs/notes/README.md)). Every damage and armour number (health, hit zones, vest and helmet ratings, base damage per gun, shotguns) is in [docs/internals/DAMAGE_REFERENCE.md](docs/internals/DAMAGE_REFERENCE.md). Credits are in [CREDITS.md](CREDITS.md).
 
 ## How it works, in one paragraph
 
@@ -322,6 +322,7 @@ small local server that answers what the real backend used to (account, stash, l
 | `config/` | Mod settings. `game_path.txt` (yours, not shared) says where the game is installed |
 | `tools/` | Research and build tools: `release/build_release.py` makes the player zip |
 | `cover/` | Cover points per map, for the AI |
+| `docs/` | How it all works: known issues, decisions, the research log (`docs/notes/`), engine references (`docs/internals/`) |
 
 Most folders have a short README of their own. `backend/README.md` has diagrams of how the game's online services are
 replaced offline, and why that takes so much guessing.
