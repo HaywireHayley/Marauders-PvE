@@ -19,7 +19,6 @@ from issues and PRs updated since 2026-11-10.
 
 | Issue | Symptom | What is known | Next step |
 | --- | --- | --- | --- |
-| #658 | Contract kills miscounted ("5 kills with a Luger" done after 2) | First kill gave 2, second gave 3. Marauder kills may be credited for raiders, or for other bots' deaths. "Kill 3 UA marines" counts right. | The `Client_CheckMissionEvent` path (NOTES). Two report zips on the issue. |
 | #673 | Bots stay accurate with Aim and Senses turned down | AIMissRate 0.85-2.5 gives the same damage (~2.4 per shot, against ~5 at 0.1). | Does the behaviour tree overwrite AIMissRate? Is it only written when `e.mind` exists? Consider an aim-focus offset or burst holds. |
 | #556 | Shotgun falloff | Player pellets: 100 % to 15 m, linear to 30 % at 40 m (#583). Bot pellets use the native trace. | Probe bot pellets at 10, 30 and 60 m. |
 | #509 | MG42 sounds like a burst per bullet | One shot plays `Shoot_Burst_MG42_Cue` (a multi-shot recording) because pvepatch NOPs the Authority check in `SimulateWeaponFire`. A flag exists, off by default. | Test the flag in game; check Bren and DP28. |
