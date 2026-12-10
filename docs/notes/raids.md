@@ -824,3 +824,15 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   ended raid: none). In game (Space_Alpha, test save): raid_found.txt listed KEYCARD (handed out after the baseline)
   then StenSMG (Server_AddItem from the bridge); game killed with taskkill; at the next login the stand-in put both in
   the gift box and removed the file. Not tested: a real pickup from a container, extraction/death clearing the file.
+
+## Two weapon actors per gun: the game's HUD overlay spawned the loadout's guns again (#680, 2026-12-10; tested in game)
+- spork's finding: `pawn.Inventory` held two actors per equipped gun, both with the item's id; 2 cycled through the
+  copies and attachments changed in a raid landed on the copy you weren't holding.
+- Reproduced (Space_Alpha, loadout STG 44 / SVT 40 / Mosin pistol): 6 actors. Hooks on RaidWeapon creation and
+  Server_AwsN_EquippedItemsReturned: the mod's one call (right after it made its own SIGIS HUD overlay) spawned batch 1;
+  batch 2 (same three guns) came ~0.65 s later, as the game built its own overlay, with no second loadout call. A hand
+  call with one gun adds exactly one actor; one PlayerController.
+- Fix: `loadout.ensureHud` waits up to HUD_WAIT (3 s) after the MatchHUD appears before making our overlay and feeding
+  the loadout. Tested twice: 3 actors, ids 91000001-3 on the right guns, the STG drawn. NOT checked: why the order
+  matters (in both fixed runs our overlay was still made after 3 s and the game's followed), land raids, co-op.
+- Pitfall: an undrawn gun's CurrentAmmoInClip reads 30 whatever its item stack (a hand-fed SVT with 7 rounds too).
