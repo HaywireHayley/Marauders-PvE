@@ -325,13 +325,22 @@ function P.frame(pc)
         s = { nextAt = 0, lastBurn = now, hp = {}, max = {}, findAt = 0 }
         raid.torch = s
     end
+    -- The charge is put back every frame, not every STEP: a shot's drop shows on the ammo bar for as long as it stands, and at one
+    -- look in 0.1 s the bar dipped and came back up in steps as you sprayed (reported 2026-12-09). The class is kept per gun.
+    local pawn = pc.Pawn
+    local gun = X.valid(pawn) and pawn.CurrentWeapon or nil
+    local tool
+    if X.valid(gun) then
+        local addr = gun:GetAddress()
+        if s.toolAddr ~= addr then s.toolAddr = addr s.toolKind = isTool(gun) or false end
+        tool = s.toolKind or nil
+        if tool then pcall(stretch, s, gun) end
+    else
+        s.toolAddr = nil
+    end
     if now < s.nextAt then return end
     s.nextAt = now + STEP
-    local pawn = pc.Pawn
     if not X.valid(pawn) then return end
-    local gun = pawn.CurrentWeapon
-    local tool = X.valid(gun) and isTool(gun)
-    if tool then pcall(stretch, s, gun) end
     if tool ~= "BlowTorch" then
         s.lastBurn = now
         return
