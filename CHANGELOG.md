@@ -2,6 +2,27 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 10 Dec 2026, build 62 (`public-test-20261210.62`)
+
+Contract kills counted right, and easier enemies that actually miss more. On build 1 of 17 Nov or later, the
+launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Contract kills miscounted (#658, PR #685):** each rival crew member you killed counted twice toward weapon and
+  "any kill" contracts ("5 kills with a Luger" done after 2), and "Kill N Marauders" also counted rivals killed by
+  your crew, the guards or other crews, even in a raid where you killed no one. Each kill now counts once, and only
+  your own. A rival wears a raider or commando body, so killing one still counts as a Marauder kill.
+- **Enemies still hit almost every shot on low Aim settings (#673, PR #686):** past a point the game's aim doesn't get
+  any worse, and Easy was already there, so turning the Aim sliders further down did nothing. Enemies now pause their
+  shooting for part of the time: F3 > Aim > **Pauses in their shooting** (0 to 0.8, Easy 0.3, Normal and harder 0),
+  plus the pause length. "Their worst possible aim" above 0.85 adds pauses too.
+
+Tested in game (Space_Solo_01 and Spaceport_01, a throwaway save): kills from the bridge, with rivals among them,
+gave one contract event per kill and the rivals' as Marauder kills (4 of 4 in the last run); at 0.6, soldiers fired
+107 shots in about 50 s against 195 with no pauses. Not tested in game: a rolled Luger contract itself, kills by the
+player's own gunfire rather than damage from the bridge, and how often enemies hit you with pauses on (god mode was on).
+
 ## Public test, 10 Dec 2026, build 61 (`public-test-20261210.61`)
 
 The fix for cash and levels lost to F9's Zero to Hero skip, one copy of each gun in raids, spork's ship, repair and
