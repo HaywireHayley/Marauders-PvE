@@ -28,8 +28,33 @@ local function restore(valid)
     wrote = nil
 end
 
+-- The first-person mask (#679): the pawn's FPSMask (FPS_Mask_Skel_01, owner-only, on the CameraFP) frames the view like
+-- a helmet. In VR (UEVR) it sits right in front of your eyes. features.lua FP_MASK 0 hides it; back at 1 it is shown again
+-- once, then left to the game. Checked every half second, per pawn (a new pawn gets its own mask).
+local maskAt, maskHidden = -1, nil
+local function maskTick(pc, valid)
+    local now = os.clock()
+    if now - maskAt < 0.5 then return end
+    maskAt = now
+    local hide = (tonumber(Features.FP_MASK) or 1) < 1
+    if not hide and not maskHidden then return end
+    local pawn = valid(pc) and pc.Pawn
+    if not valid(pawn) then return end
+    local m
+    pcall(function() m = pawn.FPSMask end)
+    if not valid(m) then return end
+    if hide then
+        if m:IsVisible() then m:SetVisibility(false, false) end
+        maskHidden = pawn:GetAddress()
+    else
+        if maskHidden == pawn:GetAddress() then m:SetVisibility(true, false) end
+        maskHidden = nil
+    end
+end
+
 -- pc: the local PlayerController; valid: main's valid()
 function M.tick(pc, valid)
+    pcall(maskTick, pc, valid)
     local base, zoomW = tonumber(Features.FOV) or 0, tonumber(Features.ADS_ZOOM) or 1
     if base ~= 0 then base = math.max(70, math.min(120, base)) end
     zoomW = math.max(0, math.min(1, zoomW))
