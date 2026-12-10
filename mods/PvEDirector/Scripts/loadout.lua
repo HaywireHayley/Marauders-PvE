@@ -82,7 +82,8 @@ local function ensureHud(pc)
     -- #680: the game builds its own overlay about 0.6 s after the match HUD, and building it spawns weapon actors for
     -- the guns already in your Prim/Sec/Pistol slots. Fed into ours before that, every gun was spawned twice (two
     -- actors with the item's id: 2 cycled through the copies, attachments landed on the one you weren't holding).
-    -- So wait for the game's own; only if it hasn't come after HUD_WAIT s, make ours as before.
+    -- So wait for the game's own; only if it hasn't come after HUD_WAIT s, make ours as before. Tested twice: one actor per
+    -- gun, though ours was still made after the wait (the game's came right after), so it's the later feed that counts.
     raid.hudSeenAt = raid.hudSeenAt or os.clock()
     if os.clock() - raid.hudSeenAt < HUD_WAIT then return false end
     local overlay = lib("/Script/UMG.Default__WidgetBlueprintLibrary"):Create(pc,
