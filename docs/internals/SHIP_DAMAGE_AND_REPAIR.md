@@ -32,6 +32,12 @@ Every statement says where it came from:
 5. The extinguisher's spray cannot be hooked. It shows only as the tool's charge dropping, so the mod reads the drop.
    (Measured, bridge/fire_probe.txt 2026-11-18)
 
+6. The pawn's `DamageEffects_ShipHull(DamageAmount_Percent)` takes the hull as a share from 0 to 1: its `MapRangeClamped` runs 1 to 0
+   onto 0 to 5 for the hull material's `DamageAmount`, and the game calls it with `GetHullHealth()`. The mod gave it 0 to 100, so the
+   damaged look stayed at nothing above 1 percent. It now gets the share, and the first four hull changes log
+   "hull read: GetHullHealth=... MainHullHealth=..." so the scale is checked against the game's own number. (Bytecode, Ship_FastFrigate01_Pawn
+   ubergraph 4426; scale of `GetHullHealth` Not confirmed)
+
 ## Engine gauge and fire on a wreck
 
 ```mermaid

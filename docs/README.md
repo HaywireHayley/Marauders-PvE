@@ -15,6 +15,7 @@ probe the same system again.
 | [SALVAGE_CHAIN.md](internals/SALVAGE_CHAIN.md) | Salvage from wreck to hold to airlock, offline behaviour, docking, the purge guard, how a refusal is shown on screen. |
 | [DAMAGE_REFERENCE.md](internals/DAMAGE_REFERENCE.md) | How a shot becomes damage on a bot: health, hit zones, every vest and helmet rating, base damage per gun, shotguns. |
 | [SHIP_DAMAGE_AND_REPAIR.md](internals/SHIP_DAMAGE_AND_REPAIR.md) | How hull damage becomes the engine gauge, fires and alarm inside a ship, how the extinguisher and torch mend a hull, and why a taken ship got none of it. |
+| [POD_BREACH.md](internals/POD_BREACH.md) | What the game runs when a pod breaches a ship or a static location, the cinematic that never plays offline, the pod's own breach animation, and what the mod adds. |
 | [KEEPING_A_SHIP.md](internals/KEEPING_A_SHIP.md) | How the ship you flew gets back into the hangar: the gate, the F9 button and the other ways out, the saved row and name, and what the stash does through it. |
 | [SPACE_GATE.md](internals/SPACE_GATE.md) | When the space gate arrives, why the on screen countdown disagreed with it, the launcher's Space gate setting, and the test record. |
 | [LAUNCHERS.md](internals/LAUNCHERS.md) | The 40mm launchers: the twin round and the barrel burst, the China Lake direct hit, armour, the dead bot nudge, the quick fire flash, and the walking burst that is still not understood. |

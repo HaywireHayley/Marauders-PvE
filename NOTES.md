@@ -2251,7 +2251,7 @@ Replaces the free random crew above: crewmates are now hired, persistent and opt
   / DamageEffects_Engine/Turret/HelmGun(TurnOn), also only reached from replication, and damageFxStep only covered ships with an interior.
   FIX: rivals.lua hullDamageFx runs on every crew's c.ship and your hull: one more P_HullDamage emitter lit per quarter of hull lost, all four
   plus engine/turret/helm-gun fires at 0 hull (or life support destroyed), a destroyed system lights its own fire. Activate(true) +
-  SetVisibility after comp:IsValid(). Also calls DamageEffects_* (scale of DamageAmount_Percent unknown; we pass hull left 0-100).
+  SetVisibility after comp:IsValid(). Also calls DamageEffects_* (scale of DamageAmount_Percent unknown; we pass hull left 0-100; CORRECTED 2026-12-10: it is a share 0 to 1, see "Pod breach cinematic ...").
   Verified (Space_Delta, Patrol Scout, bridge/t_hullfx.lua via ApplyDamage): 650 pristine, 450 -> 1 emitter, 250 -> 2, 0 -> all 7 on and
   "[rivals] hull fx: ... disabled" logged; screenshots show the wreck burning. Not moving at 0 hull is the game's own disabled state.
 - Testing note: a bare `open <map>` from the menu has no PID and asserts "Couldn't spawn player: PlayerID is null" (or crashes in UE4SS
@@ -6551,3 +6551,28 @@ Each entry below is its own issue so it can be listed on its own.
 - In game: Space_Alpha level props scanned once per class instead of twice (pass 2 skipped, ~120 ms saved at raid
   start, 44 props started as before, no mismatch logged); lobby scans per 10 s 330-640 ms -> ~50 ms once settled
   (PgosOverlay lookup x5-x10 per 10 s -> found once and kept). Not tested: combat, co-op, Linux/Proton.
+
+## Pod breach cinematic and the pod's own animation (2026-12-10; NOT tested in game)
+- Tool: a static reader of the cooked Blueprint bytecode in dumps/pak (names, imports, exports, then the kismet script in its disk
+  form, with the in memory offsets worked out so jump targets match). It found what kdis.py could only find with the game running.
+- Ability_DropPod_Breach (ServerInitiated): pod IsBreaching, Trigger_HudFade(true), then on ActivationMode. Authority (the only one
+  offline): pod to the target's socket, attach sound, wait EndDelayTimeAmount (1.3 s), PC.ShipBreaching. Anything else (a client
+  copy, never offline): PC.PlayBreachMovie(id, target) for a RaidFrigate (GetFrigateID), a RaidNodeActor or the colony cruiser
+  (GetNodeSequenceTypeID). So the breach cinematic (level sequence DropPodBreach with a Seq_<ship> stand in, hull decal, explosion,
+  sound) never played offline: the fade, then the dark with the body parked at 0,0,0. That is the "black void" the void camera hides.
+- Static locations (merchant ship, colony cruiser, nodes) use the same ability and the node branch of it, so the mod's hook keys on
+  the pod's own DropIsBreaching flag and asks the target for its id, not on rival ships only.
+- FrigateID is the ship info row (a name). Rival hulls are shared base pawns, so every Interceptor reports FrigateFast_Ship: the
+  rival design's row is passed for them (the game has Seq_GalaxyInterceptor, Seq_MarauderInterceptor ...).
+- rivalcombat.lua breachMovie (CFG.BREACH_MOVIE): pod flag goes up -> PlayBreachMovie(id, target); logs "breach cinematic:
+  PlayBreachMovie(id, class) from the ...". ForceStopSequnce once you are clear of the dark for 1 s or after VOID_BOARD_WAIT
+  ("breach cinematic stopped"); the void camera is not set while it runs.
+- Rival pods (podHit, CFG.POD_BREACH_ANIM, POD_BREACH_HOLD 1.6 s): attached to the hull, IsBreaching, then
+  BreachingEffects_Part1_Movement(false). Part1_Movement(true) is the boost visuals and false is the breach animation (the 2026-11
+  notes above had it the other way round). No game Blueprint calls these three pod events, only native code.
+- DamageEffects_ShipHull takes a share 0 to 1 (see docs/internals/SHIP_DAMAGE_AND_REPAIR.md item 6); hullDamageFx gave 0 to 100.
+  The first four hull changes log "hull read: GetHullHealth=...": compare it with MainHullHealth over the maximum.
+- To check next launch: log lines "breach cinematic: ..." (what id and class, for a ship and for the merchant), whether the cinematic
+  shows and the camera comes back, whether a rival pod shows its breach pose for about 1.6 s, "hull read:" and whether a damaged hull
+  now darkens. If the pod pose does not show, read AnimBP_DropPod01 (not in the dump; the offline audit says it calls IsServer).
+- Docs: docs/internals/POD_BREACH.md.

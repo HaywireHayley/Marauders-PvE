@@ -243,7 +243,24 @@ local function podHit(p, ship)
     local pod = p.pod
     p.hitAt = os.clock()
     local at = pod:K2_GetActorLocation()
-    R.destroy(pod)
+    -- The pod stays on the hull a moment running its own breach animation (the pod's IsBreaching, then
+    -- BreachingEffects_Part1_Movement(false), which tells its anim instance DropPodisBreaching(true): Bytecode, Ship_DropPod_Pawn).
+    -- Nothing in the game's Blueprints calls these for an AI pod, so they are called here. It goes at POD_BREACH_HOLD (flyPods).
+    if CFG.POD_BREACH_ANIM then
+        local ok, err = pcall(function()
+            pod:K2_AttachToComponent(ship.Mesh, FName("None"), 2, 2, 2, false)
+            pod:IsBreaching()
+            pod:BreachingEffects_Part1_Movement(false)
+        end)
+        if ok then
+            p.held = pod
+        else
+            X.log("[rivals] pod breach animation: " .. tostring(err))
+            R.destroy(pod)
+        end
+    else
+        R.destroy(pod)
+    end
     if p.crew.victim then
         X.log(("[rivals] %s's pod hit the %s"):format(p.member.name, p.crew.victim.shipName))
         return
@@ -279,7 +296,14 @@ local function flyPods(dt)
         local pod = p.pod
         local ship = p.ship
         if p.hitAt then
-            if p.boarded or now - p.hitAt > CFG.POD_TIMEOUT then table.remove(S.pods, i) end
+            if p.held and (now - p.hitAt > CFG.POD_BREACH_HOLD or not valid(ship)) then
+                R.destroy(p.held)
+                p.held = nil
+            end
+            if p.boarded or now - p.hitAt > CFG.POD_TIMEOUT then
+                if p.held then R.destroy(p.held) p.held = nil end
+                table.remove(S.pods, i)
+            end
         elseif not valid(pod) then
             table.remove(S.pods, i)
         elseif not valid(ship) then
@@ -885,7 +909,7 @@ local function rescueFromVoid(now)
     S.voidSince = S.voidSince or now
     local waited = now - S.voidSince
     local c = S.podShip
-    if not S.voidCam then
+    if not S.voidCam and not S.movieAt then
         local look = (c and hullThere(c) and c.ship) or (valid(S.playerShip) and S.playerShip) or nil
         if look and pcall(function() S.pc:SetViewTargetWithBlend(look, 0, 0, 0, false) end) then S.voidCam = true end
     end
@@ -924,12 +948,71 @@ local function rescueFromVoid(now)
     X.log("[rivals] you were left in the void after a breach: moved back into your ship")
 end
 
+-- Your pod's breach cinematic. Ability_DropPod_Breach (Bytecode, 2026-12-10) runs the pod's IsBreaching and fades the HUD for every
+-- activation, then splits on how it was activated: the server copy flies the pod to the target's socket and, 1.3 s on, calls the
+-- player controller's ShipBreaching; only a non authority copy (a client, never there offline) calls PlayBreachMovie(id, target),
+-- the level sequence of the pod drilling in. So offline you got the fade and the dark. The pod's DropIsBreaching flag goes up in
+-- IsBreaching, so the cinematic is started from that, for whatever the pod hit: a RaidFrigate (id: its FrigateID), a node actor such
+-- as the merchant ship or the colony cruiser (id: GetNodeSequenceTypeID). A rival hull is a shared base pawn with another mesh and
+-- reports the base ship's FrigateID, so the design's own row is given instead (the game has Seq_GalaxyInterceptor and so on).
+local function nameOf(v)
+    local ok, s = pcall(function() return v:ToString() end)
+    return ok and s or tostring(v)
+end
+local function breachMovie(pawn, now)
+    if pawn.DropIsBreaching ~= true then S.movieFor = nil return end
+    local addr = pawn:GetAddress()
+    if S.movieFor == addr then return end
+    S.movieFor = addr
+    local target
+    pcall(function() target = pawn:GetBreacingToAttachingTo() end)
+    if not valid(target) then
+        X.log("[rivals] breach cinematic: the pod is breaching but names no target")
+        return
+    end
+    local id, how
+    for _, c in ipairs(S.crews) do
+        if c.design and valid(c.ship) and c.ship:GetAddress() == target:GetAddress() then
+            id, how = FName(c.design.row), "rival design row"
+            break
+        end
+    end
+    if id == nil then
+        pcall(function() id = target:GetFrigateID() end)
+        how = "ship id"
+    end
+    if id == nil then
+        pcall(function() id = target:GetNodeSequenceTypeID() end)
+        how = "node sequence type"
+    end
+    local tname = target:GetClass():GetFName():ToString()
+    if id == nil then
+        X.log(("[rivals] breach cinematic: no sequence id for a %s"):format(tname))
+        return
+    end
+    local ok, err = pcall(function() S.pc:PlayBreachMovie(id, target) end)
+    if ok then S.movieAt = now end
+    X.log(("[rivals] breach cinematic: PlayBreachMovie(%s, %s) from the %s%s"):format(nameOf(id), tname, how,
+        ok and "" or (" FAILED: " .. tostring(err))))
+end
+
 -- Every frame while you fly a pod (a pod covers several metres a frame: looked at twice a second, it could go from out
 -- of range to into the hull between two looks, and then the game's own impact left you in the void).
 local function playerBoarding(now)
     local pawn = S.pc.Pawn
     if not valid(pawn) then return end
     if not pawn.bADropPod then
+        -- The cinematic ends where the game ends it, when your body is put inside (HumanBreachedIn calls ForceStopSequnce); this
+        -- stops it too once you're clear of the dark, or after the longest wait for an interior, so it can't hold the camera.
+        if S.movieAt then
+            local l = pawn:K2_GetActorLocation()
+            local clear = math.abs(l.X) + math.abs(l.Y) + math.abs(l.Z) > CFG.VOID_NEAR
+            if (clear and now - S.movieAt > 1) or now - S.movieAt > CFG.VOID_BOARD_WAIT then
+                S.movieAt = nil
+                pcall(function() S.pc:ForceStopSequnce() end)
+                X.log("[rivals] breach cinematic stopped")
+            end
+        end
         -- Just out of a pod: if the game's breach put you inside a rival's ship, your crewmates follow you in (crew.lua)
         -- and your body gets the same check as after ours.
         if S.podSeen and now - S.podSeen < CFG.VOID_BOARD_RECENT then
@@ -959,6 +1042,10 @@ local function playerBoarding(now)
     -- SetUIAbleToPodBreach) only on the non-authority branch, which never runs offline. Started here once per pod;
     -- from then on the game runs it itself.
     local podAddr = pawn:GetAddress()
+    if CFG.BREACH_MOVIE then
+        local okm, errm = pcall(breachMovie, pawn, now)
+        if not okm and not S.movieErr then S.movieErr = true X.log("[rivals] breach cinematic: " .. tostring(errm)) end
+    end
     if S.breachTimerPod ~= podAddr then
         S.breachTimerPod = podAddr
         local ok, err = pcall(function()

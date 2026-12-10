@@ -249,6 +249,13 @@ local CFG = {
     POD_ACCEL = 1.5,
     POD_TIMEOUT = 12,               -- a pod that hasn't hit by then boards anyway
     BREACH_DELAY = 2.5,             -- after a pod embeds, its rider cuts through this much later
+    -- A rival's pod that hits a hull stays on it this long running the pod's own breach animation (DropPodisBreaching on its anim
+    -- instance) before it goes (false: it vanishes on impact, as before 2026-12-10).
+    POD_BREACH_ANIM = true,
+    POD_BREACH_HOLD = 1.6,
+    -- Your pod's breach: the game plays its cinematic (PlayBreachMovie) only for a client copy of Ability_DropPod_Breach, which
+    -- offline never exists, so it is started here from the pod's own breaching flag (rivalcombat.lua breachMovie).
+    BREACH_MOVIE = true,
     BREACH_JOINED = 150,            -- a boarder spawn spot counts as inside if a path from inside ends this close to it
     BREACH_HELM_CLEAR = 600,        -- boarders don't come in this close to your helm (#473)...
     BREACH_FLOOR_Z = 250,           -- ...or higher/lower than this off the breach point's floor (cockpit roof, #473)
@@ -1547,7 +1554,16 @@ local function hullDamageFx(hull, maxHull)
         local was = seen.level
         seen.level = level
         for i, n in ipairs(HULL_EMITTERS) do emitter(hull, n, i <= level) end
-        pcall(function() hull:DamageEffects_ShipHull(frac * 100) end)
+        -- DamageEffects_ShipHull wants the hull as a share from 0 to 1 (its MapRangeClamped runs 1 to 0 onto 0 to 5, Bytecode); it was
+        -- given 0 to 100, so the hull's damaged look stayed at nothing above 1 percent.
+        pcall(function() hull:DamageEffects_ShipHull(frac) end)
+        if (S.hullReads or 0) < 4 then
+            S.hullReads = (S.hullReads or 0) + 1
+            pcall(function()
+                X.log(("[rivals] hull read: %s GetHullHealth=%s MainHullHealth=%s of %s (share given %.3f)"):format(
+                    hull:GetFName():ToString(), tostring(hull:GetHullHealth()), tostring(hull.MainHullHealth), tostring(maxHull), frac))
+            end)
+        end
         if (level > 0) ~= (was > 0) then tellAnims(hull, "Frigate_Damage_Hull", level > 0) end
         if dead and was < 4 then
             X.log(("[rivals] hull fx: %s disabled"):format(hull:GetFName():ToString()))
@@ -1574,7 +1590,7 @@ function R.clearHullFx(hull)
         pcall(function() hull[s[2]](hull, false) end)
         emitter(hull, s[3], false)
     end
-    pcall(function() hull:DamageEffects_ShipHull(100) end)
+    pcall(function() hull:DamageEffects_ShipHull(1) end)
     for _, fn in ipairs({ "Frigate_Damage_Hull", "Frigate_Damage_Engine", "Frigate_Damage_Turret", "Frigate_Damage_HelmGun" }) do
         tellAnims(hull, fn, false)
     end
