@@ -27,6 +27,30 @@ got = s.settle_ship(dict(BAD))
 assert got["key"] == "95830966" and "95830966-HeavyRaider_Ship-1-Helldiver" in got["value"] and "ship_out" not in s.state, got
 print("stolen ship keeps the game's id and name, with its real row")
 
+s.state = {"ship_out": {"row": "GalaxyInterceptor_Ship", "name": "Widow-maker", "gate": True}}
+got = s.settle_ship(dict(BAD))
+assert got["value"] == '{\r\n\t"value": "95830966-GalaxyInterceptor_Ship-1-Widow maker-0!0!0!0!0",\r\n\t"equip": true\r\n}', got
+print("stolen ship saved with the name you flew, not the one the game rolled")
+
 s.state = {}
 assert s.settle_ship(dict(BAD)) == BAD, "with nothing remembered (a bought ship) the item must be left alone"
 print("bought ship left alone")
+
+# The F9 Extract now button: the game saves no ship item, so keep_ship puts the ship back itself.
+s.uuid = __import__("uuid")
+s.state = {"user": {"id": "u1"}, "storage": {"inventory": {}}, "ship_out": {"key": "47943293", "item": OWN}}
+s.keep_ship()
+assert s.state["storage"]["inventory"]["47943293"]["value"] == OWN and "ship_out" not in s.state, s.state
+print("F9 extract: own ship put back as it went in")
+
+s.state = {"user": {"id": "u1"}, "storage": {"inventory": {}}, "ship_out": {"row": "GalaxyInterceptor_Ship", "name": "Widow-maker"}}
+s.keep_ship()
+(key, obj), = s.state["storage"]["inventory"].items()
+assert obj["value"] == '{\r\n\t"value": "%s-GalaxyInterceptor_Ship-1-Widow maker-0!0!0!0!0",\r\n\t"equip": true\r\n}' % key, obj
+assert len(key) == 8 and "ship_out" not in s.state, key
+print("F9 extract: stolen ship saved with its row and name")
+
+s.state = {"user": {"id": "u1"}, "storage": {"inventory": {}}}
+s.keep_ship()
+assert s.state["storage"]["inventory"] == {}, "no ship in play: nothing is written"
+print("F9 extract: nothing to keep")

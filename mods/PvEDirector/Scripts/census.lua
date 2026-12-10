@@ -25,6 +25,7 @@ local WATCH = {
     RaidSpaceshipInside = "/Script/RaidGame.RaidSpaceshipInside", -- FrigateInside_* and the rest
     RaidSubNodeActor = "/Script/RaidGame.RaidSubNodeActor",       -- space mines (Small_/Nuclear_NodeMine_C), turrets
     RaidRepActor = "/Script/RaidGame.RaidRepActor",               -- station mines (MineStaticActor_C)
+    RaidWeapon = "/Script/RaidGame.RaidWeapon",                   -- every gun (space.lua hides the pod's: 4 scans of ~60 ms each per flight)
 }
 
 local valid, log -- main.lua's valid and log (M.init)

@@ -412,9 +412,21 @@ function M.chapterReadable()
     return readable.ok
 end
 
+-- In a raid the controller doesn't hold your profile (cash, XP and skill points read about 0), and the collect saves
+-- them as "0 + the step's reward" over the real ones: a build 60 player lost 4.7M cash and their level that way (#677).
+-- In the lobby they are the loaded profile, so the skip only runs there.
+local function inLobby(pc)
+    local ok, name = pcall(function() return pc:GetFullName() end)
+    return ok and type(name) == "string" and name:find("/Maps/MainMenu", 1, true) ~= nil
+end
+
 function M.skipChapterStep()
     local pc = FindFirstOf("PlayerController")
     if not valid(pc) then return "No player" end
+    if not inLobby(pc) then
+        X.log("[missions] skip refused: in a raid (#677)")
+        return "Skip it from the lobby: in a raid it would reset your cash and level"
+    end
     local ok, st = pcall(chapterStep, pc)
     if not ok or not st then return "No chapter step to skip" end
     local what = ("chapter %s step %d (type %s, %s/%s, tags %s)"):format(st.chapter, st.stage + 1, tostring(st.type),

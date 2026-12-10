@@ -50,7 +50,10 @@ local HULL_PER_SECOND = 25 -- hull points a second once the parts are whole (575
 -- gun's own SIGIS item's StackAmount (what the player's charge really is) and on CurrentAmmoInClip, which follows it.
 -- Fractions carry over, so the rate is exact. Untested in game for the extinguisher (its class name is a guess: anything
 -- with "Extinguish" in it).
-local TOOL_CHARGE = 3
+local TOOL_CHARGE = 3 -- the torch
+-- The fire extinguisher empties in the game's own time (a bottle is about 6 s): its heal is extinguisher.lua's HULL_PER_SECOND of
+-- spray (144 a bottle, the guides' 25% of a Rustbucket), so the bottle needs no extra length (user, 2026-12-09)
+local EXTINGUISHER_CHARGE = 1
 local TOOLS = { "BlowTorch", "Extinguish" }
 
 function P.init(ctx) X = ctx end
@@ -243,7 +246,8 @@ local function mend(s, part, inside, ship, dt)
     if type(max) ~= "number" or type(old) ~= "number" or old >= max then return end
     local new = math.min(max, old + HULL_PER_SECOND * dt)
     ship.MainHullHealth = new
-    pcall(function() inside:ShipHullHealthChangeEvent(old, new) end)
+    -- The event takes the hull as a share, 0 to 1, in whole percents (points showed 52,500% on the systems bar, 2026-12-09)
+    pcall(function() inside:ShipHullHealthChangeEvent(math.floor(old / max * 100 + 0.5) / 100, math.floor(new / max * 100 + 0.5) / 100) end)
     if new >= max then X.log("blowtorch: your ship's hull is back to full") end
     if old <= 0 and new > 0 then X.log("blowtorch: your ship's hull is patched, it can fly again") end
 end
@@ -285,17 +289,18 @@ local function toolItem(gun)
 end
 
 -- Puts back (1 - 1/TOOL_CHARGE) of what the tool in your hands spent since the last call.
-local function stretch(s, gun)
+local function stretch(s, gun, kind)
     local addr = gun:GetAddress()
     local t = s.tool
     if not t or t.addr ~= addr then
         t = { addr = addr, item = toolItem(gun), carry = 0 }
         s.tool = t
     end
-    local keep = 1 - 1 / TOOL_CHARGE
+    local keep = 1 - 1 / (kind == "Extinguish" and EXTINGUISHER_CHARGE or TOOL_CHARGE)
     local item = t.item
     local stack = X.valid(item) and item.StackAmount or nil
     if type(stack) == "number" and type(t.stack) == "number" and stack < t.stack then
+        t.spentAt = os.clock() -- (the fire extinguisher's spray: its BurstCounter stays 0, the charge is what shows it)
         t.carry = t.carry + (t.stack - stack) * keep
         local back = math.floor(t.carry)
         t.carry = t.carry - back
@@ -310,6 +315,12 @@ local function stretch(s, gun)
     t.stack = stack
 end
 
+-- When the tool in your hands last spent charge (os.clock), or nil: how extinguisher.lua tells a spray from a tool held idle.
+function P.spentAt()
+    local t = raid and raid.torch and raid.torch.tool
+    return t and t.spentAt or nil
+end
+
 function P.frame(pc)
     if not raid then return end
     local now = os.clock()
@@ -318,13 +329,22 @@ function P.frame(pc)
         s = { nextAt = 0, lastBurn = now, hp = {}, max = {}, findAt = 0 }
         raid.torch = s
     end
+    -- The charge is put back every frame, not every STEP: a shot's drop shows on the ammo bar for as long as it stands, and at one
+    -- look in 0.1 s the bar dipped and came back up in steps as you sprayed (reported 2026-12-09). The class is kept per gun.
+    local pawn = pc.Pawn
+    local gun = X.valid(pawn) and pawn.CurrentWeapon or nil
+    local tool
+    if X.valid(gun) then
+        local addr = gun:GetAddress()
+        if s.toolAddr ~= addr then s.toolAddr = addr s.toolKind = isTool(gun) or false end
+        tool = s.toolKind or nil
+        if tool then pcall(stretch, s, gun, tool) end
+    else
+        s.toolAddr = nil
+    end
     if now < s.nextAt then return end
     s.nextAt = now + STEP
-    local pawn = pc.Pawn
     if not X.valid(pawn) then return end
-    local gun = pawn.CurrentWeapon
-    local tool = X.valid(gun) and isTool(gun)
-    if tool then pcall(stretch, s, gun) end
     if tool ~= "BlowTorch" then
         s.lastBurn = now
         return

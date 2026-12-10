@@ -50,7 +50,7 @@ local function hidePodGuns(foot, pod)
     if not scan or now - raid.podScans.at < scan then return end
     raid.podScans.n = raid.podScans.n + 1
     local me, at = foot:GetAddress(), pod:K2_GetActorLocation()
-    for _, g in ipairs(FindAllOf("RaidWeapon") or {}) do
+    for _, g in ipairs(Census.all("RaidWeapon")) do -- (kept current, no scan: census.lua; the four scans a flight were ~60 ms hitches in a pod)
         if valid(g) then
             local owned = false
             local podAt = pod:GetAddress()
@@ -58,12 +58,61 @@ local function hidePodGuns(foot, pod)
             if owned then
                 hide(g, "yours")
             else
-                local l = g:K2_GetActorLocation()
-                local dx, dy, dz = l.X - at.X, l.Y - at.Y, l.Z - at.Z
-                if dx * dx + dy * dy + dz * dz < 800 * 800 then hide(g, "on the pod") end
+                local okAt, l = pcall(function() return g:K2_GetActorLocation() end) -- (a kept list can hold a default object, which has no place)
+                if okAt and l then
+                    local dx, dy, dz = l.X - at.X, l.Y - at.Y, l.Z - at.Z
+                    if dx * dx + dy * dy + dz * dz < 800 * 800 then hide(g, "on the pod") end
+                end
             end
         end
     end
+end
+
+-- The scout's third person camera sits too far forward on the hull (tester report 2026-11-18, compared with the starter ship): its
+-- boom pivot is at the ship's centre, the starter's 50 units ahead of it, with a shorter arm. Moved back SCOUT_CAM_BACK on the
+-- ship, once per scout you fly (the pawn's boom is found by one scan when the pawn changes).
+local SCOUT_CAM_BACK = 150
+local camDone -- address of the pawn already adjusted
+function M.cameraFrame(pc)
+    local pawn = pc.Pawn
+    if not (raid and valid(pawn)) then return end
+    local addr = pawn:GetAddress()
+    if camDone == addr then return end
+    camDone = addr
+    if not pawn:GetClass():GetFName():ToString():find("Ship_ScoutFrigate01_Pawn", 1, true) then return end
+    -- The third person camera (CameraFP) hangs off the boom: its parent. (No FindAllOf over components: scans of that kind
+    -- have crashed the game.)
+    local boom
+    pcall(function()
+        local cam = pawn.CameraFP
+        if valid(cam) then boom = cam:GetAttachParent() end
+    end)
+    if not valid(boom) then
+        log("scout camera: boom not found, left as it is")
+        return
+    end
+    local r = boom.RelativeLocation
+    boom:K2_SetRelativeLocation({ X = r.X - SCOUT_CAM_BACK, Y = r.Y, Z = r.Z }, false, {}, true)
+    log(("scout camera moved %d units back on the hull"):format(SCOUT_CAM_BACK))
+end
+
+-- Every frame (main's onTick): the guns are hidden the moment the pod takes you, not at the next update (twice a second). The
+-- first frames of a flight showed your primary weapon for about a second (tester, 2026-11-18; the log had the guns "hid" a
+-- second after the pod appeared). Only the first POD_FRAME_SECONDS of a flight run per frame; the update's pass after that.
+local POD_FRAME_SECONDS = 3
+local podSeen -- { addr, pod = bool, since }
+function M.podFrame(pc)
+    -- The weapon list is taken once, as the raid starts, so the pod's scans find it kept (a scan is ~60 ms)
+    if raid and not raid.weaponsWarm then raid.weaponsWarm = true pcall(Census.all, "RaidWeapon") end
+    local pawn = pc.Pawn
+    if not (raid and valid(pawn)) then return end
+    local addr = pawn:GetAddress()
+    if not podSeen or podSeen.addr ~= addr then
+        local name = pawn:GetClass():GetFName():ToString()
+        podSeen = { addr = addr, pod = name ~= "PlayerPawn_C" and (pawn.bADropPod == true or name:find("Pod", 1, true) ~= nil), since = os.clock() }
+    end
+    if not podSeen.pod or os.clock() - podSeen.since > POD_FRAME_SECONDS or not valid(raid.target) then return end
+    hidePodGuns(raid.target, pawn)
 end
 
 -- Space maps keep every raid location (Spaceport_01, Fortress_01...) and AI ship interiors as always-loaded
@@ -156,7 +205,7 @@ local function guardKeyCard(pc)
     cardInventory()
     local inv = raid.cardInv
     if not inv then return end
-    local mine, slotted, other = false, nil, false
+    local mine, slotted, other, slotAtt, slotCards = false, nil, false, nil, {}
     inv.StashedItems:ForEach(function(_, e)
         local it = e:get()
         if valid(it) and it.ItemData:ToString() == "KEYCARD" then
@@ -166,11 +215,31 @@ local function guardKeyCard(pc)
                 log("key card: " .. raid.card.att:gsub("^[^!]*!", ""))
             end
             if raid.card and guid == raid.card.guid then mine = true end
-            if it.MotherItemGUID:ToString() == "KeyCard" then slotted = guid
+            if it.MotherItemGUID:ToString() == "KeyCard" then
+                slotted = guid
+                slotCards[#slotCards + 1] = guid
+                pcall(function() slotAtt = it.Attachments:ToString() end)
             elseif not (raid.card and guid == raid.card.guid) then other = true end -- another card in your bags
         end
     end)
+    -- What the slot holds, logged when it changes (2026-11-25: a taken ship's card was reported lost after an airlock; this is how
+    -- the next report can be read).
+    local now = slotAtt and slotAtt:gsub("^[^!]*!", "") or "empty"
+    if raid.cardSlotLog ~= now then
+        raid.cardSlotLog = now
+        log(("key card: the KeyCard slot now holds %s%s"):format(now, mine and " (the one kept for you)" or ""))
+    end
     local k = raid.card
+    -- A ship you took: its card is the one that belongs in the slot. If the game put another there (a card it makes for your own
+    -- ship, say) put the taken ship's back, a few times at most.
+    if k and k.taken and slotAtt and not mine and slotAtt:gsub("^[^!]*!", "") ~= k.att:gsub("^[^!]*!", "")
+        and (raid.cardFixes or 0) < 5 and os.clock() - (raid.cardFixAt or 0) >= 2 then
+        raid.cardFixes, raid.cardFixAt = (raid.cardFixes or 0) + 1, os.clock()
+        for _, g in ipairs(slotCards) do inv:Server_RemoveItem(g) end
+        inv:Server_AddItem(FName("KEYCARD"), 1, k.cond, "KeyCard", { X = 0, Y = 0 }, false, k.guid, 0, k.att, 0)
+        log(("key card: the taken ship's card was put back in the slot (%d of 5)"):format(raid.cardFixes))
+        return
+    end
     -- No card at all yet (issue #33; seen with an empty loadout): ask the game for one, as its own raid start does.
     -- Server_ReadyforKeyCard makes the card for your ship (verified: KEYCARD in the KeyCard slot a second later).
     if not k and not slotted and raid.readyAt and os.clock() - raid.readyAt >= CARD.GRACE
@@ -209,7 +278,23 @@ end
 -- you (the card is made for you to carry). inside may be nil (a crew whose interior isn't loaded): UUID 0.
 local function shipCardAtt(inside, shipName, row)
     local uuid = 0
-    if inside and valid(inside) then pcall(function() uuid = inside.KeyCardUUID end) end
+    -- KeyCardUUID is an FString: tostring() of it wrote "FString: 000002E2..." into the card (seen 2026-12-09), so no airlock matched it.
+    if inside and valid(inside) then
+        pcall(function()
+            local v = inside.KeyCardUUID
+            uuid = (type(v) ~= "number" and v.ToString and v:ToString()) or v
+        end)
+        -- A rival's interior is never given a KeyCardUUID (the game sets yours as the raid starts): the taken ship's card read
+        -- "Rusty Mule!!GalaxyInterceptor_Ship" with nothing for an airlock to match (2026-12-09). It is given one the way yours
+        -- looks (eight digits) and kept, so the card, the ship and every card made for it afterwards agree.
+        if uuid == "" or uuid == 0 or uuid == nil then
+            local made = tostring(math.random(10000000, 99999999))
+            if pcall(function() inside.KeyCardUUID = made end) then
+                uuid = made
+                log(("key card: %s had no key card id; gave it %s"):format(shipName or "the ship", made))
+            end
+        end
+    end
     local captain = "Captain"
     pcall(function()
         local n = require("cache").raidPc().PlayerState.PlayerNamePrivate:ToString()
@@ -226,21 +311,31 @@ local function cardForShip(inside, shipName, row)
     local att = shipCardAtt(inside, shipName, row)
     -- Already carrying this ship's card (taken off one of its crew, #410): it's yours, and your other cards stay.
     local tail, have = "!" .. att:gsub("^[^!]*!", ""), false
+    local haveSlotted, haveGuid, haveAtt, haveCond
     local old = {}
     inv.StashedItems:ForEach(function(_, e)
         local it = e:get()
         if valid(it) and it.ItemData:ToString() == "KEYCARD" then
             local a = ""
             pcall(function() a = it.Attachments:ToString() end)
-            if a:sub(-#tail) == tail then have = true end
-            if it.MotherItemGUID:ToString() == "KeyCard" then old[#old + 1] = it.UniqueItemGUID:ToString() end
+            local slotted = it.MotherItemGUID:ToString() == "KeyCard"
+            if a:sub(-#tail) == tail then
+                have, haveGuid, haveAtt, haveCond, haveSlotted = true, it.UniqueItemGUID:ToString(), a, it.Condition, slotted
+            elseif slotted then
+                old[#old + 1] = it.UniqueItemGUID:ToString()
+            end
         end
     end)
-    if have then return log(("key card: you already carry the taken ship's (%s)"):format(att:gsub("^[^!]*!", ""))) end
+    -- (a card taken off a crew body sits in your pockets: it still has to go in the KeyCard slot, which is the one the airlock reads)
+    if have and haveSlotted then
+        raid.card, raid.cardNote, raid.cardFixes = { guid = haveGuid, att = haveAtt, cond = haveCond, taken = true }, nil, 0
+        return log(("key card: you already carry the taken ship's (%s), in the slot"):format(att:gsub("^[^!]*!", "")))
+    end
     for _, g in ipairs(old) do inv:Server_RemoveItem(g) end
+    if have then inv:Server_RemoveItem(haveGuid) end
     local guid = ("pve-card-%d-%d"):format(os.time(), math.random(1000, 9999))
-    inv:Server_AddItem(FName("KEYCARD"), 1, 100, "KeyCard", { X = 0, Y = 0 }, false, guid, 0, att, 0)
-    raid.card, raid.cardNote = { guid = guid, att = att, cond = 100 }, nil
+    inv:Server_AddItem(FName("KEYCARD"), 1, haveCond or 100, "KeyCard", { X = 0, Y = 0 }, false, guid, 0, att, 0)
+    raid.card, raid.cardNote, raid.cardFixes = { guid = guid, att = att, cond = haveCond or 100, taken = true }, nil, 0
     log(("key card: the taken ship's (%s), replacing %d old"):format(att:gsub("^[^!]*!", ""), #old))
 end
 
@@ -297,7 +392,7 @@ end
 -- Rivals' interiors, spawned when you board one: the runtime navmesh grows to cover them.
 -- (the brush donor and the navigation system are looked up once a raid: the two object scans cost ~90 ms per interior)
 local function addInteriorNav(pc, inside)
-    if not valid(raid.navSrc) then raid.navSrc = (FindAllOf("NavMeshBoundsVolume") or {})[1] end
+    if not valid(raid.navSrc) then raid.navSrc = Census.all("NavMeshBoundsVolume")[1] end
     if not valid(raid.navSys) then raid.navSys = FindFirstOf("NavigationSystemV1") end
     local vol = interiorNavVolume(pc:GetWorld(), raid.navSrc, inside)
     if valid(vol) then raid.navSys:OnNavigationBoundsUpdated(vol) end
@@ -323,6 +418,9 @@ local function startSpaceNav(pc, home)
     raid.navMesh = world:SpawnActor(lib("/Script/NavigationSystem.RecastNavMesh"), { X = 0, Y = 0, Z = 0 },
         { Pitch = 0, Yaw = 0, Roll = 0 })
     local vols = FindAllOf("NavMeshBoundsVolume") or {}
+    -- kept for addInteriorNav: the first rival interior looked both up again (NavMeshBoundsVolume 57 ms, NavigationSystemV1 45 ms) in
+    -- the frame a pod neared a ship (profile 2026-12-10 21:37:13)
+    raid.navSrc, raid.navSys = vols[1], ns
     if valid(home) then table.insert(vols, interiorNavVolume(world, vols[1], home)) end
     for _, v in ipairs(vols) do if valid(v) then ns:OnNavigationBoundsUpdated(v) end end
     raid.navStarted = true

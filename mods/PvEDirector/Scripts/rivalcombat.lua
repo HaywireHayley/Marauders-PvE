@@ -243,7 +243,24 @@ local function podHit(p, ship)
     local pod = p.pod
     p.hitAt = os.clock()
     local at = pod:K2_GetActorLocation()
-    R.destroy(pod)
+    -- The pod stays on the hull a moment running its own breach animation (the pod's IsBreaching, then
+    -- BreachingEffects_Part1_Movement(false), which tells its anim instance DropPodisBreaching(true): Bytecode, Ship_DropPod_Pawn).
+    -- Nothing in the game's Blueprints calls these for an AI pod, so they are called here. It goes at POD_BREACH_HOLD (flyPods).
+    if CFG.POD_BREACH_ANIM then
+        local ok, err = pcall(function()
+            pod:K2_AttachToComponent(ship.Mesh, FName("None"), 2, 2, 2, false)
+            pod:IsBreaching()
+            pod:BreachingEffects_Part1_Movement(false)
+        end)
+        if ok then
+            p.held = pod
+        else
+            X.log("[rivals] pod breach animation: " .. tostring(err))
+            R.destroy(pod)
+        end
+    else
+        R.destroy(pod)
+    end
     if p.crew.victim then
         X.log(("[rivals] %s's pod hit the %s"):format(p.member.name, p.crew.victim.shipName))
         return
@@ -279,7 +296,14 @@ local function flyPods(dt)
         local pod = p.pod
         local ship = p.ship
         if p.hitAt then
-            if p.boarded or now - p.hitAt > CFG.POD_TIMEOUT then table.remove(S.pods, i) end
+            if p.held and (now - p.hitAt > CFG.POD_BREACH_HOLD or not valid(ship)) then
+                R.destroy(p.held)
+                p.held = nil
+            end
+            if p.boarded or now - p.hitAt > CFG.POD_TIMEOUT then
+                if p.held then R.destroy(p.held) p.held = nil end
+                table.remove(S.pods, i)
+            end
         elseif not valid(pod) then
             table.remove(S.pods, i)
         elseif not valid(ship) then
@@ -628,7 +652,7 @@ local function freeInteriorSlot()
     if not S.freeSlots then
         S.freeSlots = {}
         local insides = require("census").all("RaidSpaceshipInside") -- (kept current, no scan: census.lua)
-        for _, s in ipairs(FindAllOf("RaidFrigateIntSpawn") or {}) do
+        for _, s in ipairs(require("census").all("RaidFrigateIntSpawn")) do -- (the raid's list from rivals.lua's survey: no scan here)
             if valid(s) and not s.bForFrigateSpawning then
                 local l, taken = s:K2_GetActorLocation(), false
                 for _, i in ipairs(insides) do
@@ -805,6 +829,24 @@ local function podExitCheck(foot)
     if parked then afterPod(foot) end
 end
 
+-- Just out of a pod that breached your own ship. The game puts the body at one of the interior's own breach points, and the
+-- Starter's is in the top corner of its box, in the hull shell (2026-12-10: ceiling 20 above, a wall 10 away); podExitCheck then
+-- took the top of that gap for a floor. A rival's ship has breachInto for this; your own gets the void rescue's floor, which
+-- was a real one there.
+local function intoHome(foot)
+    local ok, spot = pcall(breachLanding, S.homeInside)
+    if not (ok and spot) then
+        local e = entryPoints(S.homeInside)[1]
+        spot = e and { X = e.X, Y = e.Y, Z = e.Z + 100 } or nil
+    end
+    if not spot then return podExitCheck(foot) end
+    local l = foot:K2_GetActorLocation()
+    Out.call(foot, "K2_SetActorLocation", spot, false, {}, true)
+    afterPod(foot)
+    X.log(("[rivals] you breached your own ship: out of the pod at %.0f,%.0f,%.0f, put on its floor at %.0f,%.0f,%.0f")
+        :format(l.X, l.Y, l.Z, spot.X, spot.Y, spot.Z))
+end
+
 -- force: the pod is at the hull (or already gone), so with no navmesh yet you come in at a dock start (made to be stood
 -- at) rather than not at all. Returns whether you're in.
 local function breachInto(c, force)
@@ -885,7 +927,7 @@ local function rescueFromVoid(now)
     S.voidSince = S.voidSince or now
     local waited = now - S.voidSince
     local c = S.podShip
-    if not S.voidCam then
+    if not S.voidCam and not S.movieAt then
         local look = (c and hullThere(c) and c.ship) or (valid(S.playerShip) and S.playerShip) or nil
         if look and pcall(function() S.pc:SetViewTargetWithBlend(look, 0, 0, 0, false) end) then S.voidCam = true end
     end
@@ -924,12 +966,72 @@ local function rescueFromVoid(now)
     X.log("[rivals] you were left in the void after a breach: moved back into your ship")
 end
 
+-- Your pod's breach cinematic. Ability_DropPod_Breach (Bytecode, 2026-12-10) runs the pod's IsBreaching and fades the HUD for every
+-- activation, then splits on how it was activated: the server copy flies the pod to the target's socket and, 1.3 s on, calls the
+-- player controller's ShipBreaching; only a non authority copy (a client, never there offline) calls PlayBreachMovie(id, target),
+-- the level sequence of the pod drilling in. So offline you got the fade and the dark. The pod's DropIsBreaching flag goes up in
+-- IsBreaching, so the cinematic is started from that, for whatever the pod hit: a RaidFrigate (id: its FrigateID), a node actor such
+-- as the merchant ship or the colony cruiser (id: GetNodeSequenceTypeID). A rival hull is a shared base pawn with another mesh and
+-- reports the base ship's FrigateID, so the design's own row is given instead (the game has Seq_GalaxyInterceptor and so on).
+local function nameOf(v)
+    local ok, s = pcall(function() return v:ToString() end)
+    return ok and s or tostring(v)
+end
+local function breachMovie(pawn, now)
+    if pawn.DropIsBreaching ~= true then S.movieFor = nil return end
+    local addr = pawn:GetAddress()
+    if S.movieFor == addr then return end
+    S.movieFor = addr
+    local target
+    pcall(function() target = pawn:GetBreacingToAttachingTo() end)
+    if not valid(target) then
+        X.log("[rivals] breach cinematic: the pod is breaching but names no target")
+        return
+    end
+    if valid(S.playerShip) and target:GetAddress() == S.playerShip:GetAddress() then S.breachOwnAt = now end
+    local id, how
+    for _, c in ipairs(S.crews) do
+        if c.design and valid(c.ship) and c.ship:GetAddress() == target:GetAddress() then
+            id, how = FName(c.design.row), "rival design row"
+            break
+        end
+    end
+    if id == nil then
+        pcall(function() id = target:GetFrigateID() end)
+        how = "ship id"
+    end
+    if id == nil then
+        pcall(function() id = target:GetNodeSequenceTypeID() end)
+        how = "node sequence type"
+    end
+    local tname = target:GetClass():GetFName():ToString()
+    if id == nil then
+        X.log(("[rivals] breach cinematic: no sequence id for a %s"):format(tname))
+        return
+    end
+    local ok, err = pcall(function() S.pc:PlayBreachMovie(id, target) end)
+    if ok then S.movieAt = now end
+    X.log(("[rivals] breach cinematic: PlayBreachMovie(%s, %s) from the %s%s"):format(nameOf(id), tname, how,
+        ok and "" or (" FAILED: " .. tostring(err))))
+end
+
 -- Every frame while you fly a pod (a pod covers several metres a frame: looked at twice a second, it could go from out
 -- of range to into the hull between two looks, and then the game's own impact left you in the void).
 local function playerBoarding(now)
     local pawn = S.pc.Pawn
     if not valid(pawn) then return end
     if not pawn.bADropPod then
+        -- The cinematic ends where the game ends it, when your body is put inside (HumanBreachedIn calls ForceStopSequnce); this
+        -- stops it too once you're clear of the dark, or after the longest wait for an interior, so it can't hold the camera.
+        if S.movieAt then
+            local l = pawn:K2_GetActorLocation()
+            local clear = math.abs(l.X) + math.abs(l.Y) + math.abs(l.Z) > CFG.VOID_NEAR
+            if (clear and now - S.movieAt > 1) or now - S.movieAt > CFG.VOID_BOARD_WAIT then
+                S.movieAt = nil
+                pcall(function() S.pc:ForceStopSequnce() end)
+                X.log("[rivals] breach cinematic stopped")
+            end
+        end
         -- Just out of a pod: if the game's breach put you inside a rival's ship, your crewmates follow you in (crew.lua)
         -- and your body gets the same check as after ours.
         if S.podSeen and now - S.podSeen < CFG.VOID_BOARD_RECENT then
@@ -949,7 +1051,9 @@ local function playerBoarding(now)
         if S.podSeen and now - S.podSeen >= CFG.POD_EXIT_CHECK and now - S.podSeen < CFG.VOID_BOARD_RECENT
             and math.abs(l.X) + math.abs(l.Y) + math.abs(l.Z) > CFG.VOID_NEAR then -- (in the void: rescueFromVoid's)
             S.podSeen, S.podAt = nil, nil
-            local ok, err = pcall(podExitCheck, pawn)
+            local own = S.breachOwnAt and now - S.breachOwnAt < CFG.VOID_BOARD_RECENT * 2 and valid(S.homeInside)
+            S.breachOwnAt = nil
+            local ok, err = pcall(own and intoHome or podExitCheck, pawn)
             if not ok then X.log("[rivals] pod exit check: " .. tostring(err)) end
         end
         return
@@ -959,6 +1063,10 @@ local function playerBoarding(now)
     -- SetUIAbleToPodBreach) only on the non-authority branch, which never runs offline. Started here once per pod;
     -- from then on the game runs it itself.
     local podAddr = pawn:GetAddress()
+    if CFG.BREACH_MOVIE then
+        local okm, errm = pcall(breachMovie, pawn, now)
+        if not okm and not S.movieErr then S.movieErr = true X.log("[rivals] breach cinematic: " .. tostring(errm)) end
+    end
     if S.breachTimerPod ~= podAddr then
         S.breachTimerPod = podAddr
         local ok, err = pcall(function()
@@ -1014,13 +1122,98 @@ local function checkStolen()
             -- What the game would save is the interior's row: the backend gets the hull's.
             local f = io.open(CFG.SHIP_STOLEN_FILE, "w")
             if f then
-                f:write(c.design and c.design.row or "")
+                f:write((c.design and c.design.row or "") .. "\n" .. tostring(c.shipName or "")) -- the row, then the name you saw
                 f:close()
             end
+            -- What the game will go by for this ship (the interior's own pawn and row, or the hull's): logged so a test shows where a
+            -- taken ship turns back into its interior's ship. Class names only, nothing is read off the objects.
+            pcall(function()
+                local d = c.design
+                X.log(("[rivals] taken ship identity: %s, hull row %s (launches on %s), hull class %s, interior class %s"):format(
+                    tostring(c.shipName), tostring(d and d.row), tostring(d and (d.stand or d.row)),
+                    c.ship:GetClass():GetFName():ToString(), valid(c.inside) and c.inside:GetClass():GetFName():ToString() or "none"))
+            end)
             -- its key card, or a station airlock shuts you out once you step off (#311)
             local carded, err = pcall(require("space").cardForShip, c.inside, c.shipName, c.design and c.design.row)
             if not carded then X.log("key card for the taken ship: " .. tostring(err)) end
             S.playerShip, S.homeInside, S.playerShipMaxHull = c.ship, c.inside, c.maxHull
+            -- A ship you take over is yours in working order, as the live game's breach leaves it. One that had been shot down
+            -- (hull 0, life support destroyed) stayed "dead" to the game and to hullDamageFx while its interior read 100%:
+            -- put the hull and the systems back (what was found is logged; tester report 2026-11-18, the Stray Dog).
+            pcall(function()
+                local ship = c.ship
+                local before = ("hull %s of %s, life support %s, engine %s, turret %s, helm gun %s"):format(
+                    tostring(ship.MainHullHealth), tostring(c.maxHull), tostring(ship.bLifeSupportDestroyed),
+                    tostring(ship.bEngineDestroyed), tostring(ship.bTurretDestroyed), tostring(ship.bHelmGunDestroyed))
+                if (ship.MainHullHealth or 0) < (c.maxHull or 0) then ship.MainHullHealth = c.maxHull end
+                for _, flag in ipairs({ "bLifeSupportDestroyed", "bEngineDestroyed", "bTurretDestroyed", "bHelmGunDestroyed" }) do
+                    if ship[flag] == true then ship[flag] = false end
+                end
+                -- (S.hullSeen keeps what was lit while it was wrecked: the next update sees the hull whole, so it switches the smoke,
+                -- fire and damage animations off. Clearing it made the ship look pristine to that code, and they stayed on.)
+                -- The helm gun it was armed with is the rival's (equipped for its AI; fire did nothing from your seat, 2026-11-18). Dropped:
+                -- armShips then fits your ship a fresh bow gun the way it does for the starter ship, whose fire works.
+                if valid(c.gun) then
+                    pcall(function() c.gun:K2_DestroyActor() end)
+                end
+                c.gun = nil
+                -- A wreck's turrets were stopped (rivalships stillTurrets: tick off): back on, for the new owner.
+                for _, t in ipairs(c.turrets or {}) do
+                    if valid(t.actor) then t.actor:SetActorTickEnabled(true) end
+                end
+                -- The interior (what the HUD and the alarm read) kept the wreck's state: hull fraction low, "life support destroyed"
+                -- alarm and flames audio playing, while the hull said 100% (tester report 2026-11-18, Stray Dog, interceptors).
+                -- Put it back the way the live breach does and silence what the wreck had running.
+                pcall(function()
+                    local ins = c.inside
+                    if not valid(ins) then return end
+                    local old = ins.TotalShipHullHealth
+                    ins.TotalShipHullHealth = 1.0
+                    for _, f in ipairs({ "LifeSupportDestroyed", "EngineDestroyed", "TurretDestroyed", "HelmGunDestroyed" }) do
+                        if ins[f] == true then ins[f] = false end
+                    end
+                    pcall(function() ins:OnRep_ShipHullHealthChange(old or 0) end)
+                    for _, comp in ipairs({ "Audio_ShipAlarm", "Audio_LifeSupportFlames_Part1" }) do
+                        pcall(function() local a = ins[comp] if valid(a) then a:Stop() end end)
+                    end
+                    -- the engine animation and the flames follow the life support pipe (rivals.lua setPipe): make it whole
+                    pcall(R.setPipe, ins, 1)
+                end)
+                -- The helm click (ServerFireFrigate) fires SpawnedTurretArray[0] and nothing at all when the list is empty (read from the
+                -- game's code, 2026-11-18). fitTurrets swapped the hull's default turret for the crew's own but never listed it, so
+                -- a taken scout had an empty list: the click reached the ship and no shot came out. The crew's turrets go in the
+                -- list now (and nobody is left sitting at them: it also needs ControllerHere empty).
+                local listed, held, slots = {}, {}, {}
+                pcall(function()
+                    local arr = ship.SpawnedTurretArray
+                    for i = 1, #arr do
+                        local t = arr[i]
+                        if valid(t) then
+                            listed[t:GetAddress()] = true
+                            local h = t.ControllerHere
+                            if valid(h) and not (valid(S.pc) and h:GetAddress() == S.pc:GetAddress()) then
+                                held[#held + 1] = h:GetFName():ToString()
+                                t.ControllerHere = nil
+                            end
+                        else
+                            slots[#slots + 1] = i -- a destroyed turret the list still points at
+                        end
+                    end
+                    local added = 0
+                    for _, e in ipairs(c.turrets or {}) do
+                        if valid(e.actor) and not listed[e.actor:GetAddress()] then
+                            pcall(function() e.actor.ControllerHere = nil end)
+                            local slot = table.remove(slots, 1)
+                            if slot then arr[slot] = e.actor else arr[#arr + 1] = e.actor end
+                            added = added + 1
+                        end
+                    end
+                    held.added = added
+                end)
+                pcall(R.clearHullFx, ship)
+                S.clearFxAt = os.clock() + 4
+                X.log("[rivals] ship taken over, found: " .. before .. "; helm turrets listed " .. tostring(held.added or "?") .. ", gunners cleared " .. #held)
+            end)
             S.home = { box = c.insideBox }
             -- Its turrets are the mod's (fitTurrets: the hull's own were destroyed), kept on the crew, not in the hull's
             -- SpawnedTurretArray: your gunner finds them here (#70: "mans 0 turret(s)" on a taken ship).

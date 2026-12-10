@@ -57,6 +57,7 @@ local function gunItem(gun)
 end
 
 -- Returns whether the overlay exists (the match HUD itself can appear a moment after the pawn).
+local HUD_WAIT = 3 -- seconds to wait for the game's own overlay before making ours (#680)
 local function ensureHud(pc)
     local hud = pc.MyHUD
     if not (valid(hud) and hud:GetClass():GetFName():ToString() == "MatchHUD_C") then return false end
@@ -78,6 +79,13 @@ local function ensureHud(pc)
         end
         return true
     end
+    -- #680: the game builds its own overlay about 0.6 s after the match HUD, and building it spawns weapon actors for
+    -- the guns already in your Prim/Sec/Pistol slots. Fed into ours before that, every gun was spawned twice (two
+    -- actors with the item's id: 2 cycled through the copies, attachments landed on the one you weren't holding).
+    -- So wait for the game's own; only if it hasn't come after HUD_WAIT s, make ours as before. Tested twice: one actor per
+    -- gun, though ours was still made after the wait (the game's came right after), so it's the later feed that counts.
+    raid.hudSeenAt = raid.hudSeenAt or os.clock()
+    if os.clock() - raid.hudSeenAt < HUD_WAIT then return false end
     local overlay = lib("/Script/UMG.Default__WidgetBlueprintLibrary"):Create(pc,
         lib("/SIGISPlugin/Widgets/HUD/SIGIS_HUDOverlay.SIGIS_HUDOverlay_C"), pc)
     if not valid(overlay) then log("couldn't create the SIGIS HUD overlay") return false end
@@ -186,7 +194,10 @@ end
 -- the player's session. Offline this hook does that last part: back to the main menu after EXTRACT_SECONDS.
 local function extractNow()
     local inv = inventory()
-    if valid(inv) then inv:Client_GetOutWithLoot() end
+    if valid(inv) then
+        raid.keepShip = true
+        inv:Client_GetOutWithLoot()
+    end
 end
 
 -- Equips the first weapon the pawn carries (the loadout's guns arrive unequipped). Returns whether it had one.
@@ -293,7 +304,13 @@ function M.init(ctx)
     require("gatetaps").init(ctx)
     RegisterHook("/Script/SIGISPlugin.SIGISInventoryComponent:Client_GetOutWithLoot", function()
         if not raid.extractedAt then raid.extractedAt = os.clock() end
-        tellBackend(CFG.SHIP_LOST_FILE, "") -- out on foot or by pod: a ship leaves through Client_GetOutWithLootAndShip
+        if raid.keepShip then
+            -- The F9 Extract now button: the game saves no ship item on this path, so the stand-in puts the ship you came in
+            -- or took back itself (ship_keep.txt), the way the gate would have.
+            tellBackend(CFG.SHIP_KEEP_FILE, "1")
+        else
+            tellBackend(CFG.SHIP_LOST_FILE, "") -- out on foot or by pod: a ship leaves through Client_GetOutWithLootAndShip
+        end
     end)
 
     -- "NOT ENOUGH SPACE" (#307, #308): log what the inventory held when the game refused, at most every 3 s. Reports
