@@ -47,9 +47,9 @@ flowchart TD
 
 | Case | What it does | State |
 | --- | --- | --- |
-| Your pod breaches anything | Each frame in a pod, `DropIsBreaching` going true on the pod starts `PlayBreachMovie(id, target)`. The target comes from the pod's `GetBreacingToAttachingTo`. The id is the rival design's row for a rival hull, else `GetFrigateID`, else `GetNodeSequenceTypeID` (static locations). Logs "breach cinematic: PlayBreachMovie(...)" | Not confirmed |
-| The cinematic's end | The game ends it in HumanBreachedIn. The mod also calls `ForceStopSequnce` once you are clear of the dark for 1 s, or after `VOID_BOARD_WAIT`, so it cannot hold the camera. Logs "breach cinematic stopped" | Not confirmed |
-| Void camera | Not set while the cinematic runs (it would fight the sequence's camera) | Not confirmed |
+| Your pod breaches anything | Each frame in a pod, `DropIsBreaching` going true on the pod starts `PlayBreachMovie(id, target)`. The target comes from the pod's `GetBreacingToAttachingTo`. The id is the rival design's row for a rival hull, else `GetFrigateID`, else `GetNodeSequenceTypeID` (static locations). Logs "breach cinematic: PlayBreachMovie(...)" | Tested: a Light Interceptor wreck (`FrigateFast_Ship`) and a Light Scout wreck (`FrigateScout_Ship`) by the design row, your own rustbucket (`FrigateStarter_Ship`) by the ship id, and the merchant ship (`Merchant_Ship`, `Node_MerchantWhitebox_01_C`) by the node sequence type. Played, user report. Not tried: Fortress, Spaceport, colony cruiser, the other rival hulls |
+| The cinematic's end | The game ends it in HumanBreachedIn. The mod also calls `ForceStopSequnce` once you are clear of the dark for 1 s, or after `VOID_BOARD_WAIT`, so it cannot hold the camera. Logs "breach cinematic stopped" | Tested: logged about 1 s after each start, camera came back each time |
+| Void camera | Not set while the cinematic runs (it would fight the sequence's camera) | Tested with the above |
 | A rival's pod hits a hull | The pod is attached to the hull and runs `IsBreaching` and `BreachingEffects_Part1_Movement(false)`, which tells its anim instance `DropPodisBreaching(true)`. It goes after `POD_BREACH_HOLD` (1.6 s). Off with `POD_BREACH_ANIM = false` | Not confirmed |
 
 - `BreachingEffects_Part1_Movement(true)` is the boosting visuals and `false` is the breach animation. NOTES (2026-11 pods) had
@@ -58,6 +58,15 @@ flowchart TD
   `AttachDropPodToShip`; they are called from native code, which an AI pod never reaches. (Bytecode: no caller in any dumped asset)
 - The pod's animation Blueprint (`AnimBP_DropPod01`) is not in the dump, and the offline audit says it calls `IsServer` without
   saying which way it goes. If the pod's breach pose does not show after this, that is the next thing to read. (Not confirmed)
+
+## Known problem: breaching your own ship (Tested, not fixed)
+
+The pod will breach your own rustbucket. The game's breach then puts the body at one of the home interior's own breach points, which for
+the Starter interior is in the top corner of the interior's box, inside the hull shell (read live: ceiling 20 units above, a wall 10
+units away, floor 98 below). The pod exit check finds no floor there and moves you 20 units to the top of that gap, so you walk in
+a crevice and are not in a room. Rival ships do not have this: the mod brings you in at a floor of their interior (breachInto). The
+void rescue's own spot for the home interior (`breachLanding(S.homeInside)`) was a real floor. Likely fix: when the pod's target is
+your own ship, use that spot. The merchant breach logged the same "no floor under you, moved to the floor" line but landed you fine.
 
 ## Switches
 

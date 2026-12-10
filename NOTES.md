@@ -6552,7 +6552,7 @@ Each entry below is its own issue so it can be listed on its own.
   start, 44 props started as before, no mismatch logged); lobby scans per 10 s 330-640 ms -> ~50 ms once settled
   (PgosOverlay lookup x5-x10 per 10 s -> found once and kept). Not tested: combat, co-op, Linux/Proton.
 
-## Pod breach cinematic and the pod's own animation (2026-12-10; NOT tested in game)
+## Pod breach cinematic and the pod's own animation (2026-12-10; cinematic tested in game, rival pod animation not confirmed)
 - Tool: a static reader of the cooked Blueprint bytecode in dumps/pak (names, imports, exports, then the kismet script in its disk
   form, with the in memory offsets worked out so jump targets match). It found what kdis.py could only find with the game running.
 - Ability_DropPod_Breach (ServerInitiated): pod IsBreaching, Trigger_HudFade(true), then on ActivationMode. Authority (the only one
@@ -6576,3 +6576,11 @@ Each entry below is its own issue so it can be listed on its own.
   shows and the camera comes back, whether a rival pod shows its breach pose for about 1.6 s, "hull read:" and whether a damaged hull
   now darkens. If the pod pose does not show, read AnimBP_DropPod01 (not in the dump; the offline audit says it calls IsServer).
 - Docs: docs/internals/POD_BREACH.md.
+- TESTED (2026-12-10, Space_Solo_02 then Space_Solo_01, user report "it worked"): the cinematic played and the camera came back for a
+  Light Interceptor wreck, a Light Scout wreck, your own rustbucket and the merchant ship. Log: PlayBreachMovie(FrigateFast_Ship ...),
+  (FrigateScout_Ship ...) by the design row, (FrigateStarter_Ship, Ship_StarterFrigate01_Pawn_C) by the ship id, (Merchant_Ship,
+  Node_MerchantWhitebox_01_C) by the node sequence type. "breach cinematic stopped" about 1 s after each. Not tried: Fortress, Spaceport,
+  colony cruiser, the other rival hulls. Not confirmed: the rival pod's breach pose (not asked), the hull damage look at part damage
+  (both hull reads were 0.0 on dead hulls, so the scale of GetHullHealth is still open).
+- OPEN, found by this test: breaching your own ship lands you in a crevice of the hull shell (see docs/internals/POD_BREACH.md).
+- OPEN, user report: bottomless mags still has a stutter (not looked at).
