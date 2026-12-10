@@ -97,8 +97,12 @@ function G.frame(pc)
     local addr = gun:GetAddress()
     if last.addr ~= addr then -- a different gun: find its item once, then count from what it holds now
         last = { addr = addr, item = findItem(gun), at = os.clock() }
-    elseif not valid(last.item) and os.clock() - last.at > 1 then
+    elseif not valid(last.item) and os.clock() - last.at > (last.misses and last.misses >= 3 and 20 or 1) then
+        -- A gun with no SIGIS item (a ship's turret, when you fly one) was searched for every second, a 60 ms scan of every item each
+        -- time: the space lag with bottomless mags on (2026-12-09). Three misses in a row and it is looked for only every 20 s.
+        local misses = last.misses or 0
         last.item, last.at = findItem(gun), os.clock()
+        last.misses = valid(last.item) and 0 or misses + 1
     end
     local clip = gun.CurrentAmmoInClip
     local item = last.item
