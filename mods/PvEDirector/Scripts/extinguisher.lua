@@ -23,7 +23,7 @@ local HULL_PER_SECOND = 24 -- hull points a second of spray on any ship: 25% of 
 local LOOK = 0.1 -- seconds between looks
 local RANGE = 300 -- cm in front of you the engine's repair area can be sprayed
 local REACH = 80 -- cm of your aim line it is looked for within (a part is bigger than a spray)
-local SPRAY_FOR = 0.35 -- seconds after the charge last dropped that you count as spraying (a shot is about 0.12 s apart)
+local SPRAY_FOR = 0.2 -- seconds after the charge last dropped that you count as spraying (a shot is about 0.12 s apart; the charge is read every frame now, so a short tail holds a bottle to its 144 points)
 local STEP_MAX_SHARE = 0.02 -- of the hull: a rise bigger than a look of spray is somebody else's doing and is left alone
 
 function P.init(ctx) X = ctx end
