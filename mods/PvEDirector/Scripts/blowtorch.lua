@@ -246,7 +246,8 @@ local function mend(s, part, inside, ship, dt)
     if type(max) ~= "number" or type(old) ~= "number" or old >= max then return end
     local new = math.min(max, old + HULL_PER_SECOND * dt)
     ship.MainHullHealth = new
-    pcall(function() inside:ShipHullHealthChangeEvent(old, new) end)
+    -- (whole points to the event: the engine display shows what it is told, and showed decimals, 2026-12-09)
+    pcall(function() inside:ShipHullHealthChangeEvent(math.floor(old + 0.5), math.floor(new + 0.5)) end)
     if new >= max then X.log("blowtorch: your ship's hull is back to full") end
     if old <= 0 and new > 0 then X.log("blowtorch: your ship's hull is patched, it can fly again") end
 end

@@ -109,7 +109,7 @@ function P.frame(pc)
             if extra > 0 then
                 local to = math.min(maxHull, hull + extra)
                 ship.MainHullHealth = to
-                if X.valid(inside) then pcall(function() inside:ShipHullHealthChangeEvent(hull, to) end) end
+                if X.valid(inside) then pcall(function() inside:ShipHullHealthChangeEvent(math.floor(hull + 0.5), math.floor(to + 0.5)) end) end -- (whole points: the display shows what it is told)
                 if hull <= 0 and to > 0 then X.log("extinguisher: the hull is patched, it can fly again") end
                 if to >= maxHull then X.log("extinguisher: the hull is back to full") end
                 if not s.logged then
