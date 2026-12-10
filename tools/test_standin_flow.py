@@ -179,4 +179,26 @@ fresh = saves._fresh("Board test")["storage"]["playerstats"]
 start = json.loads(fresh["contractstarttime"]["value"])["value"]
 assert start != seed_time and time.mktime(time.strptime(start, "%Y.%m.%d-%H.%M.%S")) < time.time() - 7 * 86400, start
 print("new save: contract board due for a re-roll")
+
+# #677: in a raid the game reads cash, XP and skill points as about 0; a write there that lowers one is not stored,
+# until the lobby's masterstartfunction. Raises still go through, and in the lobby anything goes.
+def put_stat(k, v):
+    h.route("PUT", "/v2/storage", {}, {"objects": [{"collection": "playerstats", "key": k,
+                                                    "value": json.dumps({"value": str(v)})}]})
+s.state.pop("cheat", None)
+put_stat("cash", 4707867)
+put_stat("xp", 7233)
+s.state["in_raid"] = True  # (what watch_checkout sets at raid start)
+put_stat("cash", 32000)
+put_stat("xp", 2375)
+assert stat("cash") == "4707867" and stat("xp") == "7233", (stat("cash"), stat("xp"))
+assert any("raid: ignored cash 4707867 -> 32000" in m for m in logged), logged[-5:]
+put_stat("xp", 7300)
+assert stat("xp") == "7300", "a raise in a raid is kept"
+h.route("POST", "/v2/rpc/masterstartfunction", {}, None)
+assert "in_raid" not in s.state
+put_stat("cash", 1000)
+assert stat("cash") == "1000", "the lobby spends as it likes"
+assert any(m.startswith("xp 7233 -> 7300") for m in logged), "XP changes are logged"
+print("raid: lowering cash or XP mid-raid is not stored (#677)")
 print("ok")
