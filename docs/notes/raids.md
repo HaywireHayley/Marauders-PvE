@@ -825,6 +825,22 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   then StenSMG (Server_AddItem from the bridge); game killed with taskkill; at the next login the stand-in put both in
   the gift box and removed the file. Not tested: a real pickup from a container, extraction/death clearing the file.
 
+## F9 Zero to Hero skip in a raid wiped cash, XP and skill points (#677, 2026-12-10; tested in game)
+- Report (build 60, "I've been robbed" + "player level reset"): `server.log` had `cash 4707867 -> 32000` in the same
+  second as `[missions] skip: +5 and collect on chapter A step 29 ... (ok)` in `last_game.log`, mid-raid, followed by
+  writes of xp, factions, points and chapterprogressions. Leaderboard posts: XP 7,233 -> 2,375, SP 12 -> 6.
+- Cause: `CollectChapterMission` hands out the step's rewards and saves the player's stats from the controller. In the
+  lobby (MenuPlayerController) that is the loaded profile; in a raid (MainPlayerController) cash, XP and points read
+  about 0, so it saves "0 + reward". Factions were not reset in the in-game repro (90 -> 190).
+- Repro in game (Space_Alpha, cheat test save; the raw IncrementChapterMission x need + CollectChapterMission from the
+  bridge): lobby, XP 575 -> 875 (added); raid, XP 875 -> 304 (reset to the reward). Cash forced by the cheat save.
+- Fix: `missions.skipChapterStep` refuses unless the controller's full name is under /Maps/MainMenu (tested: F9
+  `zthskip` in a raid logs `skip refused: in a raid (#677)`). Stand-in: `state["in_raid"]` from checkout to the next
+  masterstartfunction; a write lowering cash, xp or points then isn't stored (`raid: ignored ...`); xp and points
+  changes are now logged like cash. Covered by tools/test_standin_flow.py; NOT tested in game (the running stand-in
+  was an old process).
+- "Undo last raid" restores the copy made at the last raid start; the player had played one more raid after the loss,
+  so it went back to after the loss. Recovery: launcher > Give items or cash > Cash and Player level.
 ## Two weapon actors per gun: the game's HUD overlay spawned the loadout's guns again (#680, 2026-12-10; tested in game)
 - spork's finding: `pawn.Inventory` held two actors per equipped gun, both with the item's id; 2 cycled through the
   copies and attachments changed in a raid landed on the copy you weren't holding.
