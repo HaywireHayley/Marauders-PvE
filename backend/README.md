@@ -79,6 +79,24 @@ flowchart TD
 | `loadout.json`, `cosmetics.json`, `checkout.txt`, `ship_*.txt`, `gifts_in.txt` | Hand-offs between the stand-in and the mod (generated) |
 | `server.log`, `last_game.log`, `coverage.json` | Logs (generated) |
 
+## Guards that keep a save whole (#370, #373, #80)
+
+The game sometimes writes the same items twice: after one space-gate extraction it wrote 386 inventory objects in one
+PUT, mostly copies of what was already in the stash. Why it does that is still open (see
+[docs/KNOWN_ISSUES.md](../docs/KNOWN_ISSUES.md)). The stand-in protects the save:
+
+- Exact copies of an item already in the same place are not stored ("duplicate item(s) not stored" in `server.log`).
+  At start-up, twins already in a save are dropped and listed under `dropped_twins`.
+- Items written into containers that stayed home are refused for 30 minutes after the raid starts
+  (`HOME_CONTAINERS_TTL`).
+- Listings put each container before its contents (`parents_first`). Paged by key, 122 items once came a page before
+  their bag.
+- `state.json` is written atomically, and the copy it replaces is kept as `state.json.bak`, which loading falls back to.
+  `server.log` rotates at 1 MB.
+- The save format has a version, and each change adds a step to `MIGRATIONS`.
+- `raid_found.txt` (written by the mod during a raid) puts items found in a raid that never ended into the gift box at
+  the next login (#663).
+
 ## Adding or fixing a reply
 
 1. Find the request in `server.log` (or a player's `coverage.json`): path, verb, body.

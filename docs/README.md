@@ -3,6 +3,17 @@
 Reference material that sits next to the code. The research log with the reasoning and the dead ends stays in
 [NOTES.md](../NOTES.md).
 
+## Start here (state of the project)
+
+Much of what was learned lives in issue threads. These pages pull it together, so you don't have to read the issues:
+
+| File | What it covers |
+| --- | --- |
+| [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Open bugs and investigations, what is already known about each, and the next step. |
+| [DECISIONS.md](DECISIONS.md) | Choices made in issue threads and why, rejected options, the co-op/server options, the wishlist. |
+| [GRAPHICS.md](GRAPHICS.md) | DX12, upscaling (TAAU, sharpen), OptiScaler, ReShade, Special K: what was tested and what to tell players. |
+| [LINUX.md](LINUX.md) | Linux, Steam Deck and Proton: how it starts, the UE4SS fix, what's verified, collecting logs. |
+
 ## internals/
 
 How the game works inside, read out of the running game: chains of calls with flowcharts, number tables, what is still
@@ -21,6 +32,8 @@ probe the same system again.
 | [IMPACT_SOUNDS.md](internals/IMPACT_SOUNDS.md) | Why a shotgun's boom got cut at a close wall, the shared impact sound limit, the experiments, and the cap that fixes it. |
 | [ENGINE_LAYOUT.md](internals/ENGINE_LAYOUT.md) | Addresses and struct offsets the helpers rely on: GUObjectArray, UObject and UStruct, UE4SS settings, the Lua stack layout native helpers use. |
 | [PAKS.md](internals/PAKS.md) | The game's pak, signing, what loading our own content has tried, the test pak, and the open questions. |
+| [PERFORMANCE.md](internals/PERFORMANCE.md) | Reading a stutter report, what engine calls cost, the profiles on record, raid load time, the Rust decision. |
+| [UE4SS_GOTCHAS.md](internals/UE4SS_GOTCHAS.md) | Calls that crash or return junk, hook quirks, what can't be driven from Lua, the crash catalogue by hash, the offline-authority pattern. |
 | [NATIVE_HELPERS.md](internals/NATIVE_HELPERS.md) | Every native DLL export the Lua side can call, and what it is for. |
 
 ## research/

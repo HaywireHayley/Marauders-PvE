@@ -5,6 +5,11 @@ Start with [README.md](README.md) ("For developers": how it works, folder map, s
 system, search it for that system's section, and add what you learned to the section it belongs to (dated, with the
 issue number, what was verified and what wasn't).
 
+Most sessions don't read the issue tracker, so the state of the project is summarised in [docs/](docs/README.md):
+[KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) (open problems and what's known), [DECISIONS.md](docs/DECISIONS.md) (what was
+decided and why), [PERFORMANCE.md](docs/internals/PERFORMANCE.md) and [UE4SS_GOTCHAS.md](docs/internals/UE4SS_GOTCHAS.md).
+Check them before starting on a bug or a feature, and update them when an issue thread settles something.
+
 ## Ground rules (from CONTRIBUTING.md, restated because they're the ones that matter most)
 - Offline only. Nothing here may touch live Marauders matches or servers.
 - Never commit game files, extracted assets, the pak key, captures, logs, crash dumps or saves. `.gitignore` covers the
