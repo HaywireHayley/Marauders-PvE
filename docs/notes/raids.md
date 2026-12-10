@@ -852,3 +852,28 @@ A death's rows join the lobby summary when the raid ended in death and the end s
   the loadout. Tested twice: 3 actors, ids 91000001-3 on the right guns, the STG drawn. NOT checked: why the order
   matters (in both fixed runs our overlay was still made after 3 s and the game's followed), land raids, co-op.
 - Pitfall: an undrawn gun's CurrentAmmoInClip reads 30 whatever its item stack (a hand-fed SVT with 7 rounds too).
+
+## Contract kills counted twice, and for rivals you didn't kill (#658, 2026-12-10; tested in game)
+Reports: "5 kills with a Luger" done after 2 kills (the first gave 2, the second 3); "kill 3 Marauders" counted for
+raiders and commandos, and even in a raid with no kills.
+- The game's own kill report is clean offline: a bot killed by the player sends **one**
+  `Client_CheckMissionEvent(<its kind>, Kill)` (AIRaider, AIRaiderBoss, AICommando...), with overkill hits or not,
+  for bridge-spawned bots and the director's soldiers alike (probe: hook the event, `GameplayStatics.ApplyDamage` from
+  the player controller). A kill by anyone else sends nothing to you.
+- The mod sent a second event, `("Human", Kill)`, from rivalbodies.lua `bodiesAlive` for **every** rival body death,
+  whoever the killer (your crew, a soldier, another crew).
+- Client_CheckMissionEvent (0x9b68d0) counts a Test row (type 7, kills with a weapon) on a **Kill** event when the
+  tag is in the row's tags and the gun in your hands is the row's item (0x9b69e4: row type 7 and event type 2, then
+  vcall +0x1040). The weapon steps and "Make Your Mark" list every kind AND Human (chapter A dump: A6, A12, A16, A19,
+  A26, A31...), so a rival you killed counted twice there, and a rival death nearby added one more: 2 and 3 per kill.
+  "Kill N Marauders" rows list only Human; "Top Brass" only the commando kinds.
+- Fix: rivals.lua hooks Client_CheckMissionEvent (pre). On a Kill event, rivalbodies.lua `claimKill` looks for a rival
+  body that has just died (health 0, `rival.alive` not yet cleared by bodiesAlive, not claimed) and the event's tag
+  is rewritten to Human with `tag:set(FName("Human"))`. One event per kill, and only your kills (the game sends no
+  event for anyone else's). bodiesAlive no longer sends one.
+- Verified: rewriting the tag works (an AIRaider kill moved chapter step A7 "Stand Out", tag Human only, from 0 to 1).
+  In Space_Solo_01's Spaceport, 11 bots killed at once from the bridge, two of them rivals (Dutch, Kestrel): 11 events,
+  9 with the soldier kinds and 2 rewritten to Human; the kill list moved both to K_Human as before.
+- Not verified: a real contract roll (the counts were read from the events and a chapter step, not a rolled Luger
+  contract). A rival killed by your crew in the same moment as your kill of a soldier could still be claimed by that
+  soldier's event (both die in the same update).

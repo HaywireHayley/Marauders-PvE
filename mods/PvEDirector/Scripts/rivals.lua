@@ -1268,6 +1268,19 @@ function R.init(ctx)
     end
     pcall(RegisterHook, "/Script/RaidGame.RaidWeapon:ServerStartFire", gunFired)
     pcall(RegisterHook, "/Script/RaidGame.RaidWeapon:BurstStartFireEvent", gunFired)
+    -- Your kill of a rival counts as a Marauder kill for contracts (rivalbodies.lua claimKill, #658).
+    local okM, errM = pcall(RegisterHook, "/Script/SIGISPlugin.SIGISPlayerController:Client_CheckMissionEvent",
+        function(_, tag, kind)
+            if not S or kind:get() ~= 2 then return end
+            local ok, human = pcall(Bodies.claimKill)
+            if not ok then X.log("[rivals] kill claim: " .. tostring(human)) return end
+            if human then
+                local was = tag:get():ToString()
+                tag:set(FName("Human"))
+                X.log(("[rivals] your kill of a rival counts as a Marauder kill (was %s)"):format(was))
+            end
+        end)
+    if not okM then X.log("[rivals] mission event hook failed: " .. tostring(errM)) end
     NodeBots.hooked = pcall(NotifyOnNewObject, "/Script/RaidGame.RaidNodeBot", function(o)
         table.insert(NodeBots.list, { o = o })
     end)
