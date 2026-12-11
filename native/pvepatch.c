@@ -827,3 +827,31 @@ __declspec(dllexport) int pve_bot_read(void *L) {
     pushInt(L, objectAliveC(&c, anim) ? (long long)anim : 0);
     return 5;
 }
+
+
+/* Lua: pve_loot_weight(data table, row FName comparison index, weight) -> the row's weight before, or -1 if the table has
+   no such row. A weight below 0 only reads. For tables whose row struct is SIGISPlugin's LootList (one int, Weighting at
+   +8): the node tables a space map rolls its locations from (#612). UDataTable.RowMap is a TMap<FName, uint8*> at +0x30:
+   its sparse array's elements are 24 bytes, the FName (comparison index, number) then the row pointer. A free slot holds
+   a free-list link where the FName is, so the row pointer is checked readable before it's used. */
+#define DT_ROWMAP      0x30
+#define DT_ROWMAP_NUM  0x38
+#define LOOT_WEIGHTING 8
+
+__declspec(dllexport) int pve_loot_weight(void *L) {
+    char *dt = (char *)intArg(L, 1, 3);
+    long long name = intArg(L, 2, 3), weight = intArg(L, 3, 3);
+    if (!dt || !name || !objectAlive(dt)) return pushInt(L, -1);
+    char *data = *(char **)(dt + DT_ROWMAP);
+    int num = *(int *)(dt + DT_ROWMAP_NUM);
+    for (int i = 0; data && i < num && i < 4096; i++) {
+        char *e = data + i * 24;
+        if (*(unsigned int *)e != (unsigned int)name || *(int *)(e + 4) != 0) continue;
+        char *row = *(char **)(e + 8);
+        if (!row || IsBadWritePtr(row + LOOT_WEIGHTING, 4)) continue;
+        int was = *(int *)(row + LOOT_WEIGHTING);
+        if (weight >= 0 && weight <= 1000000) *(int *)(row + LOOT_WEIGHTING) = (int)weight;
+        return pushInt(L, was);
+    }
+    return pushInt(L, -1);
+}

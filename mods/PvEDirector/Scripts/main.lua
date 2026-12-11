@@ -1214,6 +1214,8 @@ Conditions.init({ log = log, project = PROJECT, tuning = Tuning, tables = { Riva
 Rivals.conditions = Conditions
 Minefield = require("minefield")
 Minefield.init({ log = log, valid = valid, conditions = Conditions })
+-- How often the downed Capital Ship location is on the map (#612, nodeodds.lua): set as the map's node manager loads.
+require("nodeodds").init({ log = log, project = PROJECT, conditions = Conditions })
 -- Civilians (#81, civilians.lua): miners, prisoners and workers who run instead of fighting.
 Civilians = require("civilians")
 Civilians.init({ log = log, valid = valid, lib = lib, dist = dist, navLib = navLib, navMesh = navMesh,

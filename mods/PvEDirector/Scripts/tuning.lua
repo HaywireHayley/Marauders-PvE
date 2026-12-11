@@ -294,6 +294,9 @@ local function define()
     add(spawns, require("civilians").CFG, {
         { "COUNT", "Civilians at mines, ports and prisons", 0, 10, 1, "Miners, workers and prisoners who run instead of fighting. Per station, from the next station you enter. 0 = none" },
     })
+    add(spawns, require("nodeodds").CFG, {
+        { "CAPITAL_LOCATION", "Downed Capital Ship location odds", 0, 50, 0.5, "1 = the game's own (about 3 raids in 10 on the Penal map, 1 in 5 on the Asteroid map). 3 = about half to two thirds, 20 = nearly every raid, 0 = never. Higher also means fewer decorations, minefields and Mini Mines there. Takes effect next raid" },
+    })
     tabs[#tabs + 1] = spawns
     -- Gear: how well armed rivals, station top-ups and new crew are, by your player level (gearscale.lua). Read when a
     -- person's kit is rolled (crews at the start of a raid, recruits in the hiring list), so a change shows from then.
