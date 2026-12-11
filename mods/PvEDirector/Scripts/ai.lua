@@ -160,16 +160,35 @@ local CALIBRE_MUL = { [0] = 1.1, 1.25, 0.6, 0.75, 0.7, 0.8, 1.3, 1.35, 1.15, 1.5
 local MG_MUL, MG_NAMES = 1.5, { "MG42", "Bren", "DP28" }
 local suppressedBy = {} -- muzzle actor address -> true/false (its class name doesn't change)
 
--- Is a suppressor on the gun's muzzle? Properties only: MuzzleSlot is the attachment actor (space.lua hide()), and
--- its class name carries "Suppress"/"Supress" (the game's own spelling)/"Silenc". Unknown = not suppressed.
+-- Is the shot suppressed? Properties only. MuzzleSlot is the attachment actor (space.lua hide()): its class name carries
+-- "Suppress"/"Supress" (the game's own spelling)/"Silenc", or its FireSocketOverride names the suppressor socket (the MAC10 barrel
+-- is one: Soc_Muzzle_Suppressor, with no suppressor in its name). A gun built suppressed (Rifle_SterlingMk4_Suppressed) carries it
+-- in its class name. Unknown = not suppressed. A part that sits on the suppressor socket but has its own fire sound that is a
+-- normal shot (the BAR compensator, the FAL muzzle device and the MAC10 barrel: Tested 2026-12-11) is loud, as the game plays it;
+-- a part whose sound can't be read keeps the socket's verdict.
+local function nameSuppresses(name)
+    name = name:lower()
+    return (name:find("supp", 1, true) or name:find("supr", 1, true) or name:find("silenc", 1, true)) and true or false
+end
 local function suppressed(gun)
+    if nameSuppresses(gun:GetClass():GetFName():ToString()) then return true end
     local m = gun.MuzzleSlot
     if not X.valid(m) then return false end
     local key = m:GetAddress()
     local v = suppressedBy[key]
     if v == nil then
-        local name = m:GetClass():GetFName():ToString():lower()
-        v = (name:find("supp", 1, true) or name:find("supr", 1, true) or name:find("silenc", 1, true)) and true or false
+        v = nameSuppresses(m:GetClass():GetFName():ToString())
+        if not v then
+            local ok, sock = pcall(function() return m.FireSocketOverride:ToString() end)
+            v = ok and type(sock) == "string" and nameSuppresses(sock) or false
+            if v then
+                local okS, snd = pcall(function()
+                    local o = m.AttachmentFireSound
+                    if X.valid(o) then return o:GetFName():ToString() end
+                end)
+                if okS and type(snd) == "string" and snd ~= "" and not nameSuppresses(snd) then v = false end
+            end
+        end
         suppressedBy[key] = v
     end
     return v
