@@ -431,3 +431,15 @@ Checked in game on 2026-11-25 against the raw baseline: defaults equal raw on al
   Logs "[#509] per-shot cue cleared". Not tried in game: a nil sound may fault natively, hence off by default.
 - #330: climb.lua is now ticked from main.lua next to fov; features CLIMB_HEIGHT defaults to 1.5 (MaxStepHeight x1.5),
   F10 "Step height" 1-2. Not tested in game; doesn't change the native vault height.
+
+## Bot shotgun pellets, a first probe (#556, 2026-12-11)
+- Bots can be handed a shotgun from Lua: `LoadAsset("/Game/Blueprints/Weapons/Shotguns/Shotgun_Liberator_Child.Shotgun_Liberator_Child")`,
+  `world:SpawnActor(cls, at, rot)`, `g:SetOwner(bot)`, append it to `bot.Inventory`, `bot:ServerEquipWeapon(g)`: MyPawn is set
+  and the clip is full (30). But the soldier AI never fired it (about 2 minutes with F9 Attack); the director's own bots that
+  rolled a gun kept firing theirs. Setting `WeaponToSpawn.RowName` on `Default__BotPawn_C` did nothing (those bots arm another way).
+- `ServerStartFire()` on those guns (the bot not aiming): one shot calls `ServerTraceMultiFireProjectile` 10 times, **one per
+  frame** (about 25 ms apart), and `ServerMultiSimulateWeaponFire` once, after the tenth. The ten directions were far apart
+  (up to ~110 degrees), so the native code does spread the pellets, at least when the bot isn't aiming. Whether an aiming bot's
+  pellets bunch up (the report's guess) is still open: it needs a bot that fires a shotgun on its own.
+- Next: find a bot that rolled a shotgun naturally (Trench, Liberator), or what makes the AI fire a gun it was handed, and
+  measure pellet spread and hits at 10, 30 and 60 m with god mode on.

@@ -2,6 +2,24 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 11 Dec 2026, build 63 (`public-test-20261211.63`)
+
+A fix for a bought ship that doesn't launch. On build 1 of 17 Nov or later, the launcher's orange **!** installs this
+one for you, keeping your saves.
+
+### Changes
+
+- **A bought ship set active still launched the Rustbucket (#662, PR #688):** if two of your ships were both marked
+  active (the hangar's switch didn't clear the old one), the raid took whichever came first in the save, often the
+  older ship. Now the ship you set active last goes into the raid and the others stay in the hangar. The mod's log
+  now says which ship it launched (`your ship: ...`), so a report shows it.
+
+Tested in game (a throwaway save): bought a Heavy Cruiser (saved inactive), SET AS ACTIVE SHIP (saved active, in the
+raid loadout), back to the Rustbucket (saved inactive); with two ships active in the save, only the newer one went
+into the loadout and the mod picked it. Not tested in game: a full raid launch from the lobby button (the test tools
+can't press it), and switching straight from one bought ship to another in the hangar. If your ship still doesn't
+launch, send a report: the `your ship:` line says what the raid used.
+
 ## Public test, 10 Dec 2026, build 62 (`public-test-20261210.62`)
 
 Contract kills counted right, and easier enemies that actually miss more. On build 1 of 17 Nov or later, the
