@@ -378,7 +378,7 @@ def write_loadout(s):
     """The equipped inventory items, as the raid server's SIGISPlayerController::Server_AwsN_EquippedItemsReturned
     takes them: a JSON array of storage objects whose value is {"equip":true,"value":"<item string>"}. There is no
     raid server offline; the PvEDirector mod feeds this file to that function at raid start."""
-    items, bad = [], []
+    items, bad, ships = [], [], []
     for k, o in s["storage"].get("inventory", {}).items():
         try:
             v = json.loads(o["value"])
@@ -386,9 +386,21 @@ def write_loadout(s):
             bad.append(k)
             continue
         if isinstance(v, dict) and v.get("equip"):
-            items.append({"value": v})
+            if "_Ship-" in str(v.get("value", "")):
+                ships.append((o.get("update_time", ""), o.get("create_time", ""), k, v))
+            else:
+                items.append({"value": v})
     if bad:
         log(f"loadout: {len(bad)} inventory item(s) don't parse, left out: {bad[:10]}")
+    # #662: one active ship. The hangar's SET AS ACTIVE SHIP writes the new ship with equip true and the old one with
+    # equip false, but if the second write is missed both are equipped, and the mod launches the first one it finds.
+    # The one set active last goes into the raid; the others stay in the stash.
+    if ships:
+        ships.sort(key=lambda t: t[:3])
+        items.append({"value": ships[-1][3]})
+        if len(ships) > 1:
+            log(f"loadout: {len(ships)} ships are set active, taking the newest ({ships[-1][2]}); "
+                f"left in the stash: {[t[2] for t in ships[:-1]]}")
     write_if_changed(LOADOUT, json.dumps(items, separators=(",", ":")))
 
 
