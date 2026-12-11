@@ -926,3 +926,23 @@ Each entry below is its own issue so it can be listed on its own.
   loaded again per map (new address each load). A RegisterHook on RaidWorldProcManager:TimedSpawning never fired
   (called natively). So a knob needs a native hook that runs after the map's tables load and before the roll.
 - Not found: where the Merchant's near-certainty on Navy Outpost comes from (likely that map's central table).
+
+
+## Capital Ship location odds, the setting (#612, 2026-12-11)
+- nodeodds.lua: NotifyOnNewObject on /Script/RaidGame.RaidWorldProcManager. When a map's node manager is created its
+  node tables are already loaded and the spots haven't rolled, so the CapitalShip row's Weighting is set then: every
+  LootList DataTable under /NodeSystem/NodePointTables/ with a CapitalShip row gets the game's weight (read the first
+  time the table is seen) x the setting. One FindAllOf("DataTable") per map load, during the load.
+- native/pvepatch.c pve_loot_weight(table, row FName index, weight or -1) -> weight before (or -1): walks
+  UDataTable.RowMap (+0x30, 24-byte elements) and writes Weighting at row +8.
+- Setting: F10 How many > "Downed Capital Ship location odds" (Spawns:CAPITAL_LOCATION, 1 = the game's own). The
+  Capital ships condition sets 20. Conditions are applied on the map's first frame, after the roll, so nodeodds reads
+  the picked condition's value directly (conditions.lua M.value).
+- Space_Solo_02: NodePoint_Solo_Table_02, 9 spots: Null 120, DecoSpace02 30, MiniMine 35, CapitalShip 10, six others 10
+  each = 255 (about 30 % of raids). x20: 200 of 445 a spot, ~99.5 % a raid. Space_Beta x20: 100 of 310, ~97 %.
+- The Capital Ship is a unique node: with x20 several spots roll it, one Node_CapitalShip_01_C appears and the others
+  stay empty, so those maps get fewer decorations, minefields and Mini Mines (one Mini Mine in 2 of the Solo_02 runs).
+- Verified in game: with the condition, 3 of 3 Space_Beta and 2 of 2 Space_Solo_02 loads had one Node_CapitalShip_01_C
+  and the log said `capital ship location: x20 (NodePoint_Beta_Table_01 5 -> 100)`; with no condition the weights read
+  back 5 and 10 after loading. Not verified: the F10 slider itself (same CFG value the condition path sets), boarding the
+  Capital Ship on a map where it rolled this way, other maps (no other table seen with a CapitalShip row).

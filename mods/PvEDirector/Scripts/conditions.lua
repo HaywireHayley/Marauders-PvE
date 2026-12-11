@@ -119,6 +119,14 @@ function M.map() local c = byName(picked) return c and c.map end
 function M.maps() local c = byName(picked) return c and c.maps end
 -- Hull rows guaranteed among the rival crews (rivalcrews.lua makeCrews), or nil.
 function M.ships() return active and active.ships end
+-- The picked condition's value for a setting id ("Spawns:CAPITAL_LOCATION"), or nil. For what must be known while a raid
+-- map loads, before apply() puts the values in on its first frame (nodeodds.lua).
+function M.value(key)
+    local c = byName(picked)
+    for _, kv in ipairs(c and c.values or {}) do
+        if kv[1] == key then return kv[2] end
+    end
+end
 -- How many times the map's space mines this raid has (minefield.lua), or nil.
 function M.mines() return active and active.mines end
 

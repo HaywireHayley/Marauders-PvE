@@ -38,6 +38,7 @@ about = A Capital Ship and a Dreadnought are in the raid, crewed by Central Powe
 ships = FrigateCapitalShip_Ship, CapitalDreadnought_Ship
 maps = Space_Solo_02, Space_Beta
 Crews:CAPITAL_ODDS = 4
+Spawns:CAPITAL_LOCATION = 20
 Crews:COMMANDO_CREWS = 0.6
 loot = 1.5
 
