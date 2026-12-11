@@ -737,3 +737,22 @@ mounted one test turret of each kind on the Rustbucket and fired each one throug
 - The game's own AI frigates were NOT touched: no property or function already used in the code holds them off.
 - NOT tested in game: whether 60 degrees really keeps flak off the hull, and whether the grace clock (starts at raid
   setup, not at the helm) is long enough when the player walks to the helm slowly.
+
+## The active ship at launch (#662, 2026-12-11)
+- Verified in game (throwaway save, lobby after PLAY): `SIGISPlayerController:BuyShipFromShipShop(FName)` PUTs the ship as
+  `2235496-HeavyCruiser_Ship-0-HMS Phobos-0!0!0!0!0` with `equip: false`. The hangar's SET AS ACTIVE SHIP PUTs it again with
+  `-1-` and `equip: true`; loadout.json then holds it and launch.lua's pattern picks `HeavyCruiser_Ship`.
+  `SIGIS_InventoryWidget_C:ForceRustbucketAsActiveShip()` writes it back with `equip: false` (the Rustbucket has no item).
+  So the plain buy-then-activate path works; the reporter's case is not reproduced.
+- Not checked: switching straight from one owned ship to another (does the game write the old one `equip: false`?). If that
+  write is missed, both ships are equipped and the mod took the first one in the file, the older ship. The stand-in's
+  write_loadout now puts only the newest equipped ship (by update_time) in loadout.json and logs `N ships are set active`;
+  the others stay in the stash, out of the raid. tools/test_active_ship.py covers it. Verified with the new stand-in: two ships
+  set active in the save, loadout.json held only the newer one, and the mod's pattern run in game returned its row.
+- launchMatch logs `your ship: <row>` (or the Rustbucket), so a report's last_game.log shows what was launched.
+- Crashed the game from Lua (don't repeat): `SIGISPlayerController:GetActiveShipData()` and
+  `DataTableFunctionLibrary:GetDataTableRowNames(dt, {})`. `SIGISGameInstanceGraphQL:AwsWs_StartSoloMatchMaking("")` and
+  `SIGIS_MenuMain_C:LaunchGameSolo()` didn't start matchmaking from the bridge, so the raid launch itself wasn't run here
+  (the `?SHIP=` spawn is verified above, 2026-11-06).
+- The splash PLAY button from Lua: `SIGIS_LoginWidget_C` (Transient) `.MM_GenericSmallBtn01_1:BndEvt__Btn_Main_K2Node_ComponentBoundEvent_0_OnButtonClickedEvent__DelegateSignature()`.
+  The hangar: `SIGIS_MainOverlay_C:BndEvt__SIGIS_MainOverlay_Btn_TEMP_SubBtn_Hangar_..._17_...()`.

@@ -183,6 +183,7 @@ local function launchMatch(pc)
     local f = io.open(CFG.LOADOUT_FILE, "r")
     launchShip = f and f:read("a"):match('"value":"[^"]-%-([%w_]+_Ship)%-') or nil
     if f then f:close() end
+    log(launchShip and ("your ship: " .. launchShip) or "your ship: the Rustbucket (no other ship is set active)")
     -- your crew's wages for this raid (hire.lua): who isn't paid stays home
     local okw, errw = pcall(Hire.payWages, pc)
     if not okw then log("crew wages: " .. tostring(errw)) end

@@ -13,7 +13,7 @@ from issues and PRs updated since 2026-11-10.
 | #555 | DAMAGED save | Recovery works (#562, #565, #618). Cause unknown; a game-thread hang on quit (hash 00C4D71F...) happened just before. | Get the player's save folder, not only the report zip. |
 | #594, #595, #607, #608 | Worn bags can't be folded or stacked | Unknown whether the item table has a stack-size field and whether the backend round-trips it. | Probe the item row. |
 | #575 | Stash above 25 rows | 25 is the game's cap; the launcher clamps to 10-25. The grid wraps past 256 cells (NOTES). | Check whether the widget and backend accept more. |
-| #662 | A bought ship made active still launches the Rustbucket | Offline nothing reads the active ship at spawn (NOTES). | Use `ActiveFrigate`; check `loadout.json` `equip` flags and `CFG.HULLS`. |
+| #662 | A bought ship made active still launches the Rustbucket | Buy and SET AS ACTIVE SHIP verified working (equip true, in loadout.json, the mod picks it). Two ships active at once now launches the newest (build 63); the launch logs `your ship: <row>`. | The reporter's `last_game.log` (`your ship:` line) and `server.log` (`ships are set active`). |
 
 ## Combat and AI
 
