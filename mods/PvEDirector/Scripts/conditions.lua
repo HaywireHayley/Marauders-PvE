@@ -9,6 +9,7 @@
 --   ships = FrigateCapitalShip_Ship, ...  (rival crews guaranteed in these hulls: rivals.lua CFG.HULLS rows)
 --   loot  = 1.5                            (more and better loot on bodies: x items in a bag, x the value cap)
 --   mines = 20                             (x the map's space mines: minefield.lua copies each one near itself)
+--   station = Navy Outpost                 (every rival crew heads for this station only, for tests; rivalships.lua chooseStation)
 --   any F10 setting by its id in config/ai_tuning.txt, e.g. Crews:BARON = 1, Spawns:CREWS = 9, Crews:ATTACK_CHANCE = 1
 -- The pick is config/raid_condition.txt (a name; missing = Normal), set by the launcher or the lobby's REGION picker.
 --
@@ -40,7 +41,7 @@ local function readFile(path, byName)
                 list[#list + 1] = cur
                 byName[name] = cur
             end
-            cur.values, cur.about, cur.map, cur.maps, cur.ships, cur.loot, cur.mines = {}, nil, nil, nil, nil, nil, nil -- yours replaces the shipped one
+            cur.values, cur.about, cur.map, cur.maps, cur.ships, cur.loot, cur.mines, cur.station = {}, nil, nil, nil, nil, nil, nil, nil -- yours replaces the shipped one
         elseif cur and k then
             k = trim(k)
             if k == "about" then cur.about = v
@@ -54,6 +55,7 @@ local function readFile(path, byName)
                 for row in v:gmatch("[^,%s]+") do cur.ships[#cur.ships + 1] = row end
             elseif k == "loot" then cur.loot = tonumber(v)
             elseif k == "mines" then cur.mines = tonumber(v)
+            elseif k == "station" then cur.station = v ~= "" and v:gsub("%s", ""):lower() or nil
             elseif tonumber(v) then cur.values[#cur.values + 1] = { k, tonumber(v) }
             end
         end
@@ -129,6 +131,8 @@ function M.value(key)
 end
 -- How many times the map's space mines this raid has (minefield.lua), or nil.
 function M.mines() return active and active.mines end
+-- A station every rival crew is sent to (names without spaces, lower case: "navyoutpost"), or nil.
+function M.station() return active and active.station end
 
 -- Where a key points: an F10 setting id ("Crews:BARON", "Spawns:CREW_SIZE.2"), or Table.KEY[.index] for anything in
 -- X.tables (e.g. Rivals.CARRY_JACKPOT).

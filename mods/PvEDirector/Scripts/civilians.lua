@@ -85,11 +85,11 @@ function M.station(pc, st)
     local foot = raid.target
     local here = X.valid(foot) and foot:K2_GetActorLocation() or nil
     local made = 0
-    why = {}
+    local why = {}
     -- Like a garrison: the station's own AI spawn nodes (random spots across a station's box mostly land in parts that
     -- aren't played: 12 of 12 off limits at Penal Colony), each nudged a few metres so two don't stand on one.
     local box, nodes = st.box, {}
-    for _, nd in ipairs(FindAllOf("RaidAINodeStart") or {}) do
+    for _, nd in ipairs(require("census").refresh("RaidAINodeStart")) do
         if X.valid(nd) then
             local l = nd:K2_GetActorLocation()
             if math.abs(l.X - box.c.X) <= box.e.X + 1500 and math.abs(l.Y - box.c.Y) <= box.e.Y + 1500
@@ -97,8 +97,18 @@ function M.station(pc, st)
         end
     end
     if #nodes == 0 then X.log("[civilians] " .. st.name .. ": no AI nodes to start at") return end
-    for _ = 1, n * 4 do
-        if made >= n then break end
+    -- One try per update, 0.3 s apart: a civilian takes about 35 ms to make, three at once were 101 ms in one frame
+    -- (profile 2026-12-10 12:06, "garrison took 104 ms"). The job is worked off in M.update.
+    raid.civJobs = raid.civJobs or {}
+    table.insert(raid.civJobs, { pc = pc, st = st, trade = trade, n = n, made = 0, tries = 0, nodes = nodes, why = why, here = here, nextAt = 0 })
+end
+
+local function civilianStep(job, now)
+    local st, trade, n, nodes, why, here, pc = job.st, job.trade, job.n, job.nodes, job.why, job.here, job.pc
+    if job.made < n and job.tries < n * 4 then
+        job.tries = job.tries + 1
+        job.nextAt = now + 0.3
+        local made = job.made
         local at = reachable(pc, pick(nodes), 400)
         if at and here and X.dist(at, here) < CFG.MIN_SPAWN_DIST then why.near = (why.near or 0) + 1 at = nil end
         if at then
@@ -109,15 +119,17 @@ function M.station(pc, st)
                 local female = trade ~= "prisoner" and math.random() < X.rivals.CFG.FEMALE
                 table.insert(raid.civilians, { bot = body, trade = trade, home = at, state = "new", station = st.name,
                     female = female, voice = X.voice.pick(female), nextMove = 0, hp = nil, worn = worn })
-                made = made + 1
+                job.made = made + 1
             else
                 why.body = (why.body or 0) + 1
             end
         end
+        if job.made < n and job.tries < n * 4 then return false end
     end
     local w = {}
     for k, v in pairs(why) do w[#w + 1] = k .. " " .. v end
-    X.log(("[civilians] %s: %d %ss%s"):format(st.name, made, trade, #w > 0 and (" (spots turned down: " .. table.concat(w, ", ") .. ")") or ""))
+    X.log(("[civilians] %s: %d %ss%s"):format(st.name, job.made, trade, #w > 0 and (" (spots turned down: " .. table.concat(w, ", ") .. ")") or ""))
+    return true
 end
 
 local function speed(c, v)
@@ -177,6 +189,16 @@ end
 
 -- Every update on space maps (main.lua).
 function M.update(pc)
+    local jobs = raid and raid.civJobs
+    if jobs and #jobs > 0 then
+        local now = os.clock()
+        local job = jobs[1]
+        if now >= job.nextAt then
+            local ok, done = pcall(civilianStep, job, now)
+            if not ok then X.log("[civilians] " .. tostring(done)) end
+            if not ok or done then table.remove(jobs, 1) end
+        end
+    end
     local list = raid and raid.civilians
     if not list or #list == 0 then return end
     local now = os.clock()
@@ -200,6 +222,7 @@ function M.update(pc)
                     setState(c, "work", now)
                 end
             elseif c.ctrl and X.valid(c.ctrl) then
+                if X.fullTick then X.fullTick(c, now, c.at) end -- the game ticks far ones 10 times a second (bots.lua fullTick)
                 if not X.valid(c.bot.Controller) then c.ctrl = X.arm(c.bot, c.ctrl) end -- the game put it to sleep
                 pcall(function() if c.ctrl.BrainComponent:IsRunning() then c.ctrl.BrainComponent:StopLogic("civilian") end end)
                 local hp = c.bot.Health

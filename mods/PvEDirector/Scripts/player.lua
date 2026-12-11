@@ -15,7 +15,14 @@ function M.reset() pc, inv = nil, nil end
 function M.controller()
     if pc and X.valid(pc) then return pc end
     pc = nil
-    for _, c in ipairs(FindAllOf("PlayerController") or {}) do
+    -- (the census keeps the controllers from the hook: after a world change this was a 51-57 ms scan, profile 2026-12-10)
+    local C = require("census")
+    local list
+    if C.watching("PlayerController") and C.trusted("PlayerController") ~= false then
+        local okc, got = pcall(C.all, "PlayerController")
+        if okc then list = got end
+    end
+    for _, c in ipairs(list or FindAllOf("PlayerController") or {}) do
         if X.valid(c) then
             local ok, mine = pcall(function() return c:IsLocalController() end)
             if ok and mine then pc = c break end

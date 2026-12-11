@@ -908,6 +908,97 @@ Each entry below is its own issue so it can be listed on its own.
   reads the raid's kept lists and looks fresh only when none is near the station. The rest of that 298 ms (the guard setup itself) is
   not measured: read profile.txt again after a breach.
 
+## Fast Frigate breach test and keeping a ship taken in the level (2026-12-09 and 10)
+- TESTED too (21:37, Space_Solo_01): the map's AI placed Fast Frigate (own interior and guards, not a rival crew): PlayBreachMovie(FrigateFast_Ship,
+  Ship_FastFrigate01_Pawn_Ai_Child_C) by the ship id, stopped 1 s on, you landed among its guards (spotted at 5 to 8 m). The exit check moved
+  you 714 units down (z -537 to -1251); whether that is the intended room is not confirmed.
+- BUG (user report 2026-12-09 22:27, log UE4SS.log 02:25 to 03:24 UTC): flew out of the map's AI placed Fast Frigate (breached at 21:37,
+  47 min inside; sky and level effects changed at 03:24:28 when the helm took you) and pressed F9: the ship was not kept. Measured: no "you took
+  the" or "taken ship identity" line, no ship_stolen.txt, no "ship in play" in backend/server.log; keep_ship returned without a word because
+  ship_out was empty (the raid went in on the starter Rustbucket, which is no stash item). Cause: checkStolen only matched S.crews hulls, and a ship
+  placed in the level is nobody's crew. FIX (NOT tested in game): after two seconds at the helm of a ship pawn that is not S.playerShip,
+  checkStolen writes ship_stolen.txt (the ship's FrigateID row and its name from CFG.HULLS: FrigateFast_Ship is the Light Interceptor) and
+  logs "you took the helm of a ship from the level"; the stand-in then keeps it at F9 or the gate as it does a taken rival. keep_ship now logs
+  "F9 extract: no ship on record" when it has nothing. Not covered: no key card is made for such a ship (needs an interior), so a station
+  airlock can still refuse you, and S.playerShip stays your own ship (turrets, navmesh and the hull effects still follow that one).
+
+## A docked ship was still a target (2026-12-10, NOT tested in game)
+- Reported: the ship was docked and a rival crew breached it anyway. Bytecode and code reading: lookForFights (rivalcombat.lua) listed your
+  ship as a target whenever it had hull and was in sight, and the boarding check in rivals.lua only treated another crew's docked ship as
+  out of reach (`reachable`), never yours. Not confirmed: which crew it was and whether pods were already flying when you docked (the log
+  of that raid only reaches the disk when the game exits).
+- CHANGED, NOT tested in game: a docked ship (hull bDocked, or the interior's is_Currently_Docked: both used elsewhere in the mod) is not a
+  candidate for a fight, a crew attacking it breaks off ("your ship docked"), boarders are not launched at it, and a party whose pods
+  were on the way is stopped ("stopped: your ship docked"). Boarders already inside are left as they are.
+- Also read, no change: the Busy start crew (features BUSY_START, on by default) is sent at you 15 s after the 30 s spawn grace, and the map's own
+  stationary turrets (6 in Space_Solo_01) are not kept clear of your spawn point.
+- Test: tools/test_docked_target.py (checks the function with stubs and that the call sites are in place).
+
+## An airlock shut on you inside it (2026-12-10, NOT tested in game, cause NOT confirmed)
+- Reported: the airlock closed while you were still in it. The log of that raid is not readable until the game exits, so which door and
+  why is not known. The only code that shuts a station airlock door is rivalbodies.lua crewArrival (StartDoorEvent(false)), ten seconds
+  after a docked crew walked out, if nobody stands within 6 m (a ball) of the chamber's floor point, or after 40 s whatever stands there.
+- CHANGED, NOT tested in game: you count as inside when you are in the chamber's own box (the one crew.lua uses) as well as the ball, the
+  40 s limit never shuts it on you, a chamber you stand in or within 3 m of is never picked for a crew to arrive through, and the
+  shut logs "[rivals] <station>'s airlock <name> shut after the crew came in (N s)". If it shuts on you again with no such line, the game's
+  own airlock cycle did it, not the mod: send the log.
+
+## How the game's own airlock works, from its Blueprint bytecode (2026-12-10; Bytecode, native side NOT read)
+- New tool tools/offline-audit/uadis.py reads the Kismet bytecode out of a cooked .uasset/.uexp pair (dumps/pak has many), so no running game
+  is needed. Read: StationAirlockDockingAreaAbility, Ability_HangerFromBase, Ability_HangerFromShip, HangarDoor01, HangarDoorControl.
+- Bytecode: StationAirlockDockingAreaAbility_C has DoorOpenEvent(bOpenDoor), EnableCollisionOnDoor, AirLockOpenCloseState(Old, New), the UI
+  setters and BeginPlay. DoorOpenEvent calls the door's anim instance SetHangarDoorOpenClose(bOpenDoor), puts the control panels in state 2
+  (busy), waits 11 s, then 7 s, then sets the panels back to state 0 (ready). That is about 18 s of cycle on the panels; the Blueprint closes
+  nothing by itself.
+- Bytecode: AirLockOpenCloseState (bound to OpenButton.OnState in BeginPlay): a new state of 0 turns the station side button's collision
+  response back on for channel 3 (it can be used), anything else turns it off and shows panel state 2. So the station side button is dead while
+  the door is cycling.
+- Bytecode: both abilities (HangerFromBase from the station side, HangerFromShip from the ship side) do the same: get the last used
+  interaction component, cast to RaidUseableAirLockComponent, ask CanHangerBeUsed(), then StartTransferProcess() (native), then end.
+- Not read: what calls DoorOpenEvent(false), and when the transfer moves you; that is native code (RaidFrigateStationDock,
+  RaidUseableAirLockComponent), which these files do not hold. The mod's crewArrival is the only Lua that closes a door (StartDoorEvent(false)).
+- Hatch timeline to copy for a crew arrival: open (StartDoorEvent(true)), the door swings for about 7 to 8 s, the panels stay busy for about
+  18 s; closing a door before that is over, or with someone inside, is not something the game's Blueprint does.
+
+## Where the game's airlock timing lives (2026-12-10; Bytecode and exe strings; the native logic itself is NOT read)
+- Measured: RaidGame-Win64-Shipping.exe keeps its code in an obfuscated section (.xcode, entropy 6.8, junk instructions between real ones), so the native
+  airlock code (URaidUseableAirLockComponent, ARaidFrigateStationDock) cannot be read statically with capstone the way a plain build can. Its names are plain
+  in the data section.
+- Exe strings, class URaidUseableAirLockComponent: properties DoorOpenTime, DoorCloseTime, InAirLockTime, CurrentKeyCheck, DoorMeshTag, PCsForLevelUnload,
+  StationAirLock, StationAccessButton, SisterComp; ship side bHangerInUse, Transferrring, PendingShipTransfer, DockedShips, MyDockedShip; functions
+  CanHangerBeUsed, HangerDoTransfer, StartTransferProcess; enum EHangerEvent: SuccessOpening, SuccessAirlockDecompressing, KeyCardAccepted,
+  KeyCardRejectedShipNotinDock, KeyCardRejectedWrongDock, KeyCardRejectedNoKeyCard, FailAirLockBusy, FailNoDockConnection, FailDoorAlreadyOpen,
+  FailAlreadyDecompressing, FailTechnicalError.
+- Bytecode: InAirLockTime is 9.0 in StationAirlockDockingAreaAbility and in all nine FrigateInside_* defaults, so no Blueprint overrides it; DoorOpenTime
+  and DoorCloseTime are NOT set in any Blueprint, so they come from the native constructor. The ship's AirLockOpenCloseState(OldState, NewState) only
+  switches the console button collision (state 0 on, 1 off) and the screen, it does not move the door; DoorOpenEvent(bOpenDoor) only plays the door animation.
+- Reading: the game refuses a use while the airlock is busy (FailAirLockBusy, FailAlreadyDecompressing, FailDoorAlreadyOpen), so its own state machine times
+  the door. The mod's StartDoorEvent(true/false) moves the door without telling that state machine. Not confirmed: whether the native timer then closes a door
+  the mod opened (a possible cause of the airlock shutting on you).
+- Next: tools/t_airlock.lua (read only, via bridge/dir_eval.lua) reads the native timers and states live. Not run yet.
+
+## The airlock probe crashes the game; the swap itself is fine (2026-12-10 06:27 and 06:32; cause of the probe crash NOT found)
+- Measured: tools/t_airlock.lua (dropped as bridge/dir_eval.lua) was followed by a game crash within a second both times: 06:27:34 UTC (as the player crossed an
+  airlock; two earlier runs in the space world returned fine) and 06:32:41 UTC (standing still in Navy Outpost). Both times the file was never consumed, no Lua
+  error, no crash file in the connected folders. Not run again; which property read does it (SisterComp, DockedShips, DoorMeshTag, GetOwner are the guesses) is NOT known.
+- Measured: the same airlock swap at 06:32:23 UTC with the reworked census installed did NOT crash: window 01:32:25 worst frame gap 302 ms (3 gaps over 33 ms), next
+  window worst 139 ms; garrison took 76 ms, adoptQueued 130 ms, one 169 ms update. Before the rework the swap gaps were 150 to 470 ms (profile 2026-12-10), so
+  the swap is not clearly better yet: the 302 ms gap is not explained by a named section.
+- So the earlier note about a census crash is withdrawn: the first crash also fell in the probe's second.
+- Not done: reading the game's airlock timers. Without the probe the way left is the mod's own log (the "airlock ... shut after the crew came in" line) and watching a
+  crew dock while someone stands in the chamber.
+- Measured (crash reports in %LOCALAPPDATA%/RaidGame/Saved/Crashes, the 06:27 and 06:32 ones): both are EXCEPTION_ACCESS_VIOLATION reading address 0x18, with the
+  same call stack hash. The fault is inside UE4SS.dll (UE4SS+388f37, called from UE4SS+87a0d4 and +87e809, under the director's Lua tick hook), a null object read at
+  offset 0x18, not in the game's own code. That ties both crashes to the probe's Lua calls, not to the census.
+- Bytecode and exe strings: DockedShips, bHangerInUse, Transferrring and PendingShipTransfer belong to ARaidFrigateStationDock (they sit next to DoorMesh,
+  OpenButton, InSideComp in the exe's name table), not to RaidUseableAirLockComponent, whose properties are CurrentKeyCheck, DoorCloseTime, InAirLockTime,
+  DoorOpenTime, DoorMeshTag, PCsForLevelUnload, StationAirLock, StationAccessButton, SisterComp. The probe read the first four on the component: a likely, NOT proven,
+  cause. Not tried again.
+
+## Raid condition: send every crew to one station (2026-12-10; NOT tested in game)
+- New condition key `station = Navy Outpost` (conditions.lua; spaces and case ignored, matched inside the station's name). rivalships.lua chooseStation then offers only
+  that station, free berth or not; a name that matches no station changes nothing. config/my_raid_conditions.txt "Airlock test" uses it, so eight crews dock
+  at Navy Outpost for watching airlocks and soldiers far from you. tools/test_force_station.py runs the choice with stubs.
 
 ## Where the downed Capital Ship comes from (#612, 2026-12-11)
 - Every space map has one MainWorldNodeManager_Beta_C (RaidWorldProcManager: NodeSpawnTable = MasterNodeSpawns,

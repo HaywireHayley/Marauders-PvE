@@ -269,6 +269,14 @@ local function veilUntilAboard(pc, world)
         pcall(Loading.finish)
         if valid(cam) then cam:StartCameraFade(1, 0, 1.0, BLACK, false, false) end
         log(("aboard after %.0fs%s"):format(now - raid.veiledAt, raid.readyAt and "" or " (gave up waiting)"))
+        -- Where the wait went (seconds into the veil), to compare runs: the level streamed and the pawn in (ready), the
+        -- rival crews' first update done (crews), and how many object scans this session made against how many the native
+        -- census skipped.
+        local cs = require("census").stats or {} -- (a build without the native census has no counts)
+        log(("load: ready at %s s, crews up at %s s, fast load %s; object scans this session %s, skipped by the native census %s"):format(
+            raid.readyAt and ("%.1f"):format(raid.readyAt - raid.veiledAt) or "-",
+            raid.rivalsUpAt and ("%.1f"):format(raid.rivalsUpAt - raid.veiledAt) or "-",
+            (tonumber(require("features").FAST_LOAD) or 0) >= 1 and "on" or "off", tostring(cs.scans or "n/a"), tostring(cs.skipped or "n/a")))
     elseif valid(cam) then
         cam:SetManualCameraFade(1.0, BLACK, false)
     end
@@ -283,6 +291,7 @@ function M.fire()
     if launching and os.clock() >= launching.at then
         local l = launching
         launching = nil
+        pcall(require("fastload").apply, l.pc) -- the map read and streaming run on raised time budgets (fastload.lua)
         StaticFindObject("/Script/Engine.Default__KismetSystemLibrary"):ExecuteConsoleCommand(l.pc, l.cmd, l.pc)
         Loading.reset() -- it stays on screen, but it goes with this world: nothing may touch it from here on
         return true

@@ -399,3 +399,214 @@ From Taki's report (`MaraudersOffline-report-20261121-2335`, build 23: soldiers 
 - In game: Space_Alpha level props scanned once per class instead of twice (pass 2 skipped, ~120 ms saved at raid
   start, 44 props started as before, no mismatch logged); lobby scans per 10 s 330-640 ms -> ~50 ms once settled
   (PgosOverlay lookup x5-x10 per 10 s -> found once and kept). Not tested: combat, co-op, Linux/Proton.
+
+## Raid load: where the wait goes, and what changed (2026-12-10; NOT tested in game)
+- Measured (bridge/profile.txt, the 21:12:31 and 21:26:34 windows, the two raid starts of that session): worst frame gaps 3975 and 5089 ms,
+  fps 16 and 27 in those windows, every other raid window 100 fps or more (413 of 418 raid windows at 130 or more, against the 144 cap in
+  GameUserSettings.ini; vsync off). The time is not the frame loop: sections ms in the two windows were rivalsUpdate 3394 and 5134 (max 3329
+  and 5080, the first Rivals.update of the map), invsync 1137 and 978 (max 1133 and 974), interiors 281 and 275, defuse 57 and 55, gatetext
+  108 and 110. These run under the black loading screen (launch.lua waits for raid.rivalsUp), so they lengthen the load and freeze its bar,
+  they are not stutter in play.
+- Measured: the same windows hold about 25 FindAllOf scans of 40 to 150 ms each (about 2.2 s). Eleven of them repeat a class another module
+  had just scanned: LevelStreamingVolume x3, RaidAINodeStart x2, SIGISContractActor x2, RaidUseableAirLockComponent x2,
+  SIGISLootSingleSpawner x2, RaidFrigateStationDock x2, SIGISInventoryComponent x2, RecastNavMesh x2, NavMeshBoundsVolume x2.
+- Measured: invsync max was also 943 ms at 22:24:46, the first time the inventory was opened, and 316 ms at 21:24:00. Cause, from the
+  code and the numbers together (the per object cost is NOT measured): invsync's find() listed every SIGISInventoryComponent (every loot
+  container and every character has one) and called GetOwner on each, and the lobby's mouse cursor stays up under the raid's loading
+  screen, so the search ran there too.
+- CHANGED, all NOT tested in game:
+  - invsync.lua: does nothing while the raid's loading screen is up (main.lua passes `loading`), and takes your inventory from the
+    controller (K2_GetComponentsByClass, as player.lua does) instead of listing every inventory component; the old scan stays as the
+    fallback for the lobby's widget ticker. Expect no 900 ms invsync max at raid start or at the first inventory open.
+  - Direct FindAllOf calls for classes the census already keeps now go through Census.refresh (a scan only when the native count says the
+    set changed): interiors.lua (LevelStreamingVolume, RaidFrigateStationDock), playareas.lua (LevelStreamingVolume), bots.lua and
+    civilians.lua (RaidAINodeStart), missions.lua (SIGISContractActor), loadout.lua (SIGISLootSingleSpawner), space.lua (SIGISInventoryComponent,
+    RecastNavMesh, NavMeshBoundsVolume), main.lua navMesh (RecastNavMesh). Expect fewer FindAllOf lines in the raid start windows of
+    profile.txt; without the native DLL they scan as before.
+  - fastload.lua, feature FAST_LOAD (1 = on, F10 > Features): raises s.AsyncLoadingTimeLimit, s.LevelStreamingActorsUpdateTimeLimit and
+    s.PriorityLevelStreamingActorsUpdateExtraTime to 50 ms and the two registration granularities to 100, from the moment the raid is launched
+    until the loading screen lifts, then puts the game's values back (main.lua's update restores them in the lobby too if a raid ends any other way).
+    Not confirmed: the variable names are from UE 4.26 source, not read from this game; each is read first and any that reads 0 is left alone and
+    logged ("fast load: ... reads 0 here"). Not confirmed: whether it shortens the load at all.
+  - launch.lua logs "load: ready at X s, crews up at Y s, fast load on/off; object scans ..." after "aboard after N s". To compare: two
+    raids on the same map with FAST_LOAD 1 and 0; look at "ready at".
+- Left as it is: rivals newMap (the first Rivals.update, 3.3 to 5 s). Its steps are timed already: the log line "[rivals] slow update N ms:
+  <top steps>" at that moment names the slow ones (newMap:catalog, newMap:survey, newMap:pois, newMap). NOT read yet: that log is rewritten on each launch.
+  Also left: single use scans of the veil that nothing else repeats (StaticMeshComponent 116 ms in interiors.lua, Actor 113 ms in skyhide.lua,
+  TextBlock 56 ms in raidtime.lua, MaterialInstanceConstant 53 ms in bulletholes.lua).
+- Test: tools/test_load_perf.py (fastload raise, skip and restore; invsync nothing while loading and no component scan after).
+
+## Minimap: the periodic scan hitches (2026-12-10; NOT tested in game)
+- Measured (bridge/profile.txt, sessions of 2026-12-09 and 2026-12-10, 144 fps cap, about 142 fps in the raid): the minimap's slow windows are
+  object scans billed to its section, not its drawing. RaidLockedDoor 52 to 63 ms every 30 s (blowtorch.lua lockedDoors, for the door marks)
+  and EscapeZoneSpaceGate_C 42 to 70 ms every 2 minutes (minimap.lua gates()), for the whole raid, also after the gates had been found.
+  In the fresh Normal raid of 00:10 local the door scan landed at 00:14:18, 00:14:48 and on, each with a frame gap of about 60 ms
+  (window 00:14:18: FindAllOf RaidLockedDoor x1 54 ms, worst frame gap 60 ms).
+- CHANGED, NOT tested in game:
+  - census.lua: RaidLockedDoor is a watched class (NotifyOnNewObject, like RaidSpaceshipInside): one scan per world, then kept current. The module
+    is NOT confirmed, so /Script/RaidGame.RaidLockedDoor is tried first and /Script/SIGISPlugin.RaidLockedDoor second; when neither resolves the
+    log says "census: can't watch RaidLockedDoor: ..." and the old scan stays. New: Census.watching(cls).
+  - blowtorch.lua lockedDoors: takes the doors from the census when the class is watched (list rebuilt every 5 s from kept objects, no scan;
+    Default__ objects skipped), else the old FindAllOf every 30 s. space.lua takes the first look as the raid starts (raid.doorsWarm), behind
+    the loading screen, so the one scan is not a hitch in play.
+  - minimap.lua gates(gs): a host does not look for gates while the game state's EvacSpawned is false, and once any gate is found the list is
+    kept for the raid (both gates spawn together; seen: 2 gates 1 s into an instant gate raid). A joiner keeps the old look (EvacSpawned for a
+    joiner is NOT confirmed). Not confirmed: that a gate can never spawn after the first one is found.
+  - Expect: no RaidLockedDoor lines after the first look, one EscapeZoneSpaceGate_C line per raid, and the 40 ms or more minimap windows gone.
+- Left as it is (NOT measured as a problem): the 30 Hz redraw, the 1 s think and the floor plan scan budget (SCAN_BUDGET 0.002 s per frame).
+- Test: tools/test_minimap_scans.py (door list watched, late doors, Default__ skipped, new world, fallback when the class is not found,
+  second module path, gates for host and joiner).
+- Measured in the same fresh raid (Normal condition, 1 rival crew): "aboard after 13 s", "load: ready at 3.6 s, crews up at 12.4 s, fast load on",
+  and "[rivals] slow update 4340 ms: newMap 4204, damageFx 132, arm 3, kills 1". So rivals newMap alone is about a third of the wait. The
+  budgets read in this build before fast load raised them: AsyncLoadingTimeLimit 1.0, LevelStreamingActorsUpdateTimeLimit 2.0,
+  PriorityLevelStreamingActorsUpdateExtraTime 5.0, LevelStreamingComponentsRegistrationGranularity 25.0; LevelStreamingAddPrimitiveGranularity
+  reads 0 (left alone). The game's values were put back 22 s after launch.
+
+## Airlock swap, far soldiers and bottomless mags: what the 2026-12-10 profile says (NOT tested in game)
+- Measured (bridge/profile.txt, two raids on 2026-12-10 local 00:10 to 00:35, 7800X3D, game capped at 144): going through an airlock is a
+  new world (main.lua's raid.world changes, the census lists restart). The windows around it (00:13:08 and 00:13:18, 00:26:33 and 00:26:43)
+  hold frame gaps of 150 to 294 ms and these lookups: FindAllOf PlayerController 51 to 57 ms, FindFirstOf PlayerController x3 to x4 (163 to
+  216 ms), FindFirstOf MainPlayerController_C x1 to x5 and MenuPlayerController_C x1 to x2 (40 to 50 ms each), and one scan each of
+  RaidAINodeStart, SIGISContractActor, SIGISLootSingleSpawner and RaidUseableAirLockComponent (51 to 58 ms each). About 0.5 s of scans a swap.
+- Measured: the same windows show magsMax 51 and 57 ms and debugMax 236 and 58 ms: the bottomless mags code asked player.lua for your
+  inventory, which found no controller (the old one was freed) and scanned for one. Between airlocks mags costs 27 ms per 10 s window on
+  average (0.02 ms a frame, 0.3 percent of a 144 fps frame), single calls 3 to 7 ms. In the windows where it shoots the cost is the same
+  size and the fps is the same (139 to 142 against 140 to 142). So the profile shows no per frame cost for bottomless mags; its hitches were
+  the scans (weapon switch, pod flight: fixed before) and this one at a world change. Not measured: what the game itself does when the stack
+  and clip are written back each shot (engine side, outside the Lua timers); an A/B with the toggle off in the same fight would show it.
+- Measured: while soldiers were alive (Navy Outpost, 00:26 to 00:36) the window's worst update was 77 to 82 ms about every 10 to 60 s, 213 ms
+  once (00:27:33), with no named section accounting for it (rivalsUpdateMax 75, 99, 130, 162 in some). Those are the hitches you feel with
+  soldiers far away. Bots.updateBots (every soldier's AI each frame), Crew.update, Missions.update and Civilians.update were in no section.
+  Not confirmed what the 80 ms is: see the new log lines below.
+- CHANGED, NOT tested in game:
+  - census.lua: the watched classes are collected by their hook in every world (not only after the first scan of a world), checked once per
+    session against one FindAllOf (same objects: no scan of that class again in any world; different: logged with the numbers and an example
+    name, and that class goes back to one scan per world). New watched classes (module paths are guesses, tried in turn, a miss is logged
+    "census: can't watch X"): RaidAINodeStart, RaidUseableAirLockComponent, RaidFrigateStationDock, SIGISContractActor,
+    SIGISLootSingleSpawner, LevelStreamingVolume, NavMeshBoundsVolume, RecastNavMesh and PlayerController, besides the five already
+    watched. Each watched class costs one FindAllOf when the mod starts and one at its first use. New: Census.trusted(cls).
+    Not confirmed: that NotifyOnNewObject sees every instance of these classes (it did for the first four, 2026-12-05); the check says.
+  - player.lua controller() and cache.lua raidPc()/menuPc() take the controllers from the census (PlayerController hook, by class name), so
+    a world change is no FindAllOf or FindFirstOf for them. debugactions.lua onFootIn looks once a second whether or not it found one.
+  - main.lua profiler: a lookup of 20 ms or more says who asked ("FindAllOf X x1 54 ms [asked by file.lua:line x1]" in profile.txt); a frame
+    whose update took 30 ms or more logs "slow update N ms: sections over 3 ms | in no section M" (at most one in 5 s); Bots.updateBots,
+    Crew.update, Missions.update and Civilians.update are now sections (bots, crew, missions, civilians). rivalbodies.lua garrisonStation
+    logs "garrison took N ms (placed defenders, civilians, the rest)" at 40 ms or more (132 ms entering the Spaceport; civilians.station
+    scans RaidAINodeStart and spawns the workers, which the watch should take the scan out of).
+  - Expect: no PlayerController, RaidAINodeStart, SIGISContractActor, SIGISLootSingleSpawner or RaidUseableAirLockComponent lines in the
+    windows after an airlock (only one check each in the first world of the session); log lines "census: X watch matches a scan (N objects)".
+- Left, NOT diagnosed: the 77 to 82 ms updates with soldiers (read the new "slow update" and "bots" lines), the 4.2 s rivals newMap step
+  at raid start, invsync 942 ms at 00:25:02 and 108 ms at 00:33:33 (the first inventory open of a raid; invsync was not given the
+  controller shortcut for the lobby widget path).
+- Test: tools/test_census_watch.py (hook list across worlds, Default__ skipped, seen twice once, mismatch both ways, class that can't be
+  hooked, controllers across an airlock), tools/test_minimap_scans.py updated for the new door counts.
+
+## Raids start slower, rivals spread out (2026-12-10; NOT tested in game)
+- Measured: a 2026-12-10 raid log (aboard 05:52:27): all five crews launched in 05:52:31 to 05:52:39 (12 s), the first ship fight started at 05:53:04 (37 s in, the
+  moment the 30 s grace ended), and the busy start crew attacked you at 05:53:12 (45 s in). Everything in the first minute.
+- Changed defaults (rivals.lua CFG, features.lua): BUSY_START 1 to 0 (it stays a Features row for those who want the old pace); ARRIVAL_SPREAD {5,60} to {15,150};
+  SPAWN_GRACE 30 to 60; SKIRMISH_FIRST {20,45} to {90,180}; SKIRMISH_EVERY {70,150} to {120,240}. With BUSY_START on: BUSY_ARRIVAL {0,15} to {5,50},
+  BUSY_SKIRMISH_FIRST {5,15} to {30,75}, BUSY_HUNT_AFTER 15 to 90 (counted after the grace).
+- Launches no longer roll alone: makeCrews gives crew k of n the k-th slice of the window in a random order, with at least ARRIVAL_GAP (12 s, 6 s busy) between two
+  launches. Tested: tools/test_arrival_spread.py (500 draws each, normal and busy).
+- F10 rows added (How many tab): ARRIVAL_SPREAD, SPAWN_GRACE, SKIRMISH_FIRST. Nobody saved a value for these, so the new defaults apply on every install.
+- Not confirmed: how this feels in play, and what vanilla's own pace is (the game's AI ships are not read here); the numbers are a guess at "a few minutes to fill up".
+
+## Far enemies you can see keep their animation (2026-12-10; NOT tested in game)
+- Measured (code): bots past ANIM_FAR (6000 uu, 60 m) got URO on and AnimationTick "only montages when not drawn" (animDistance), and animate() for them ran at
+  ANIM_HZ_FAR 15 instead of 30. URO skips animation frames, so a soldier 60 m or more away that you could see moved choppily and turned late: the long range
+  gunfight complaint (2026-12-10 08:48). Not measured: how choppy it looks, or what it costs.
+- Changed: past ANIM_FAR a bot only takes the cheap way when it is not drawn (WasRecentlyRendered(0.6), asked twice a second per bot). Drawn ones stay on full animation
+  and 30 Hz. Cost: a skeleton evaluated per far bot on screen. tools/test_anim_far.py runs the rule with stubs. Not confirmed: that WasRecentlyRendered is callable from
+  Lua on these bots (a failed call counts as not drawn, so the old behaviour); that a far bot in a gunfight counts as drawn.
+
+## Far soldiers stutter: the game ticks them 10 times a second (2026-12-10; found live, fix NOT tested in game)
+- Measured (bridge/dir_eval.lua read only, 09:43 local, Navy Outpost): of the ten soldiers nearest the camera (17 to 80 m), the five at 42, 44, 53, 68 and 80 m had
+  CharacterMovement and Mesh PrimaryComponentTick.TickInterval 0.1 s; the five others (17, 23, 28, 47, 68 m) 0. Actor tick interval 0 for all. So the same distance band
+  ticked 10 times a second: movement and pose in 10 Hz steps, the "stutter over a certain distance". The mod never sets 0.1 (its only SetComponentTickInterval calls
+  write 0, bots.lua wake()); so the game sets it. Not found: which game code does it, or whether it sets it again after the mod writes 0.
+- Also measured the same minute: a.URO.Enable was 1 (set to 0 live), a.Budget.Enabled was 0 (animation budget not in use); with URO off and the mod's far mode off
+  (bridge/anim_far_off) the stutter stayed, which is what pointed here.
+- Changed (not installed while the game ran): bots.lua fullTick, called for every awake soldier in updateBots, once a second per soldier: if movement or mesh tick interval is
+  above 0, write 0 to both. PVE_PROF.tickFixes counts the writes (the profile's "tickFixes"). tools/test_full_tick.py runs it with stubs. Open: if the game rewrites 0.1
+  faster than once a second the soldier is smooth only part of the time; then check every update or find who sets it.
+
+## Far civilians had the same 10 Hz tick; a third probe crash (2026-12-10)
+- Measured: with the soldier fix installed and the game running 11:31 local, a far unarmed character still stuttered. Station civilians are raider bodies kept out of
+  raid.bots (civilians.lua), so bots.lua fullTick never saw them (87 civilians were placed at Navy Outpost in that raid). Changed: civilians.lua calls the same fullTick
+  once a second per civilian (main.lua passes Bots.fullTick in). NOT tested in game. Not confirmed that the unarmed one was a civilian: the probe that would tell crashed.
+- Measured: the game crashed at 16:32:29 UTC, within seconds of a read only dir_eval probe that listed every Character from 60 to 1200 m. Crash report: EXCEPTION_ACCESS_VIOLATION reading 0x10
+  in UE4SS.dll (+388fb7, same callers +87a0d4 and +87e809), PCallStackHash 99326A28... which is the hash of both airlock probe crashes. So that is three crashes with one stack.
+- Not confirmed, leading guess: the probes called methods on a property result that can be a null object (b.Controller:GetClass(), an unchecked Mesh, other components), and a
+  pcall cannot catch a native null read. The tick probes that worked only touched characters that had all of those set. Rule for any later probe: IsValid() on every
+  object property before calling a method on it, and never FindAllOf("Character") (includes civilians, the player, bodies and half built actors).
+
+## Anything in view is ticked every frame (2026-12-10; NOT tested in game)
+- Asked for: whatever you can see is refreshed every frame at your frame rate. bots.lua keeps the camera position and direction each update (M.view) and inView(at) says whether
+  a place is within about 72 degrees of where you look (or within 3 m). fullTick now writes tick interval 0 back on every update for soldiers and civilians in view, twice a
+  second for the rest. animDistance also keeps full animation for a far soldier inside that cone (before: only ones the actor reported as rendered).
+- Not confirmed: that the game's 0.1 s is put back more slowly than once per update (the profile's tickFixes says how often it needed mending); what puts it back.
+  Looked for the source in the exe and dumps: the game has the SIGIS significance optimizer (on PlayerPawn, doors, ships, the game modes) and the engine animation budget
+  allocator (a.Budget.Enabled read 0 live), but the bot pawns (BotPawn, BotPawnMilitary, masterNodeBot) carry neither, so neither is proven to be it.
+- Also not confirmed: whether the actor level WasRecentlyRendered works for these bodies (a probe on the Mesh component alone read false for near soldiers: the head and body are separate meshes).
+
+## Hitches in the 11:30 to 11:31 raid (2026-12-10; the first fix NOT tested in game)
+- Measured (bridge/profile.txt, last_game.log, Navy Outpost Airlock test, bottomless mags possibly on, not logged): every frame gap over 100 ms that session lined up with the rivals update,
+  none with the mags code (mags section 8 to 34 ms per 10 s window, max 1 to 6 ms in one frame). Gaps: 275 ms with "adoptQueued 165, garrison 90" (garrison placed 87 civilians in one update),
+  207 ms with "finishBuilding 190" (a crew's soldiers finishing at once when it boarded), and about 150 ms every 5 to 10 s logged "none over 3 ms | in no section 145".
+- Changed: rivals.lua finishBuilding works for at most 30 ms an update (BUILD_BUDGET), the rest next update (tools/test_build_budget.py).
+- Measured raid start: "slow update 5105 ms: newMap:entries 4924" (16:29:13). That step only calls offLimits on about 6 entry points a station, so the time is not the
+  loop itself. New timers per station (newMap:entries:<station>) are in, to see which call it is. Not confirmed what it is.
+- Not found: what puts the 0.1 s tick interval back. Looked at: the exe (the SIGIS significance optimizer and the engine animation budget allocator exist, but the bot Blueprints carry
+  neither; no bot Blueprint calls SetComponentTickInterval, only PlayerPawn and Base_Frigate_Ship do), so it is native or the engine. A live check (does a hook on
+  ActorComponent SetComponentTickInterval fire when it flips; which component class is the bot's Mesh) is the next step and needs a game run.
+
+## Raid at 12:04 to 12:11: what the hitches were (2026-12-10; the fixes NOT tested in game)
+- Correction: the garrison line "placed defenders 1, civilians 101, the rest 2" is milliseconds, not counts: three civilians were made in one frame for 101 ms.
+- Measured raid start: "slow update 5459 ms: newMap:entries:Fortress 5267" (the earlier raid: 4924 ms in the same step). The loop calls offLimits for 8 points. Not confirmed why it takes seconds;
+  a Lua garbage collection catching up after the load is one guess (the load grows the heap with the gear catalog; the director steps the collector only from its frame tick). A log line
+  now names a single check over 50 ms with the heap size before and after.
+- Measured: "finishBuilding 183" with one body at a time (the 30 ms budget cannot split one body). rivalbodies.lua finishBody is now three steps over three updates (head, then body mesh and female, then arming).
+- Changed: civilians.lua M.station queues a job; M.update makes one try per 0.3 s (a civilian is about 35 ms).
+- Still unexplained: "slow update 110 to 159 ms, none over 3 ms | in no section" at 17:06:57 and 17:11:17 UTC, and 128 ms at 17:06:45 (garrison).
+  tools/t_hitch_trace.lua is ready to find them in a run with the profiler on.
+
+## Next raid diagnostics (2026-12-10)
+
+- Tested: the 12:04 raid looked smooth to the player with the view cone tick fix (the far soldiers and civilians). Not confirmed: why the game sets the 0.1 s interval, and what the unexplained 110 to 160 ms steps in no section are.
+- Tested: `Bots.onTickFix` is a nil hook the tick fix calls when it finds a body back at 0.1 s. `tools/t_tickfix_log.lua` sets it and files up to 400 lines to `bridge/tickfix.txt` (distance, in view or not, drawn lately, both intervals, seconds since this body was last fixed).
+- `tools/t_raid_diag.lua` runs the long step finder, the tick fix log and the tick interval hook together; copied to `bridge/dir_eval.lua` before the game starts (with `bridge/profile_on`), it runs on the first director tick. Output: `bridge/hitch_trace.txt`, `bridge/tickfix.txt`, `bridge/tick_hook.txt`. Not confirmed in the game yet.
+- Reading the results: a steady "since last fix" means a timer puts it back; "rendered false" with "in" means the view cone fix is working on something the game thinks is unseen; an empty `tick_hook.txt` with fixes in `tickfix.txt` means the interval is written natively, not through the Blueprint function.
+
+### Raid start step at Spaceport (2026-12-10 12:17)
+
+- Measured: `slow update 4433 ms: newMap:entries:Spaceport 4204, damageFx 164, newMap:spawns 60` in the first update of the raid (Fortress 5267 ms the raid before). The loop times each `offLimits` call and none reached 50 ms, so the 4.2 s was not in the checks. Not confirmed what it is; guesses: a collector catching up inside an allocation, or the engine blocking.
+- The next run times the pieces apart (`newMap:entries:before`, `:setup`, `newMap:entryCheck`, the rest under `newMap:entries:<station>`, `damageFx:turrets`) and the long step finder (`tools/t_raid_diag.lua`) files the exact line.
+- Measured: `finishBuilding` was still 117 ms (12:19:25) and 142 ms (12:23:28) with a body built in three steps. Each stage is now timed as `finishBody:stage0/1/2`.
+
+### The 12:29 raid at Spaceport: what the diagnostics showed (2026-12-10)
+
+- Measured (`bridge/tickfix.txt`, 95 fixes, 16 soldiers, 29 to 126 m away): the tick interval the game gives a soldier depends on distance. 0.1 s from about 30 m out to about 90 m (65 fixes, median 32 m, so it applies close up too), 0.3 s from about 88 to 120 m (33 fixes), 0.5 s from about 121 m (7 fixes). The same soldier flips between bands as the distance crosses them, and gets mended again each time (0.5 s to 140 s between fixes). Not confirmed: what applies it. The strings in the exe name a significance system (`ESignificanceLevel`, distance ranges per level, `ApplySignificanceOptimization`) and the game modes carry a `SIGISSignificanceOptimizer` component; the bot Blueprints do not.
+- Measured: 38 of 95 fixes were for a soldier in the view cone that the game said it had not drawn lately (`rendered false`), which fits the actor level `WasRecentlyRendered` not matching what you see on the soldier's body meshes.
+- Measured (`bridge/tick_hook.txt`): the first 60 calls to the Blueprint `SetComponentTickInterval` with an interval above 0 were the ships' and the player's own components at load, so the cap filled before any soldier. The hook now files only owners with Bot or Raider in the class name, and only intervals of 0.001 or more.
+- Measured: `bridge/hitch_trace.txt` stopped filing at the end of the menu: a Lua count hook belongs to one coroutine and a tick can run on another. `tools/t_hitch_trace.lua` now leaves the hook in `_G.PVE_TICKHOOK` and main.lua sets it again every tick (only with the profiler on).
+- Measured (`UE4SS.log`): the raid start step was 3518 ms, `newMap:entries:before 3326`. That mark is the time from the `newMap:pois` mark to the start of the first entries loop, and no Lua runs between them except the `mark` call itself, which puts a new key in a table. So the time is not in any check: a collector step or the engine. Not confirmed.
+- Measured: `adoptQueued 131 ms` at 17:32:06 (3 workers placed at Navy Outpost); a steady 71 to 77 ms update in no section every 8 to 27 s from 17:32:12.
+
+### The 12:48 raid (2026-12-10): breaching, bodies, what the step finder could not see
+
+- Measured (`UE4SS.log`): `finishBody:stage1 187 ms` (17:51:24), so the old stage 1 (body mesh and the women's parts) is the heavy one, not the head. A woman's parts are loaded the first time each is needed (30 to 90 ms apiece in `bridge/hitch_trace.txt`, `female.lua` to `main.lua:208 to 214`, the mesh load and the rooting). `female.dress` now takes a state table and dresses about 20 ms of parts a call; `finishBody` has a fourth stage for that (a man skips it). Tested with stubs; not tested in the game.
+- Measured: the raid start step was 5191 ms (`newMap:entries:before 4995`), the third raid in a row (4204, 3326, 4995). The step finder filed no step that long, though it wraps `rivals.update` (checked in the running game: the wrappers are in place; the code runs on a coroutine, so a hook belongs to that coroutine only). Not confirmed what it is. `os.clock` moves with wall time (14.13 s against 14 s of `os.time`), so it is not a CPU clock inflated by other threads.
+- Measured: a repeating 55 to 61 ms update in no section; the step finder places 57 ms steps at `launchers.lua:208`, a `FindAllOf("00_UA_GrenadeFire_DamageArea_C")` the frame after a launcher blast, twice at most (`bridge/hitch_trace.txt`). It follows blasts, so it is not periodic in a quiet raid.
+- Measured: `adoptQueued 145 ms` and `topUp 159 ms` at 17:49:57 and 17:53:58 (a station's guards spawned: the spawn is the cost). The breach cinematic itself logged nothing slow.
+- Measured: the soldiers' tick intervals are set in bands: first fixes come at 30 to 31 m (0.1 s), 88 to 92 m (0.3 s), about 121 m (0.5 s), so the bands are about 30, 90 and 120 m. `bridge/tick_hook.txt` was never created in this raid: the Blueprint function was not called for a soldier, so the game writes the interval natively.
+
+## The 13:20 raid: what the step finder found (2026-12-10)
+- Measured: the raid start freeze fell from 3.3 to 5.2 s (every earlier raid) to 1.2 s (`newMap:catalog 943, damageFx:turrets 128, newMap:survey 100, newMap:spawns 44`). The install had been behind the repo on the load time work (kept body catalog, kept map geometry, lobby preload from 2 s); syncing it is the change. Not confirmed: whether the old 5 s was those costs alone or a collector step inside an allocation (the count hook cannot see inside one).
+- Measured: two long steps of 692 and 515 ms in `collectgarbage("step", 32)` (main.lua:390) with 40 MB freed. Two scans in `skyhide.lua find()` (`FindAllOf("Actor")`, 110 to 120 ms each) allocated 22.5 and 23.6 MB of wrappers just before. Not confirmed: that the two are the same event (the finder has no clock time per row).
+- Fixed (Tested on stubs only): `skyhide.find()` looks up `Node_Background_NN_C` for NN 01 to 30 through the native census and `FindAllOf` of that class; the `FindAllOf("Actor")` walk stays as the fallback.
+- Measured, not fixed: a woman's outfit part still costs 30 to 70 ms in one call (`female.lua:21` to `main.lua:214`), the resumable dress can only split between parts; preloading vest, rig and bag female meshes in the lobby would take it away. `StaticFindObject` in `missions.live()` (called from the minimap survey, `missions.lua:55`) took 115 to 130 ms in three rows. Not confirmed why.
+
+## Live changes at 13:30 (2026-12-10)
+- Women's outfit preload: `female.OUTFIT_PATHS` (29 vests, rigs and bags in AccessorieF, 2 soldier outfits in MesheF) are queued after the heads and bodies in `rivalbodies.preload`, so the lobby loads them. Measured live: 31 loads, 1743 ms in all, 50 to 80 ms each; 23 loaded, 8 returned no mesh (Barrel_Bag, Full_Plate, Half_Plate, Leather_Jerkin, M1_Flak_Vest, M2_Flak_Vest, Medium_Bag, Sack_Pack). Not confirmed why those 8 are missing: the files are in assets/female/pak; the installed pak may be older. A miss is remembered (`known[path] = false`), so each costs its 60 to 80 ms once, now in the preload and not on a soldier.
+- Minimap Destroy targets: `missions.actors()` looks entries up by name at most every 5 s and stops after 4 ms a call (it was every entry, every call: 115 to 130 ms in three rows). Tested: live in the running game only, by joining the new function to the old one's `S` and `live`. Not confirmed how many looks that saves.

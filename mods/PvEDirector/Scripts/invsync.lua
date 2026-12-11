@@ -35,7 +35,26 @@ local function pathOf(o) return (o:GetFullName():gsub("^%S+ ", "")) end
 
 -- The live container widgets (both copies in a raid: the HUD overlay's and the menu's) and your inventory component,
 -- kept as paths. FindAllOf walks every object (30-45 ms), so it runs only when the paths stop resolving, backing off.
-local function find(now)
+-- Your inventory component by asking the controller for its own (a lookup, no scan). Every loot container and every
+-- character has one: on a space map the scan below lists hundreds and calls GetOwner on each, ~0.9 s measured (profile
+-- 2026-12-10: invsync max 1133 and 974 ms at raid start, 943 ms at the first inventory open). nil when pc isn't a
+-- controller that owns one (the lobby's ticker is a widget): the scan then does it, as before.
+local function ownInventory(pc)
+    if not (pc and X.valid(pc)) then return nil end
+    local cls = pc:GetClass():GetFName():ToString()
+    if cls ~= "MainPlayerController_C" and cls ~= "MenuPlayerController_C" then return nil end
+    local found
+    pcall(function()
+        local comps = pc:K2_GetComponentsByClass(StaticFindObject("/Script/SIGISPlugin.SIGISInventoryComponent"))
+        for i = 1, #comps do
+            local c = comps[i]:get()
+            if c and X.valid(c) then found = pathOf(c) break end
+        end
+    end)
+    return found
+end
+
+local function find(now, pc)
     if now < nextFind then return false end
     findEvery = math.min(FIND_MAX, findEvery * 2)
     nextFind = now + findEvery
@@ -43,10 +62,13 @@ local function find(now)
     for _, w in ipairs(FindAllOf("InventoryContainerWidget") or {}) do
         if X.valid(w) and w:GetFullName():find("Transient", 1, true) then paths[#paths + 1] = pathOf(w) end
     end
-    for _, c in ipairs(FindAllOf("SIGISInventoryComponent") or {}) do
-        local owner = X.valid(c) and c:GetOwner()
-        local cls = owner and X.valid(owner) and owner:GetClass():GetFName():ToString() or ""
-        if cls == "MainPlayerController_C" or cls == "MenuPlayerController_C" then inv = pathOf(c) end
+    inv = ownInventory(pc)
+    if not inv then
+        for _, c in ipairs(FindAllOf("SIGISInventoryComponent") or {}) do
+            local owner = X.valid(c) and c:GetOwner()
+            local cls = owner and X.valid(owner) and owner:GetClass():GetFName():ToString() or ""
+            if cls == "MainPlayerController_C" or cls == "MenuPlayerController_C" then inv = pathOf(c) end
+        end
     end
     if #paths > 0 and inv then findEvery = 2 return true end
     return false
@@ -182,6 +204,9 @@ function S.tick(pc)
         if not ok then walk = nil X.log("inventory check: " .. tostring(err)) end
         if walk then return end
     end
+    -- The raid's loading screen: nobody can see an inventory, but the lobby's mouse cursor is still up under it, so this
+    -- ran the widget and component search right there (~1 s of the load, 2026-12-10). It starts again once the screen lifts.
+    if X.loading and X.loading() then return end
     if now < nextRun and not (dueAt and now >= dueAt) then return end
     if dueAt and now >= dueAt then lastClickRun = now end
     dueAt = nil
@@ -192,7 +217,7 @@ function S.tick(pc)
     if not cursor then return end
     local comp = live(inv)
     if not comp or not live(paths[1]) then
-        if not find(now) then return end
+        if not find(now, pc) then return end
         comp = live(inv)
         if not comp then return end
     end

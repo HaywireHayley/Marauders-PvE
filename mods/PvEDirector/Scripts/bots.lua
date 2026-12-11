@@ -3,6 +3,7 @@
 -- calls updateBots every UPDATE_SECONDS; its onTick calls trackTargets every frame.
 local PROJECT = require("pveproject")
 local Out = require("outref") -- releases UE4SS's out-param registry refs (outref.lua)
+local Census = require("census") -- object scans shared per world (census.lua)
 local AI = require("ai")
 local Crew = require("crew") -- your crew (crew.lua), for the status line
 local Cover = require("cover")
@@ -141,7 +142,7 @@ end
 local function spawnRaidBots(pc)
     local player = pc.Pawn:K2_GetActorLocation()
     local nodes = {}
-    for _, n in ipairs(FindAllOf("RaidAINodeStart") or {}) do
+    for _, n in ipairs(Census.refresh("RaidAINodeStart")) do
         local l = n:K2_GetActorLocation()
         if dist(l, player) >= CFG.MIN_SPAWN_DIST then table.insert(nodes, l) end
     end
@@ -1007,10 +1008,23 @@ end
 -- Distant bots: wake() makes every bot tick its pose every frame even unseen, with update-rate optimisation off (asleep
 -- bots never turned or aimed, and URO made near ones choppy). With a garrison and docked crews that's dozens of
 -- skeletons evaluated each frame while you fly kilometres away. Past ANIM_FAR from the camera they go back to the
--- engine's cheaper way: montages only while not drawn, URO on. They still move, fight and take damage.
+-- engine's cheaper way: montages only while not drawn, URO on. They still move, fight and take damage. (Not while they are
+-- drawn: see animDistance.)
 local ANIM_FAR_FLAG = PROJECT .. "bridge/anim_far_off" -- on by default since 2026-11-17 (build 4 fps reports); present = off, for testing
 local function animDistance(e, cam, farOn)
     local far = farOn and dist(e.bot:K2_GetActorLocation(), cam) > CFG.ANIM_FAR
+    -- A bot past ANIM_FAR that is drawn (a long range gunfight) keeps its full animation: URO skipped its frames and
+    -- animate() ran at ANIM_HZ_FAR, so far enemies you could see moved choppily and turned late. Only the ones nobody is
+    -- looking at take the cheap way. Asked twice a second per bot, not every update.
+    if far then
+        local now = os.clock()
+        if now >= (e.animSeenAt or 0) then
+            e.animSeenAt = now + 0.5
+            local ok, seen = pcall(function() return e.bot:WasRecentlyRendered(0.6) end)
+            e.animSeen = ok and seen == true
+        end
+        if e.animSeen or inView(e.updAt) then far = false end
+    end
     if far == e.animFar then return end
     e.animFar = far
     local mesh = e.bot.Mesh
@@ -1019,6 +1033,41 @@ local function animDistance(e, cam, farOn)
     local P = _G.PVE_PROF
     if P then P.animSwitch = (P.animSwitch or 0) + 1 end
 end
+
+-- The game gives soldiers a 0.1 s tick interval on their movement and mesh components from about 40 m out (measured live
+-- 2026-12-10: 5 of the 10 nearest soldiers, 42 to 80 m, ticked 10 times a second, the rest every frame), so a soldier a
+-- little way off moves and animates in 10 Hz steps: the far soldier stutter. Awake soldiers (not parked) get 0 back, looked at
+-- every update for the ones in view, twice a second for the rest. (wake() only did it for a bot the game had put to sleep.)
+local function inView(at)
+    local v = M.view
+    if not v or not at or os.clock() - v.at > 0.5 then return true end -- no camera: treat everything as seen
+    local dx, dy, dz = at.X - v.x, at.Y - v.y, at.Z - v.z
+    local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+    return len < 300 or (dx * v.fx + dy * v.fy + dz * v.fz) / len > 0.3 -- about 72 degrees each side of where you look
+end
+M.inView = inView
+
+-- Anything in your view is put back every update; the rest is looked at twice a second (it is mended before it is seen).
+local function fullTick(e, now, at)
+    if now < (e.tickAt or 0) and not inView(at) then return end
+    e.tickAt = now + 0.5
+    local ok, bad, a, c = pcall(function()
+        local move, mesh = e.bot.CharacterMovement, e.bot.Mesh
+        local a, c = move.PrimaryComponentTick.TickInterval, mesh.PrimaryComponentTick.TickInterval
+        if a > 0 or c > 0 then
+            move:SetComponentTickInterval(0)
+            mesh:SetComponentTickInterval(0)
+            return true, a, c
+        end
+    end)
+    if ok and bad then
+        local P = _G.PVE_PROF
+        if P then P.tickFixes = (P.tickFixes or 0) + 1 end
+        if M.onTickFix then pcall(M.onTickFix, e, a, c, at, now) end -- a test hook (tools/t_tickfix_log.lua), nil in play
+    end
+end
+
+M.fullTick = fullTick -- civilians.lua uses it too: they are not in raid.bots
 
 local function updateBots(pc)
     -- On space maps the target is your on-foot character, which stays at the helm while you fly the ship.
@@ -1035,6 +1084,11 @@ local function updateBots(pc)
     if alive then Care.watchPlayer(pawn, os.clock()) end
     local cam
     pcall(function() cam = pc.PlayerCameraManager:GetCameraLocation() end)
+    pcall(function()
+        local c, r = pc.PlayerCameraManager:GetCameraLocation(), pc.PlayerCameraManager:GetCameraRotation()
+        local p, y = math.rad(r.Pitch), math.rad(r.Yaw)
+        M.view = { x = c.X, y = c.Y, z = c.Z, fx = math.cos(p) * math.cos(y), fy = math.cos(p) * math.sin(y), fz = math.sin(p), at = os.clock() }
+    end)
     raid.camAt = cam or playerLoc
     if Aux.due("animFar", 5) then
         local ff = io.open(ANIM_FAR_FLAG, "r")
@@ -1087,6 +1141,7 @@ local function updateBots(pc)
                 if e.bot.Mesh.VisibilityBasedAnimTickOption == 1 and e.animFar then e.animFar = nil end -- woken again
                 animDistance(e, cam, farOn)
             end
+            fullTick(e, os.clock(), e.updAt)
             local hp = e.bot.Health
             local hurt = e.hp ~= nil and hp < e.hp
             e.hp = hp
@@ -1568,7 +1623,7 @@ local function spawnGarrison(pc, box, name, count)
             and math.abs(l.Z - box.c.Z) <= box.e.Z + 1500
     end
     local spots = {}
-    for _, n in ipairs(FindAllOf("RaidAINodeStart") or {}) do
+    for _, n in ipairs(Census.refresh("RaidAINodeStart")) do
         if valid(n) then
             local l = n:K2_GetActorLocation()
             if inside(l) and (not here or dist(l, here) >= CFG.MIN_SPAWN_DIST) then spots[#spots + 1] = l end

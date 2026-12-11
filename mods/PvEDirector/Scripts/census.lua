@@ -12,6 +12,11 @@
 -- NotifyOnNewObject only resolves classes that are loaded when it's registered, so these are native classes (their
 -- Blueprint subclasses included: verified across map loads, notified = FindAllOf counts). Callers that want one
 -- Blueprint class filter by name (nameOf).
+-- Kept across worlds (2026-12-10): a watched class's objects are collected by the hook from the first moment the mod runs, in
+-- every world, so a new world (an airlock, a raid) has nothing to scan: the list is already there. The first use of each class
+-- is checked against one FindAllOf (same objects or not: a mismatch is logged and that class goes back to one scan per world),
+-- and that is the only scan the class ever costs in a session. At every airlock swap about ten scans of 50 ms each ran, as the
+-- world changed and every class was looked for again (profile 2026-12-10, 00:13 and 00:26).
 -- Native census (#664, native/pvefast.dll, Rust): pve_count(class name index) walks GUObjectArray directly (no wrappers)
 -- and returns how many live instances of the class there are (subclasses included) and a fingerprint of that set. A
 -- scan is skipped when the class has no instances, or when its set hasn't changed since the kept list was made. The
@@ -21,37 +26,113 @@ local M = {}
 M.FRESH = 3
 M.NATIVE = true -- false: FindAllOf every time, as before -- seconds a scan is shared by the setup surveys before the next look scans again
 
+local RG, SP, EN, NV = "/Script/RaidGame.", "/Script/SIGISPlugin.", "/Script/Engine.", "/Script/NavigationSystem."
+local function mods(cls, ...) local out = {} for _, m in ipairs({ ... }) do out[#out + 1] = m .. cls end return out end
 local WATCH = {
-    RaidSpaceshipInside = "/Script/RaidGame.RaidSpaceshipInside", -- FrigateInside_* and the rest
-    RaidSubNodeActor = "/Script/RaidGame.RaidSubNodeActor",       -- space mines (Small_/Nuclear_NodeMine_C), turrets
-    RaidRepActor = "/Script/RaidGame.RaidRepActor",               -- station mines (MineStaticActor_C)
-    RaidWeapon = "/Script/RaidGame.RaidWeapon",                   -- every gun (space.lua hides the pod's: 4 scans of ~60 ms each per flight)
+    RaidSpaceshipInside = RG .. "RaidSpaceshipInside", -- FrigateInside_* and the rest
+    RaidSubNodeActor = RG .. "RaidSubNodeActor",       -- space mines (Small_/Nuclear_NodeMine_C), turrets
+    RaidRepActor = RG .. "RaidRepActor",               -- station mines (MineStaticActor_C)
+    RaidWeapon = RG .. "RaidWeapon",                   -- every gun (space.lua hides the pod's: 4 scans of ~60 ms each per flight)
+    -- locked doors (blowtorch.lua, the minimap's door marks): a 52-63 ms scan every 30 s was the minimap's biggest hitch. The
+    -- class's module isn't confirmed, so each path is tried in turn and a miss is logged (the old scan then stays)
+    RaidLockedDoor = mods("RaidLockedDoor", RG, SP),
+    -- The scans at every airlock swap (a new world: each class was looked for again, ~50 ms each; profile 2026-12-10). Modules
+    -- are guesses from the names, tried in turn; one that doesn't resolve is logged and scanned as before.
+    RaidAINodeStart = mods("RaidAINodeStart", RG, SP),
+    RaidUseableAirLockComponent = mods("RaidUseableAirLockComponent", RG, SP),
+    RaidFrigateStationDock = mods("RaidFrigateStationDock", RG, SP),
+    SIGISContractActor = mods("SIGISContractActor", SP, RG),
+    SIGISLootSingleSpawner = mods("SIGISLootSingleSpawner", SP, RG),
+    LevelStreamingVolume = EN .. "LevelStreamingVolume",
+    NavMeshBoundsVolume = mods("NavMeshBoundsVolume", EN, NV),
+    RecastNavMesh = mods("RecastNavMesh", NV, EN),
+    PlayerController = EN .. "PlayerController",       -- yours, the menu's: MainPlayerController_C, MenuPlayerController_C (cache.lua, player.lua)
 }
 
 local valid, log -- main.lua's valid and log (M.init)
 local raid -- main.lua's per-raid table (M.setRaid)
 local kept = { world = false }
 local names = setmetatable({}, { __mode = "k" }) -- object -> its class name (nameOf)
+local seen = {}  -- watched class -> { list = every object its hook saw, in any world }
+local trust = {} -- watched class -> true (the hook's list matched a scan), false (it didn't: one scan per world, as before)
+local instance = setmetatable({}, { __mode = "k" }) -- object -> false for a Default__ or template object
 
 function M.init(ctx)
     valid, log = ctx.valid, ctx.log
     for cls, path in pairs(WATCH) do
-        -- (appends only to the current world's list once it exists: a new world's objects are in its first scan)
-        local ok, err = pcall(NotifyOnNewObject, path, function(o)
-            local e = kept[cls]
-            if e then e.list[#e.list + 1] = o end
-        end)
-        if not ok then
+        local s = { list = {}, limit = 512 }
+        local ok, err
+        for _, p in ipairs(type(path) == "table" and path or { path }) do
+            ok, err = pcall(NotifyOnNewObject, p, function(o)
+                if #s.list >= s.limit then -- (freed ones dropped now and then, so a long session doesn't grow it)
+                    local keep = {}
+                    for _, x in ipairs(s.list) do if valid(x) then keep[#keep + 1] = x end end
+                    s.list, s.limit = keep, math.max(512, #keep * 2)
+                end
+                s.list[#s.list + 1] = o
+                local e = kept[cls] -- the per world list of a class that isn't trusted
+                if e then e.list[#e.list + 1] = o end
+            end)
+            if ok then break end
+        end
+        if ok then
+            seen[cls] = s
+            -- (what already exists when the mod starts; objects made between the hook and this look are in both: verify() de duplicates)
+            pcall(function() for _, o in ipairs(FindAllOf(cls) or {}) do s.list[#s.list + 1] = o end end)
+        else
             WATCH[cls] = nil -- scanned as before
             if ctx.log then ctx.log("census: can't watch " .. cls .. ": " .. tostring(err)) end
         end
     end
 end
 function M.setRaid(r) raid = r end
+-- true when cls is hooked by NotifyOnNewObject (its lists come from the hook, or from one scan a world when the hook can't be trusted)
+function M.watching(cls) return WATCH[cls] ~= nil end
+-- true: the hook's list matched a scan and is used alone; false: it didn't; nil: not checked yet
+function M.trusted(cls) return trust[cls] end
+
+-- The live instances the hook has seen of cls (no Default__ or template objects). The freed ones are dropped as it goes.
+local function instances(cls)
+    local list = seen[cls].list
+    local out, n, w = {}, 0, 0
+    for i = 1, #list do
+        local o = list[i]
+        if valid(o) then
+            w = w + 1
+            list[w] = o
+            local inst = instance[o]
+            if inst == nil then
+                local okn, nm = pcall(function() return o:GetFName():ToString() end)
+                inst = okn and not (nm:find("^Default__") or nm:find("_GEN_VARIABLE", 1, true))
+                instance[o] = inst
+            end
+            if inst then n = n + 1 out[n] = o end
+        end
+    end
+    for i = #list, w + 1, -1 do list[i] = nil end
+    return out
+end
+
+-- (an object made between the hook and the first look is in both: each address once)
+local function dedupe(cls)
+    local list, got, keep = seen[cls].list, {}, {}
+    for _, o in ipairs(list) do
+        local addr = valid(o) and o:GetAddress()
+        if addr and not got[addr] then got[addr] = true keep[#keep + 1] = o end
+    end
+    seen[cls].list = keep
+end
 
 local function forWorld()
     local w = raid and raid.world
-    if kept.world ~= w then kept = { world = w } end
+    if kept.world ~= w then
+        kept = { world = w }
+        for _, sc in pairs(seen) do -- (the old world's objects are gone: drop them)
+            local keep = {}
+            for _, x in ipairs(sc.list) do if valid(x) then keep[#keep + 1] = x end end
+            sc.list = keep
+        end
+    end
     return kept
 end
 
@@ -65,7 +146,7 @@ end
 
 local fast -- pve_count, or false when the DLL didn't load
 local nameIdx, distrust, checked = {}, {}, {}
-M.stats = { native = 0, skipped = 0, scans = 0 }
+M.stats = { native = 0, skipped = 0, scans = 0, watched = 0 }
 
 -- (count, fingerprint) of cls's live instances, or nil when the native path is off for it.
 local function count(cls)
@@ -110,7 +191,48 @@ local function scan(cls, n)
     return list
 end
 
+-- A watched class's first look in a session: one scan, compared with what the hook saw. Same objects: the hook's list is used
+-- from here on and the class is never scanned again. Different: logged, and the class goes back to a scan per world.
+local function verify(cls)
+    local list = scan(cls)
+    dedupe(cls)
+    local have, miss, extra, n = {}, 0, 0, 0
+    local ex = {}
+    for _, o in ipairs(instances(cls)) do have[o:GetAddress()] = o end
+    local inScan = {}
+    for _, o in ipairs(list) do
+        if valid(o) then
+            n = n + 1
+            local addr = o:GetAddress()
+            inScan[addr] = true
+            if not have[addr] then miss = miss + 1 end
+        end
+    end
+    for addr, o in pairs(have) do
+        if not inScan[addr] then
+            extra = extra + 1
+            if #ex < 3 then local okn, nm = pcall(function() return o:GetFName():ToString() end) ex[#ex + 1] = okn and nm or "?" end
+        end
+    end
+    trust[cls] = miss == 0 and extra == 0
+    if log then
+        if trust[cls] then log(("census: %s watch matches a scan (%d objects): no more scans of it"):format(cls, n))
+        else log(("census: %s watch differs from a scan (%d objects, %d the hook missed, %d extra%s): one scan per world as before"):format(
+            cls, n, miss, extra, #ex > 0 and (", e.g. " .. table.concat(ex, ", ")) or "")) end
+    end
+    return list
+end
+
 function M.refresh(cls)
+    if seen[cls] and trust[cls] ~= false then
+        if trust[cls] then
+            M.stats.watched = M.stats.watched + 1
+            return instances(cls)
+        end
+        local list = verify(cls)
+        forWorld()[cls] = { at = os.clock(), list = list }
+        return alive(list)
+    end
     local n, sig = count(cls)
     local e = forWorld()[cls]
     if n == 0 or (e and sig and e.sig == sig) then -- none, or the same set as the kept list: no scan
@@ -126,6 +248,7 @@ function M.refresh(cls)
 end
 
 function M.all(cls, maxAge)
+    if seen[cls] and trust[cls] then return M.refresh(cls) end
     local e = forWorld()[cls]
     if not e then return M.refresh(cls) end
     if WATCH[cls] then
