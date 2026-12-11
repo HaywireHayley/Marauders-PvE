@@ -721,7 +721,9 @@ local function did(pc, said)
 end
 
 -- Testing without the mouse: bridge/crew_cmd lines like "hire 2" (pool row), "hire Juno", "dismiss Juno",
--- "bring Juno", "gunner Juno", "toggle", "menu", "open hire", "open crew", "pick 3" (preview pool row 3), "list".
+-- "bring Juno", "gunner Juno", "toggle", "menu", "open hire", "open crew", "pick 3" (preview pool row 3), "list"; in a raid,
+-- "goto" and "hold" (the G and H keys, crew.lua); "pay" pays the wages as the lobby's launch does (for a raid opened from
+-- the bridge, which skips it).
 local function command(pc, line)
     local verb, arg = line:match("^(%S+)%s*(.-)%s*$")
     if verb == "menu" then return H.toggle(pc) end
@@ -736,6 +738,9 @@ local function command(pc, line)
         for _, r in ipairs(D.pool) do X.log(("crew: pool %s, %s | %s"):format(r.name, who(r), kitLine(r))) end
         return
     end
+    if verb == "pay" then return H.payWages(pc) end
+    if verb == "goto" then return require("crew").goTo() end
+    if verb == "hold" then return require("crew").toggleHold() end
     if not inLobby then return did(pc, "Crew changes happen in the lobby") end
     local n = tonumber(arg)
     local key = n and D.pool[n] and D.pool[n].id or arg
