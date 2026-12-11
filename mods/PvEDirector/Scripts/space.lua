@@ -104,6 +104,11 @@ local podSeen -- { addr, pod = bool, since }
 function M.podFrame(pc)
     -- The weapon list is taken once, as the raid starts, so the pod's scans find it kept (a scan is ~60 ms)
     if raid and not raid.weaponsWarm then raid.weaponsWarm = true pcall(Census.all, "RaidWeapon") end
+    -- ...and so are the locked doors (the minimap's door marks), behind the loading screen, not on first look
+    if raid and not raid.doorsWarm then
+        raid.doorsWarm = true
+        if Census.watching("RaidLockedDoor") then pcall(Census.all, "RaidLockedDoor") end
+    end
     local pawn = pc.Pawn
     if not (raid and valid(pawn)) then return end
     local addr = pawn:GetAddress()
@@ -182,7 +187,7 @@ end
 local CARD = { CHECK = 2, GRACE = 6, ASKS = 3, SWAP = 10 } -- SWAP: seconds your card may be out before it comes back (#536)
 
 local function playerInventory()
-    for _, inv in ipairs(FindAllOf("SIGISInventoryComponent") or {}) do
+    for _, inv in ipairs(Census.refresh("SIGISInventoryComponent")) do
         local o = valid(inv) and inv:GetOwner()
         if o and valid(o) and o:GetClass():GetFName():ToString() == "MainPlayerController_C" then return inv end
     end
@@ -411,13 +416,13 @@ end
 
 local function startSpaceNav(pc, home)
     local world = pc:GetWorld()
-    for _, n in ipairs(FindAllOf("RecastNavMesh") or {}) do if valid(n) then n.RuntimeGeneration = 2 end end
+    for _, n in ipairs(Census.refresh("RecastNavMesh")) do if valid(n) then n.RuntimeGeneration = 2 end end
     lib("/Script/NavigationSystem.Default__RecastNavMesh").RuntimeGeneration = 2 -- Dynamic
     local ns = FindFirstOf("NavigationSystemV1")
     ns.bGenerateNavigationOnlyAroundNavigationInvokers = false
     raid.navMesh = world:SpawnActor(lib("/Script/NavigationSystem.RecastNavMesh"), { X = 0, Y = 0, Z = 0 },
         { Pitch = 0, Yaw = 0, Roll = 0 })
-    local vols = FindAllOf("NavMeshBoundsVolume") or {}
+    local vols = Census.refresh("NavMeshBoundsVolume")
     -- kept for addInteriorNav: the first rival interior looked both up again (NavMeshBoundsVolume 57 ms, NavigationSystemV1 45 ms) in
     -- the frame a pod neared a ship (profile 2026-12-10 21:37:13)
     raid.navSrc, raid.navSys = vols[1], ns
@@ -510,6 +515,7 @@ local function updateSpace(pc, worldName)
     local P, t0 = _G.PVE_PROF, os.clock()
     Rivals.update(pc, raid.world, worldName, foot, raid.home)
     raid.rivalsUp = true -- the loading screen waits for this (launch.lua veilUntilAboard)
+    raid.rivalsUpAt = raid.rivalsUpAt or os.clock()
     if P then
         local ms = (os.clock() - t0) * 1000
         P.rivalsUpdate = (P.rivalsUpdate or 0) + ms

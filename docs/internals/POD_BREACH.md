@@ -47,7 +47,7 @@ flowchart TD
 
 | Case | What it does | State |
 | --- | --- | --- |
-| Your pod breaches anything | Each frame in a pod, `DropIsBreaching` going true on the pod starts `PlayBreachMovie(id, target)`. The target comes from the pod's `GetBreacingToAttachingTo`. The id is the rival design's row for a rival hull, else `GetFrigateID`, else `GetNodeSequenceTypeID` (static locations). Logs "breach cinematic: PlayBreachMovie(...)" | Tested: a Light Interceptor wreck (`FrigateFast_Ship`) and a Light Scout wreck (`FrigateScout_Ship`) by the design row, your own rustbucket (`FrigateStarter_Ship`) by the ship id, and the merchant ship (`Merchant_Ship`, `Node_MerchantWhitebox_01_C`) by the node sequence type. Played, user report. Not tried: Fortress, Spaceport, colony cruiser, the other rival hulls |
+| Your pod breaches anything | Each frame in a pod, `DropIsBreaching` going true on the pod starts `PlayBreachMovie(id, target)`. The target comes from the pod's `GetBreacingToAttachingTo`. The id is the rival design's row for a rival hull, else `GetFrigateID`, else `GetNodeSequenceTypeID` (static locations). Logs "breach cinematic: PlayBreachMovie(...)" | Tested: a Light Interceptor wreck (`FrigateFast_Ship`) and a Light Scout wreck (`FrigateScout_Ship`) by the design row, your own rustbucket (`FrigateStarter_Ship`) by the ship id, the merchant ship (`Merchant_Ship`, `Node_MerchantWhitebox_01_C`) by the node sequence type, and the map's AI placed Fast Frigate (`FrigateFast_Ship`, `Ship_FastFrigate01_Pawn_Ai_Child_C`) by the ship id. Played, user report. Not tried: Fortress, Spaceport, colony cruiser, the other rival hulls |
 | The cinematic's end | The game ends it in HumanBreachedIn. The mod also calls `ForceStopSequnce` once you are clear of the dark for 1 s, or after `VOID_BOARD_WAIT`, so it cannot hold the camera. Logs "breach cinematic stopped" | Tested: logged about 1 s after each start, camera came back each time |
 | Void camera | Not set while the cinematic runs (it would fight the sequence's camera) | Tested with the above |
 | A rival's pod hits a hull | The pod is attached to the hull and runs `IsBreaching` and `BreachingEffects_Part1_Movement(false)`, which tells its anim instance `DropPodisBreaching(true)`. It goes after `POD_BREACH_HOLD` (1.6 s). Off with `POD_BREACH_ANIM = false` | Not confirmed |
@@ -67,7 +67,7 @@ units away, floor 98 below). The pod exit check finds no floor there and moves y
 a crevice and are not in a room. Rival ships do not have this: the mod brings you in at a floor of their interior (breachInto). The
 void rescue's own spot for the home interior (`breachLanding(S.homeInside)`) was a real floor. The fix (`intoHome`, rivalcombat.lua): when
 the pod's target is your own ship (`S.breachOwnAt`, set in `breachMovie`), the exit check puts you on that spot instead of running
-`podExitCheck`. Logs "you breached your own ship: out of the pod at ..., put on its floor at ...". The merchant breach logged the same "no floor under you, moved to the floor" line but landed you fine.
+`podExitCheck`. Logs "you breached your own ship: out of the pod at ..., put on its floor at ...". The merchant breach logged the same "no floor under you, moved to the floor" line but landed you fine. The AI placed Fast Frigate's own interior did too, but the exit check dropped you 714 units to its floor (z -537 to -1251) with its guards 5 to 8 m away: Not confirmed that this is the room the game intends.
 
 ## Switches
 

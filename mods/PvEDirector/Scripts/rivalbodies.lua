@@ -53,6 +53,7 @@ function preloadOne()
         for _, list in ipairs({ Gear.heads, Gear.bodies }) do
             for _, path in ipairs(list) do preQueue[#preQueue + 1] = path end
         end
+        for _, path in ipairs(X.female.OUTFIT_PATHS) do preQueue[#preQueue + 1] = { female = path } end -- (the women's vests, rigs, bags)
     end
     preQueue.i = preQueue.i + 1
     local path = preQueue[preQueue.i]
@@ -60,6 +61,10 @@ function preloadOne()
         X.log(("[rivals] looks loaded in the lobby: %d meshes and interiors over %.0f s"):format(#preQueue, os.clock() - preQueue.t0))
         preQueue = false
         return true
+    end
+    if type(path) == "table" and path.female then
+        pcall(X.female.preload, path.female)
+        return false
     end
     if type(path) == "table" then
         local cls = loadClass(path.inside)
@@ -375,9 +380,24 @@ R.WEAR.of = function(tier)
 end
 
 -- Second half: look, wake, arm, once the gun is there. Returns the director entry or nil (not ready / failed).
+-- In three steps over three updates (b.stage), because one go cost 183 ms (profile 2026-12-10 12:08, "finishBuilding 183": the
+-- gear rolls, two SetSkeletalMesh calls, the arming): 0 = gun check, wear, look picked, head on; 1 = body on; 2 = a woman's parts, a few a go
+-- (finishBody:stage1 was 187 ms at 12:51:24, the women's meshes loading); 3 = arm and the entry.
 local function finishBody(b)
     local body, m = b.body, b.m
     if not valid(body) then return false end
+    if b.stage == 1 then
+        local mine = comps(body)
+        if mine.CharacterBody0 and valid(m.look.body) then mine.CharacterBody0:SetSkeletalMesh(m.look.body, false) end
+        b.stage = m.female and 2 or 3
+        return nil
+    end
+    if b.stage == 2 then -- a woman's parts: a few a go (the women's meshes load the first time each is needed)
+        b.dress = b.dress or {}
+        if X.female.dress(body, true, b.dress) then b.stage = 3 end
+        return nil
+    end
+    if b.stage == 3 then return R.finishBodyLast(b) end
     if not valid(body.CurrentWeapon) then
         if os.clock() - b.startedAt < CFG.GUN_WAIT then return nil end
         X.log(("[rivals] %s: no %s arrived, rolling another gun next time"):format(m.name, m.kit.gun[1]))
@@ -404,8 +424,13 @@ local function finishBody(b)
     end
     if not m.look.body and #cat.bodies > 0 then m.look.body = pick(cat.bodies) end
     if valid(m.look.head) then body.Mesh:SetSkeletalMesh(m.look.head, false) end
-    if mine.CharacterBody0 and valid(m.look.body) then mine.CharacterBody0:SetSkeletalMesh(m.look.body, false) end
-    if m.female then X.female.dress(body, true) end
+    b.stage = 1
+    return nil
+end
+
+function R.finishBodyLast(b)
+    local body, m = b.body, b.m
+    local mine = comps(body)
     m.gunName = gunName(body.CurrentWeapon)
     local ctrl = X.arm(body)
     if not ctrl then R.destroy(body) return false end
@@ -819,6 +844,11 @@ local function lockFree(st, l, c)
     local ships = 0
     pcall(function() l.dock.DockedShips:ForEach(function() ships = ships + 1 end) end)
     if ships > 0 then return false end
+    -- (a chamber you are standing in or by is never theirs, whatever the dock says about its ships)
+    if S.foot and valid(S.foot) then
+        local yl = S.foot:K2_GetActorLocation()
+        if dist(yl, l.floor) < CFG.LOCK_YOU or R.inAirlock(yl, 300) == l then return false end
+    end
     for _, o in ipairs(S.crews or {}) do
         if o ~= c and o.lock == l and o.state == "docked" and o.station == st then return false end
     end
@@ -896,9 +926,17 @@ local function crewArrival(c, now)
         for _, e in ipairs(c.bodies or {}) do
             if valid(e.bot) and hpOf(e.bot) > 0 and dist(e.bot:K2_GetActorLocation(), a.lock.floor) < 600 then inside = true end
         end
-        if S.foot and valid(S.foot) and dist(S.foot:K2_GetActorLocation(), a.lock.floor) < 600 then inside = true end
-        if not inside or now - a.out > 40 then
+        -- You in the chamber: its box (the same one crew.lua uses to see you cycling through), not only a ball round the floor
+        -- point: a chamber longer than 6 m shut on someone standing at its far end. And never shut on you, whatever the clock says.
+        local you = false
+        if S.foot and valid(S.foot) then
+            local yl = S.foot:K2_GetActorLocation()
+            you = dist(yl, a.lock.floor) < 600 or R.inAirlock(yl, 100) == a.lock
+        end
+        if you then inside = true end
+        if not inside or (now - a.out > 40 and not you) then
             pcall(function() a.lock.dock:StartDoorEvent(false) end)
+            X.log(("[rivals] %s's airlock %s shut after the crew came in (%.0f s)"):format(c.station and c.station.name or "?", a.lock.name, now - a.out))
             c.arrival = nil
         end
     end
@@ -1163,7 +1201,9 @@ end
 
 -- First visit to a station: queue its own NPCs for adoption (one per update), then top it up to MIN_DEFENDERS.
 local function garrisonStation(pc, st)
+    local t0 = os.clock()
     local list = placedDefenders(st)
+    local placedMs = (os.clock() - t0) * 1000
     X.log(("[rivals] %s: %d placed NPC(s) to adopt (%s)"):format(st.name, #list,
         NodeBots.hooked and "from the spawn hook" or "from object scans"))
     S.adoptQueue = S.adoptQueue or {}
@@ -1195,9 +1235,17 @@ local function garrisonStation(pc, st)
         X.log(("[rivals] %s: none of its own defenders, %d soldiers"):format(st.name, extra))
         if extra > 0 and X.garrison then X.garrison(pc, st.box, st.name, extra) end
     end
+    local civMs = 0
     if R.onStation then -- civilians.lua (#81): miners, prisoners and workers where they belong
+        local tc = os.clock()
         local ok, err = pcall(R.onStation, pc, st)
         if not ok then X.log("[civilians] " .. tostring(err)) end
+        civMs = (os.clock() - tc) * 1000
+    end
+    local totalMs = (os.clock() - t0) * 1000
+    if totalMs >= 40 then -- (the steps of a long one: 132 ms entering the Spaceport, profile 2026-12-10)
+        X.log(("[rivals] %s: garrison took %.0f ms (placed defenders %.0f, civilians %.0f, the rest %.0f)"):format(
+            st.name, totalMs, placedMs, civMs, totalMs - placedMs - civMs))
     end
 end
 

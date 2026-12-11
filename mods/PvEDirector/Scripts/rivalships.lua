@@ -714,6 +714,15 @@ local function chooseStation(c)
         end
     end
     local options = #free > 0 and free or any
+    -- A raid condition can send every crew to one station (tests): only that one, free berth or not.
+    local only = R.conditions and R.conditions.station and R.conditions.station()
+    if only then
+        local forced = {}
+        for _, st in ipairs(S.stations) do
+            if st.name and st.name:gsub("%s", ""):lower():find(only, 1, true) and st.frigate ~= false then forced[#forced + 1] = st end
+        end
+        if #forced > 0 then options = forced end
+    end
     if #options == 0 then return nil end
     local total, weights = 0, {}
     for i, st in ipairs(options) do

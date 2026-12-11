@@ -163,7 +163,7 @@ local function spawnFloorLoot(pc)
     local mult = math.max(0, math.min(3, tonumber(CFG.FLOOR_LOOT) or 1))
     local extra = mult > 1 and (mult - 1) or 0
     local n, placed, skipped, rerolled = 0, 0, 0, 0
-    for _, sp in ipairs(FindAllOf("SIGISLootSingleSpawner") or {}) do
+    for _, sp in ipairs(require("census").refresh("SIGISLootSingleSpawner")) do
         if valid(sp) then
             n = n + 1
             if not sp.HasCompletedASpawn then

@@ -104,6 +104,7 @@ end
 -- starts clean; between looks each kept door is checked through valid() and dropped once bIsUnlocked (or bIsOpen) is set.
 -- Returns { { at = copied vector, key = address }, ... }; positions are copies, the door itself never leaves this module.
 local DOORS_EVERY = 30
+local WATCHED_EVERY = 5 -- the list comes from the census, which keeps itself current (no scan): a cheap rebuild
 local function flag(o, name)
     local v = false
     pcall(function() v = o[name] == true end)
@@ -114,10 +115,20 @@ function P.lockedDoors(now)
     if not raid then return {} end
     local d = raid.doors
     if not d or now >= d.findAt then
-        d = { findAt = now + DOORS_EVERY, list = {} }
+        -- The census watches the class (NotifyOnNewObject) and scans once per world, so after the first look this is a read.
+        -- When it can't watch (class not resolved) the scan is the old one, every DOORS_EVERY seconds.
+        local Census = require("census")
+        local watched = Census.watching("RaidLockedDoor")
+        d = { findAt = now + (watched and WATCHED_EVERY or DOORS_EVERY), list = {} }
         raid.doors = d
-        for _, door in ipairs(FindAllOf("RaidLockedDoor") or {}) do
-            if X.valid(door) and not flag(door, "bIsUnlocked") then
+        local found
+        if watched then
+            local okc, got = pcall(Census.all, "RaidLockedDoor")
+            found = okc and got or nil
+        end
+        for _, door in ipairs(found or FindAllOf("RaidLockedDoor") or {}) do
+            -- (a watched class can hand over a Default__ object: its place is the origin, never a door)
+            if X.valid(door) and not flag(door, "bIsUnlocked") and not (watched and tostring(door:GetFName():ToString()):find("^Default__")) then
                 local ok, at = pcall(function() local l = door:K2_GetActorLocation() return { X = l.X, Y = l.Y, Z = l.Z } end)
                 if ok and at then d.list[#d.list + 1] = { door = door, at = at, key = tostring(door:GetAddress()) } end
             end
