@@ -414,3 +414,19 @@ Setup: host on a throwaway save (stand-in started first with `--dir backend\join
   bridge/crew_cmd: "Rosco left the crew for good", the pool still 8 with Uri last, Rosco gone from crew.lua.
 - Seen on the way, not chased: the crew_cmd `hire` test command read the cash as 0 (pc:GetCash() on the controller it's
   given) while the lobby showed 122,086, so hiring through it refused; a real click on HIRE wasn't tried.
+
+## "Go there" order, G (#627, 2026-12-11)
+- G on foot in a raid (crew.lua `C.goTo`, bound in main.lua): a line trace from the camera along your view, up to
+  `GOTO_RANGE` (60 m), put on the navmesh (`K2_ProjectPointToNavigation`, 3 x 3 x 5 m box, play areas respected), then each
+  living crewmate gets `holdAt` there, spread on a golden-angle spiral `SPACING` apart by place in line, and `S.holding` is
+  set: the existing H hold logic walks them there and back to it after a fight. H then sends them back to follow you.
+  Nothing hit in range: "Crew: too far, can't see where"; no navmesh near the hit: "Crew: can't get there".
+- The trace starts 80 cm ahead of the camera: from the camera it hit the player's own `head` component at 0 cm, with the
+  pawn in the ignore list (the Lua table ignore list doesn't seem to take). Also for tests: the camera's yaw follows the
+  pawn, so turn the pawn (`K2_SetActorRotation`) as well as `SetControlRotation`.
+- Testing hooks (bridge/crew_cmd, hire.lua): `goto`, `hold`, and `pay` (pays the wages as the lobby launch does, so a raid
+  opened from the bridge brings the crew).
+- Verified in game (Spaceport_01, Pavel and Vera): aimed at the floor grating 7 m off, "go there: 2 sent ... (8 m away)";
+  12 s later one stood 0.5 m and the other 1.4 m from the spot; they stayed there with the player 6-7 m away; `hold` ("Crew:
+  on me") brought them back to following. Not tested: the key itself (the bridge called the same function), a long send
+  (30-60 m), a fight while holding at the spot, the two "can't" lines.

@@ -20,6 +20,7 @@ end
 local CFG = {
     FOLLOW_NEAR = 350,              -- a follower closer than this (+ SPACING per place in line) stays put
     SPACING = 150,
+    GOTO_RANGE = 6000,              -- G (#627): how far under your crosshair the crew can be sent (cm)
     RUN_AT = 1100,                  -- farther than this from you: they run
     REJOIN = 5000,                  -- farther than this (you docked, breached, dropped in): they catch up out of sight
     REJOIN_AWAY = 600,              -- ...arriving this close to you
@@ -896,6 +897,60 @@ function C.toggleHold()
     if not S or not S.pc then return end
     S.holding = not S.holding
     say(S.holding and "Crew: hold here" or "Crew: on me")
+end
+
+-- G on foot in a raid (#627): "go there". The crew walks to the point under your crosshair (within GOTO_RANGE, put on
+-- the navmesh) and holds there, spread around it by their place in line; they still fight, then walk back to it, as
+-- with H. H then brings them back to you. Nothing under the crosshair in range, or nowhere to stand near it: no order.
+local NOCOL = { R = 0, G = 0, B = 0, A = 0 }
+function C.goTo()
+    if not S or not S.pc then return end
+    local foot = onFoot()
+    local cam = valid(S.pc) and S.pc.PlayerCameraManager
+    if not (foot and valid(cam)) then return end
+    local from, rot = cam:GetCameraLocation(), cam:GetCameraRotation()
+    local f = X.lib("/Script/Engine.Default__KismetMathLibrary"):GetForwardVector(rot)
+    -- the camera sits inside your head, and the trace's ignore list doesn't keep it off your own pawn: start past it
+    from = { X = from.X + f.X * 80, Y = from.Y + f.Y * 80, Z = from.Z + f.Z * 80 }
+    local R = CFG.GOTO_RANGE
+    local to = { X = from.X + f.X * R, Y = from.Y + f.Y * R, Z = from.Z + f.Z * R }
+    local hit = {}
+    if not (Out.call(X.lib("/Script/Engine.Default__KismetSystemLibrary"), "LineTraceSingle", S.pc, from, to, 0, false,
+        { foot }, 0, hit, true, NOCOL, NOCOL, 0) and hit.ImpactPoint) then
+        say("Crew: too far, can't see where")
+        return
+    end
+    local p = hit.ImpactPoint
+    local spot = {}
+    if not (Out.call(X.navLib(), "K2_ProjectPointToNavigation", S.pc, { X = p.X, Y = p.Y, Z = p.Z }, spot, X.navMesh(),
+        X.queryFilter(), { X = 300, Y = 300, Z = 500 }) and spot.X) or X.offLimits(spot) then
+        say("Crew: can't get there")
+        return
+    end
+    local sent = 0
+    for _, m in ipairs(roster) do
+        local e = bodyOf(m)
+        if e then
+            -- the first in line on the spot, the rest around it (golden-angle spiral, SPACING apart)
+            local k = (e.crewmate.place or (sent + 1)) - 1
+            local a, r = k * 2.4, k > 0 and CFG.SPACING * math.sqrt(k) or 0
+            local want = { X = spot.X + math.cos(a) * r, Y = spot.Y + math.sin(a) * r, Z = spot.Z }
+            local out = {}
+            if r > 0 and Out.call(X.navLib(), "K2_ProjectPointToNavigation", S.pc, want, out, X.navMesh(), X.queryFilter(),
+                { X = 100, Y = 100, Z = 300 }) and out.X and not X.offLimits(out) then
+                want = { X = out.X, Y = out.Y, Z = out.Z }
+            else
+                want = { X = spot.X, Y = spot.Y, Z = spot.Z }
+            end
+            e.holdAt, e.nextFollow = want, 0
+            sent = sent + 1
+        end
+    end
+    if sent == 0 then return end
+    S.holding = true
+    X.log(("[crew] go there: %d sent to %.0f, %.0f, %.0f (%.0f m away)"):format(sent, spot.X, spot.Y, spot.Z,
+        dist(spot, foot:K2_GetActorLocation()) / 100))
+    say(sent == 1 and "Crew: moving there" or "Crew: moving up, holding there")
 end
 
 -- For the crew HUD: holding or following.

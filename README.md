@@ -220,6 +220,8 @@ The game's own controls are unchanged, and F1-F8 stay the game's voice lines. Th
 | **B** | Minimap: follow the next task | Raids |
 | **K** | Move the item under the mouse between your stash and your pockets or bags; in a raid, between your gear and the crate or body you're looting | Lobby (LOADOUT, TRADE), raid |
 | **J** | Discard the item under the mouse (press twice); in a raid, drop it on the floor | Lobby (LOADOUT, TRADE), raid |
+| **H** | Your crew holds where they stand (they still fight, then go back to that spot); press again and they follow you | Raids, on foot |
+| **G** | Your crew goes to the point under your crosshair (up to 60 m) and holds there, spread around it; H brings them back | Raids, on foot |
 | **Left click** | While flying with a crew gunner aboard: send them after the ship or space turret nearest the middle of your view. Click empty space to send them back to whoever is attacking you | Flying your ship |
 | **Shift** (held; whatever Run is bound to) | Boost: the Rustbucket jumps to nearly twice its top speed for up to 4 seconds while you hold it, then needs 12 seconds to recharge (like the drop pod's). The Rustbucket is also a quarter faster than it was | Flying the Rustbucket |
 | **F** on a turret seat | Man the turret yourself: left click fires, F stands you up | Ships |

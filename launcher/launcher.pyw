@@ -271,6 +271,8 @@ CONTROLS = [
     ("B", "Minimap: follow the next task", "Raids"),
     ("K", "Move the item under the mouse between stash and pockets or bags; in a raid, between you and what you loot", "LOADOUT, TRADE, raid"),
     ("J", "Discard the item under the mouse (press twice); in a raid, drop it", "LOADOUT, TRADE, raid"),
+    ("H", "Your crew holds where they are; again and they follow you", "Raids, on foot"),
+    ("G", "Your crew goes to the point you aim at and holds there (H brings them back)", "Raids, on foot"),
     ("Left click", "With a crew gunner aboard: send them after what you aim at", "Flying your ship"),
     ("Space", "Boost: full speed for 4 s, then 12 s to recharge", "Flying your ship"),
     ("F + ToolKit", "By a mine: defuse a station mine, or the nuclear mine in your hold", "On foot"),

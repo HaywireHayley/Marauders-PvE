@@ -1608,6 +1608,8 @@ RegisterKeyBind(Key.F9, function() table.insert(pending, toggleDebug) end)
 -- F7/F8 still play the game's voice line (the bind doesn't take the key); soldiers may take pity (#417).
 -- H: your crew holds where they are / follows you again (crew.lua, #391)
 RegisterKeyBind(Key.H, function() table.insert(pending, function() if Crew then pcall(Crew.toggleHold) end end) end)
+-- G: your crew goes to the point under your crosshair and holds there (crew.lua, #627). G is free in the game's keys.
+RegisterKeyBind(Key.G, function() table.insert(pending, function() if Crew then pcall(Crew.goTo) end end) end)
 for _, k in ipairs({ Key.F7, Key.F8 }) do
     RegisterKeyBind(k, function() table.insert(pending, function() pcall(Bots.pity) end) end)
 end
