@@ -2,6 +2,23 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 11 Dec 2026, build 65 (`public-test-20261211.65`)
+
+The downed Capital Ship when you want it. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one
+for you, keeping your saves.
+
+### Changes
+
+- **Downed Capital Ship location odds (#612, PR #692):** a new F10 setting, How many > **Downed Capital Ship location
+  odds**. 1 = the game's own (about 3 raids in 10 on the Penal map, 1 in 5 on the Asteroid map), 20 = nearly every
+  raid, 0 = never. The **Capital ships** raid condition now sets it to 20, so the Capital Ship is really there. The
+  game allows one per map, so at high settings the extra spots that roll it stay empty: those maps get fewer
+  decorations, minefields and Mini Mines.
+
+Tested in game: with the Capital ships condition, the Capital Ship was on the map in 3 of 3 Asteroid and 2 of 2 Penal
+loads; with no condition the game's own odds stayed. Not tested in game: the F10 slider itself (it sets the same value
+the condition does), boarding a Capital Ship that appeared this way, and starting the raid from the lobby.
+
 ## Public test, 11 Dec 2026, build 64 (`public-test-20261211.64`)
 
 Send your crew somewhere. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you,
