@@ -19,7 +19,7 @@ from issues and PRs updated since 2026-11-10.
 
 | Issue | Symptom | What is known | Next step |
 | --- | --- | --- | --- |
-| #556 | Shotgun falloff | Player pellets: 100 % to 15 m, linear to 30 % at 40 m (#583). Bot pellets use the native trace. | Probe bot pellets at 10, 30 and 60 m. |
+| #556 | Shotgun falloff | Player pellets: 100 % to 15 m, linear to 30 % at 40 m (#583). Bot pellets use the native trace. A bot shot traces its 10 pellets one per frame, spread wide when not aiming (docs/notes/weapons.md, 11 Dec). | Probe an AI-fired shotgun at 10, 30 and 60 m. |
 | #509 | MG42 sounds like a burst per bullet | One shot plays `Shoot_Burst_MG42_Cue` (a multi-shot recording) because pvepatch NOPs the Authority check in `SimulateWeaponFire`. A flag exists, off by default. | Test the flag in game; check Bren and DP28. |
 | #519 | Everyone but the player dies after a second crew breaches | Repro was negative: the boarders only damaged each other, no vacuum damage. Likely a three-way fight. | A report zip. |
 | #520 | Can't aim a manned ship turret | Probably a client-only branch or `OnRep` offline. | A report zip. |
