@@ -907,3 +907,22 @@ Each entry below is its own issue so it can be listed on its own.
   spawn list (Census.all) and freeInteriorSlot reads it; startSpaceNav keeps the nav volume and system for addInteriorNav; seedSpots
   reads the raid's kept lists and looks fresh only when none is near the station. The rest of that 298 ms (the guard setup itself) is
   not measured: read profile.txt again after a breach.
+
+
+## Where the downed Capital Ship comes from (#612, 2026-12-11)
+- Every space map has one MainWorldNodeManager_Beta_C (RaidWorldProcManager: NodeSpawnTable = MasterNodeSpawns,
+  AIShipsToSpawn, MaxNumOfUniques = 3, ReplicatedSeed). It rolls each RaidWorldNode / NodePoint_C (SpawnTable,
+  MajorRaidNode, bUnique, CurrentSpawnRowUsing) at load; the row names a MasterNodeSpawns row, which names the node
+  actor (Node_CapitalShip_01_C, Node_PenalColony_01_C, ...) and its loot/AI tables.
+- Node tables use the row struct /Script/SIGISPlugin.LootList: one int, Weighting at row +8.
+- Space_Beta: Central_NodePoint3 (CentralNode_Beta_Table_01: AsteriodWhitebox only), Central_NodePoint4
+  (CentralNode_Beta_Table_02: PrisonWhitebox only), 9 spots on NodePoint_Beta_Table_01 (Null 120, DecoSpace02 30,
+  DecoSpace01/17/13/11 10 each, NuclearMineCluster01 10, SmallMineCluster01 10, CapitalShip 5: total 215, so 2.3 % a
+  spot, 1 - (210/215)^9 = ~19 % a raid), 33 MineNodePoint_Table_01, 36 NodePoint_Deco_Table_01.
+- Space_Solo_02: Central_NodePoint3 on CentralNode_Solo_02 (RebelBase 15, PrisonWhitebox 15). Its side-spot tables
+  were not read. Capital_Frigate_01_Ai_Interior is streamed in always (LevelStreamingAlwaysLoaded); what's rolled is
+  the node. AIShipsToSpawn on both maps: one FrigateInside_Scout_Ai_C, ChanceToSpawn 0.5.
+- Raising CapitalShip's weight in the running game, then opening Space_Beta again: no effect, because the tables are
+  loaded again per map (new address each load). A RegisterHook on RaidWorldProcManager:TimedSpawning never fired
+  (called natively). So a knob needs a native hook that runs after the map's tables load and before the roll.
+- Not found: where the Merchant's near-certainty on Navy Outpost comes from (likely that map's central table).

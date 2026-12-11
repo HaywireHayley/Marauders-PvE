@@ -2,6 +2,29 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 11 Dec 2026, build 64 (`public-test-20261211.64`)
+
+Send your crew somewhere. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one for you,
+keeping your saves.
+
+### Changes
+
+- **Crew "go there" order on G (#627, PR #690):** look at a spot and press **G**: your hired crewmates walk there,
+  spread out around it, and hold it until you press **H** (back on you). The spot has to be within 60 m and somewhere
+  they can walk to; otherwise they say "too far, can't see where" or "can't get there". The key is listed in the
+  in-game key help, the launcher's controls and the README.
+
+Tested in game (a throwaway save, Spaceport_01, two crewmates): G at a spot 8 m away, both stood within 1.5 m of it
+12 s later and stayed there while the player walked off; H brought them back. Not tested in game: G in space maps or
+on stations other than the Spaceport, and with more than two crewmates.
+
+### Research
+
+- **How often the downed Capital Ship appears (#612):** each map rolls its locations from weighted tables at load.
+  On Space_Beta (Asteroid) nine side spots each roll from a table where the Capital Ship has weight 5 out of 215
+  (2.3 %), so about one raid in five has it. The tables are reloaded with every map, so changing the odds needs a
+  hook between the table loading and the spots rolling; that's the next step. Details in docs/notes/space.md.
+
 ## Public test, 11 Dec 2026, build 63 (`public-test-20261211.63`)
 
 A fix for a bought ship that doesn't launch. On build 1 of 17 Nov or later, the launcher's orange **!** installs this

@@ -32,7 +32,7 @@ from issues and PRs updated since 2026-11-10.
 | #32 | Planet Killer airlock doesn't transfer | `pc.DockedVolume` empty, `CanUseComp` true; the docking node was missing on 1 of 3 loads. Needs a real dock, then read `DockedVolume`, `CurrentDockingVolume`, `PendingShipTransfer`. |
 | #70 | Boardable ships | The map's own AI patrol ships have no interior offline (pods bounce). A captured hull's gunner mans no turrets. Items vanish inside taken ships. |
 | #15 | Mines, turrets and radars don't show explosions offline | Theory: `OnRep_*` and non-server timers. Grenade, 40mm and ship shell explosions are fine. |
-| #612 | The downed Capital Ship appears in ~10 % of Penal/Asteroid raids | What decides `Capital_Frigate_01_Ai_Interior` presence is unknown. |
+| #612 | The downed Capital Ship appears in ~10 % of Penal/Asteroid raids | Found (2026-12-11): the map's RaidWorldProcManager rolls each NodePoint_C from its SpawnTable (LootList rows, Weighting +8). Space_Beta: 9 NodePoint_Beta_Table_01 spots, CapitalShip 5/215 each (~19 % a raid). Tables reload per map, so a pre-load write is lost. Next: a native hook after the table loads, before the roll (TimedSpawning isn't called through ProcessEvent). Space_Solo_02 tables not read yet. See notes/space.md. |
 | #574 | Marauder key cards don't work (build 46) | Needs which card and which door. |
 
 ## Platform
