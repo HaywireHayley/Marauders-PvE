@@ -11,13 +11,22 @@ local OFFSETS = {
 }
 local HIDE_ARMS = true
 
-local attached, lastWeapon = nil, nil
+local attached, lastWeapon, lastPawn = nil, nil, nil
 
 local function valid(o) return o ~= nil and UEVR_UObjectHook.exists(o) end
 
 local function prop(o, name)
     local ok, v = pcall(function() return o[name] end)
     if ok then return v end
+end
+
+local function addr(o)
+    local ok, a = pcall(function() return o:get_address() end)
+    return ok and a or nil
+end
+
+local function hide(c)
+    if valid(c) and c:IsVisible() then c:SetVisibility(false, false) end
 end
 
 local function attach(mesh)
@@ -32,19 +41,17 @@ end
 
 uevr.sdk.callbacks.on_pre_engine_tick(function(engine, delta)
     local pawn = api:get_local_pawn(0)
-    if not valid(pawn) then attached, lastWeapon = nil, nil return end
+    if not valid(pawn) then attached, lastWeapon, lastPawn = nil, nil, nil return end
+    local p = addr(pawn)
+    if p ~= lastPawn then lastPawn, lastWeapon = p, nil end -- respawn: new pawn, re-attach
 
-    local mask = prop(pawn, "FPSMask")
-    if valid(mask) then mask:SetVisibility(false, false) end
-
-    if HIDE_ARMS then
-        local arms = prop(pawn, "Mesh1P")
-        if valid(arms) then arms:SetVisibility(false, false) end
-    end
+    hide(prop(pawn, "FPSMask"))
+    if HIDE_ARMS then hide(prop(pawn, "Mesh1P")) end
 
     local gun = prop(pawn, "CurrentWeapon")
-    if gun ~= lastWeapon then
-        lastWeapon = gun
+    local g = valid(gun) and addr(gun) or nil
+    if g ~= lastWeapon then
+        lastWeapon = g -- compared by address: UEVR may hand back a new wrapper each tick
         local mesh = valid(gun) and prop(gun, "Mesh1P")
         if valid(mesh) then attach(mesh) end
     end
