@@ -1,0 +1,3 @@
+VR_AimMethod=2
+VR_DecoupledPitch=true
+VR_DecoupledPitchUIAdjust=true
