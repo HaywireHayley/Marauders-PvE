@@ -45,6 +45,10 @@ In UEVR's menu (Insert):
   runtime or Steam Input.
 - Not tested yet: co-op with one player in VR, space flight in the ship's pilot seat.
 
+## Motion controls (experimental)
+
+A scripted motion-controls profile (weapon in the right hand, arms and mask hidden) is in [vr/](vr/README.md). Untested in a headset; see #696.
+
 ## Share your profile
 
 If you've tuned a good setup, export it with the injector's *Export Profile* button and post the zip in the issue or on
