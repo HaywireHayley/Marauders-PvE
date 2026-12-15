@@ -10,8 +10,10 @@ local OFFSETS = {
     rot = Vector3f.new(0, 0, 0),   -- degrees; if the gun points sideways try (0, 90, 0) or (0, -90, 0)
 }
 local HIDE_ARMS = true
+local HIDE_CHECK_EVERY = 0.5 -- seconds between mask/arms visibility checks (and at once on respawn)
 
 local attached, lastWeapon, lastPawn = nil, nil, nil
+local hideTimer = 0
 
 local function valid(o) return o ~= nil and UEVR_UObjectHook.exists(o) end
 
@@ -43,10 +45,14 @@ uevr.sdk.callbacks.on_pre_engine_tick(function(engine, delta)
     local pawn = api:get_local_pawn(0)
     if not valid(pawn) then attached, lastWeapon, lastPawn = nil, nil, nil return end
     local p = addr(pawn)
-    if p ~= lastPawn then lastPawn, lastWeapon = p, nil end -- respawn: new pawn, re-attach
+    if p ~= lastPawn then lastPawn, lastWeapon, hideTimer = p, nil, 0 end -- respawn: new pawn, re-attach
 
-    hide(prop(pawn, "FPSMask"))
-    if HIDE_ARMS then hide(prop(pawn, "Mesh1P")) end
+    hideTimer = hideTimer - delta
+    if hideTimer <= 0 then -- re-checked in case the game shows them again
+        hideTimer = HIDE_CHECK_EVERY
+        hide(prop(pawn, "FPSMask"))
+        if HIDE_ARMS then hide(prop(pawn, "Mesh1P")) end
+    end
 
     local gun = prop(pawn, "CurrentWeapon")
     local g = valid(gun) and addr(gun) or nil
