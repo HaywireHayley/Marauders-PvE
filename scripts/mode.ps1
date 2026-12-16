@@ -31,10 +31,16 @@ if ((Get-Process RaidGame-Win64-Shipping, RaidGame -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $Backup | Out-Null
 $IniBackup = Join-Path $Backup 'pgos_config.ini.original'
 if (-not (Test-Path $IniBackup)) { Copy-Item $PgosIni $IniBackup }
-# The startup video: our re-cut offline, the game's own online (trailer/make_intro.py).
+# The startup video: offline, the game's own, our fan intro, or the skip clip; online always the game's own.
 $Intro = Join-Path $Game 'RaidGame\Content\Movies\LoadingScreen.mp4'
 $IntroBackup = Join-Path $Backup 'LoadingScreen.mp4.original'
-$IntroOurs = Join-Path $Project 'assets\intro\LoadingScreen.mp4'
+if (-not (Test-Path $IntroBackup)) { Copy-Item $Intro $IntroBackup }
+# The game's own video unless config\fan_intro.txt is "on" (the launcher's "Fan-made intro video" box).
+$IntroOurs = $IntroBackup
+$FanIntroPath = Join-Path $Project 'config\fan_intro.txt'
+if ((Test-Path $FanIntroPath) -and (Get-Content $FanIntroPath -TotalCount 1).Trim() -eq 'on') {
+    $IntroOurs = Join-Path $Project 'assets\intro\LoadingScreen.mp4'
+}
 # config\skip_intro.txt "on" (the launcher's "Skip the intro video" box): a 1 s black clip instead. The game plays the
 # 60 s startup video to the end before the menu, so this takes launch-to-menu from ~69 s to ~20 s.
 $IntroSkip = Join-Path $Project 'assets\loading\skip_intro.mp4'
@@ -42,7 +48,6 @@ $SkipIntroPath = Join-Path $Project 'config\skip_intro.txt'
 if ((Test-Path $SkipIntroPath) -and (Get-Content $SkipIntroPath -TotalCount 1).Trim() -eq 'on' -and (Test-Path $IntroSkip)) {
     $IntroOurs = $IntroSkip
 }
-if (-not (Test-Path $IntroBackup)) { Copy-Item $Intro $IntroBackup }
 
 switch ($Mode) {
     'status' { "Mode: $(Get-Mode)"; break }

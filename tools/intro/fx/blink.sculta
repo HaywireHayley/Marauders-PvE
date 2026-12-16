@@ -1,0 +1,2 @@
+# A red nav light on the antenna tip, shown and hidden by its group's keys so it blinks.
+blink = sphere(0.18, segs=12, rings=6, at=(-1.2, -1.0, 5.45)) | mat("navlight", color=(1, 0.2, 0.15), emissive=(1, 0.2, 0.1), emissive_strength=30)

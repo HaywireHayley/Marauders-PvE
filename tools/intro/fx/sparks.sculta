@@ -1,0 +1,5 @@
+# Door slam: a burst of sparks and grit along the seam, shown for a few frames by its shot group.
+sparks = sphere(0.09, segs=6, rings=3, at=[(144.6 - 2.5 * rand(i, 1), 10 + 3.2 * (rand(i, 2) - 0.5), 0.8 + 10.5 * rand(i, 3)) for i in range(0, 70)])
+  | mat("spark", color=(1, 0.7, 0.3), emissive=(1, 0.6, 0.2), emissive_strength=25)
+grit = sphere(0.22, segs=6, rings=3, at=[(144.2 - 4 * rand(i, 4), 10 + 6 * (rand(i, 5) - 0.5), 0.5 + 11 * rand(i, 6)) for i in range(0, 50)])
+  | mat("dust", color=(0.45, 0.42, 0.38), roughness=1)

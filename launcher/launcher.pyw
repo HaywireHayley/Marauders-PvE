@@ -49,6 +49,7 @@ RAID_LENGTHS = ["default", "15", "30", "45", "60", "90", "120", "none"]  # the s
 GATE_TIMES = ["default", "instant", "5", "10", "15"]  # the space gate slider's stops; the game's own is 5 min into the raid
 WINDOW_SETTING = os.path.join(ROOT, "config", "window_mode.txt")  # read by scripts/launch-offline.ps1
 SKIP_INTRO_SETTING = os.path.join(ROOT, "config", "skip_intro.txt")  # read by scripts/mode.ps1
+FAN_INTRO_SETTING = os.path.join(ROOT, "config", "fan_intro.txt")  # "on": our fan-made intro instead of the game's video
 DX12_SETTING = os.path.join(ROOT, "config", "renderer.txt")  # read by scripts/launch-offline.ps1 (#648)
 UNLOCK_LOOKS_SETTING = os.path.join(ROOT, "config", "unlock_all_looks.txt")  # read by the Nakama stand-in at login
 MINIMIZE_SETTING = os.path.join(ROOT, "config", "minimize_while_playing.txt")  # "off": stay on screen while playing
@@ -662,6 +663,7 @@ class App(tk.Tk):
         # App-wide options: their variables live here, their boxes on the SETTINGS page (app_options).
         self.borderless_var = tk.BooleanVar(value=self.read_borderless())
         self.skip_intro_var = tk.BooleanVar(value=self.read_skip_intro())
+        self.fan_intro_var = tk.BooleanVar(value=self.read_fan_intro())
         self.dx12_var = tk.BooleanVar(value=self.read_dx12())
         self.unlock_looks_var = tk.BooleanVar(value=self.read_unlock_looks())
         self.minimize_var = tk.BooleanVar(value=self.read_minimize())
@@ -732,6 +734,7 @@ class App(tk.Tk):
             self.toggle("Borderless fullscreen", self.borderless_var, self.toggle_borderless, left)
             self.toggle("DirectX 12 (experimental)", self.dx12_var, self.toggle_dx12, left)
         self.toggle("Skip the intro video", self.skip_intro_var, self.toggle_skip_intro, left)
+        self.toggle("Fan-made intro video", self.fan_intro_var, self.toggle_fan_intro, left)
         self.toggle("Unlock all looks and voices", self.unlock_looks_var, self.toggle_unlock_looks, left)
         self.toggle("Minimize while playing", self.minimize_var, self.toggle_minimize, right)
         self.toggle("Check for new builds", self.update_check_var, self.toggle_update_check, right)
@@ -1870,6 +1873,13 @@ class App(tk.Tk):
         except OSError:
             return False
 
+    def read_fan_intro(self):  # off unless chosen: the game's own startup video is the default
+        try:
+            with open(FAN_INTRO_SETTING, encoding="utf-8") as f:
+                return f.read().strip() == "on"
+        except OSError:
+            return False
+
     def read_unlock_looks(self):
         try:
             with open(UNLOCK_LOOKS_SETTING, encoding="utf-8") as f:
@@ -2046,6 +2056,10 @@ class App(tk.Tk):
     def toggle_skip_intro(self):
         # takes effect at the next Play (scripts/mode.ps1 offline swaps the startup video)
         self.write_setting(SKIP_INTRO_SETTING, "on\n" if self.skip_intro_var.get() else "off\n")
+
+    def toggle_fan_intro(self):
+        # takes effect at the next Play; Skip the intro video wins when both are on
+        self.write_setting(FAN_INTRO_SETTING, "on\n" if self.fan_intro_var.get() else "off\n")
 
     def toggle_dx12(self):
         # takes effect at the next Play: launch-offline.ps1 starts the game with -dx12 (#648). The game ships UE's
