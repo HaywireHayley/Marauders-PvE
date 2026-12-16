@@ -1,7 +1,7 @@
 """Build the fan intro end to end: Sculta models -> TextureCraft paint -> Sculta shots -> LoopCraft score -> MP4.
 
 python tools/intro/build.py [--preview] [--work DIR]
-Output: assets/intro/LoadingScreen.mp4 (1280x720, 30 fps, H.264 + AAC, 28 s), which mode.ps1 / pvemode.py copy over
+Output: assets/intro/LoadingScreen.mp4 (1280x720, 30 fps, H.264 + AAC, 20 s), which mode.ps1 / pvemode.py copy over
 the game's startup video in offline mode. Everything in it is made here: no game files are read.
 --preview renders four stills to <work>/frames instead of the full video.
 """
@@ -17,9 +17,13 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 SCULTA = r"E:\devtools\sculta\target\release\sculta.exe"
 LOGO = os.path.join(ROOT, "assets", "menu", "logo.png")
 OUT = os.path.join(ROOT, "assets", "intro", "LoadingScreen.mp4")
-SECS = 28
+SECS = 20
 END = SECS * 30
-LOGO_AT = 25.6  # the doors slam at 24.6 s (frame 738); a second of silence, then the logo
+SLAM = 16.0  # the doors slam at frame 480, seen wide
+LOGO_AT = 17.5  # 1.5 s of hum on the shut doors first, then the logo
+CARD_AT = 19.0  # the fan disclaimer, on black, last
+# Motion blur: these frames render again with a long shutter (the rest keep shots.json's 0.35).
+BLUR = {"shutter": 1.0, "frames": ["205..220", "450..486"]}  # the near miss; the slam
 COLD = 90
 IGNITE_MS = 1670  # the cold open is silent; the music hits on the engine ignition (frame 50)
 # alkakrab - Indie Game Trailer Music Pack, "Hybrid 3" (credited in CREDITS.md); --music FILE overrides it.
@@ -27,10 +31,10 @@ MUSIC = r"D:\GodotLibrary\Audio\Music\Indie Game Trailer Music Pack\Indie Game T
 MUSIC_START = "12"
 LIB = r"D:\GodotLibrary\Audio\SFX"
 # Sound effects at times in seconds (credited in CREDITS.md): radio as the scan finds the ship and clears it, the slam.
-SFX = [(r"free_radio_sounds_audio\static-burst-short.wav", 14.6, 0.8), (r"free_radio_sounds_audio\squelch-open.wav", 18.8, 0.8),
-       (r"400 Sounds Pack\Machines\industrial_door_close.ogg", 23.9, 1.0), (r"400 Sounds Pack\Materials\metal_clang.ogg", 24.6, 0.9)]
-MUSIC_OUT = 24.6  # the music is gone by the slam
-SLAM = 24.6  # its quiet opening is skipped
+SFX = [(r"free_radio_sounds_audio\static-burst-short.wav", 10.8, 0.8), (r"free_radio_sounds_audio\squelch-open.wav", 12.9, 0.8),
+       (r"400 Sounds Pack\Machines\industrial_door_close.ogg", 15.3, 1.0), (r"400 Sounds Pack\Materials\metal_clang.ogg", SLAM, 0.9),
+       (r"Echoes - Audio Super Kit v2.1\Audio\# Bonus Content\Pure Horror\One-shots\drone_ph_1.ogg", SLAM + 0.1, 0.35)]  # the hum
+MUSIC_OUT = SLAM  # the music is gone by the slam
 
 
 def run(*cmd, timeout=None):
@@ -85,10 +89,14 @@ def main():
         out = os.path.join(frames, "f_%04d.png")
         if preview:
             run(SCULTA, "shot", cold_path, "-o", out, "--frames", "30,58,80")
-            run(SCULTA, "shot", shot_path, "-o", out, "--frames", "150,450,560,700,745,800")
+            run(SCULTA, "shot", shot_path, "-o", out, "--frames", "120,300,340,400,440,470,500,560")
             return
         run(SCULTA, "shot", cold_path, "-o", out, "--frames", f"1..{COLD}")
         run(SCULTA, "shot", shot_path, "-o", out, "--frames", f"{COLD + 1}..{END}")
+        blur_path = os.path.join(work, "shots_blur.json")
+        json.dump(dict(shot, shutter=BLUR["shutter"]), open(blur_path, "w"))
+        for fr in BLUR["frames"]:  # overwrite those frames with the blurred render
+            run(SCULTA, "shot", blur_path, "-o", out, "--frames", fr)
     # --music FILE [--music-start S] uses a licensed track (credited in CREDITS.md) instead of the LoopCraft score.
     music = sys.argv[sys.argv.index("--music") + 1] if "--music" in sys.argv else MUSIC
     if "--score" in sys.argv:  # the old LoopCraft score instead
@@ -100,18 +108,19 @@ def main():
             os.path.join(work, "music", "intro_music.wav"))
     else:
         run(sys.executable, os.path.join(HERE, "score.py"), os.path.join(work, "music"))
-    # Titles: a fan-made card up front, the mod's logo over the docking shot, fades in and out.
+    # Titles: the mod's logo over the shut doors after the hum, then the fan-made card on black.
     font = "C\\:/Windows/Fonts/segoeui.ttf"
     card = (f"drawtext=fontfile='{font}':text='A fan-made intro for Marauders Offline':fontcolor=white@0.85:fontsize=30:"
-            "x=(w-tw)/2:y=h*0.78:enable='between(t,0.6,4.6)':alpha='min(1,(t-0.6))*min(1,(4.6-t))',"
+            f"x=(w-tw)/2:y=h*0.45:enable='gte(t,{CARD_AT})':alpha='min(1,(t-{CARD_AT})/0.3)',"
             f"drawtext=fontfile='{font}':text='Not affiliated with Small Impact Games or Team17':fontcolor=white@0.6:"
-            "fontsize=20:x=(w-tw)/2:y=h*0.78+42:enable='between(t,1.2,4.6)':alpha='min(1,(t-1.2))*min(1,(4.6-t))'")
+            f"fontsize=20:x=(w-tw)/2:y=h*0.45+42:enable='gte(t,{CARD_AT})':alpha='min(1,(t-{CARD_AT})/0.3)'")
     # Film finish: a soft vignette and fine moving grain; after the slam the frame sinks toward black under the logo.
-    vf = (f"[0:v]vignette=PI/5,noise=alls=5:allf=t,{card},fade=t=in:st=0:d=1.2[raw];"
-          f"color=black:s=1280x720:r=30:d={SECS},format=rgba,colorchannelmixer=aa=0.85,fade=t=in:st={SLAM}:d=1.0:alpha=1[dim];"
-          f"[raw][dim]overlay=shortest=1,fade=t=out:st={SECS - 1.0}:d=1.0[bg];"
-          f"[1:v]scale=480:-1,format=rgba,fade=t=in:st={LOGO_AT}:d=0.6:alpha=1[logo];"
-          f"[bg][logo]overlay=(W-w)/2:H*0.12:enable='gte(t,{LOGO_AT})'[v];"
+    # The wide slam holds undimmed through the hum; the frame sinks under the logo, then goes black for the card.
+    vf = (f"[0:v]vignette=PI/5,noise=alls=5:allf=t,fade=t=in:st=0:d=1.2[raw];"
+          f"color=black:s=1280x720:r=30:d={SECS},format=rgba,colorchannelmixer=aa=0.7,fade=t=in:st={LOGO_AT}:d=0.6:alpha=1[dim];"
+          f"[raw][dim]overlay=shortest=1[bg];"
+          f"[1:v]scale=480:-1,format=rgba,fade=t=in:st={LOGO_AT}:d=0.5:alpha=1[logo];"
+          f"[bg][logo]overlay=(W-w)/2:H*0.12:enable='gte(t,{LOGO_AT})',fade=t=out:st={CARD_AT - 0.4}:d=0.4,{card}[v];"
           f"[2:a]atrim=0:{SECS},adelay={IGNITE_MS}:all=1,afade=t=in:st={IGNITE_MS / 1000}:d=0.15,afade=t=out:st={MUSIC_OUT - 1.4}:d=1.4,apad[mus];"
           + "".join(f"[{3 + i}:a]aresample=48000,aformat=channel_layouts=stereo,volume={v},adelay={int(t * 1000)}:all=1,apad[s{i}];"
                     for i, (_, t, v) in enumerate(SFX))
