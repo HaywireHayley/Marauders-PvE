@@ -2,6 +2,26 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 16 Dec 2026, build 66 (`public-test-20261216.66`)
+
+A fan-made startup video, if you want it. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one
+for you, keeping your saves.
+
+### Changes
+
+- **Fan-made intro video (PR #699):** a new launcher box, **Fan-made intro video**, off by default. With it on, offline
+  mode plays a 28 s intro of our own instead of the game's video: a salvage tug fires up in the dark, threads an asteroid
+  field, and is scanned and let into a pirate outpost before its skull-painted bay doors slam shut. Everything in it was
+  made for the mod (models in Sculta, rendered with Sculta); the music is alkakrab's *Hybrid 3* and the sounds are from
+  Chequered Ink and Outta This World Audio, all credited in CREDITS.md. **Skip the intro video** still wins when both
+  are on. The video downloads as its own small part, only when it changes.
+- **VR (experimental, #696, PRs #697 and #698):** docs/vr/ has a UEVR profile for the game, with the held weapon on the
+  right controller and the first-person arms and mask hidden. It's documentation and a profile only, so nothing in the
+  mod changes.
+
+Tested in game: the fan intro played through to the title menu in offline mode, and offline mode put the game's own video back
+with the box off (both mode scripts checked). Not tested in game: the VR profile in a headset.
+
 ## Public test, 11 Dec 2026, build 65 (`public-test-20261211.65`)
 
 The downed Capital Ship when you want it. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one
