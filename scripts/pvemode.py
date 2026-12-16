@@ -239,7 +239,11 @@ class Folder:
             if os.path.isdir(scripts):
                 with open(os.path.join(scripts, "pveproject.lua"), "w", encoding="utf-8", newline="\n") as f:
                     f.write(f'return "{root}"\n')
-        ours_intro = os.path.join(ROOT, "assets", "intro", "LoadingScreen.mp4")
+        # The startup video: the game's own unless the launcher's Fan-made intro box (config/fan_intro.txt) is on;
+        # Skip the intro video (config/skip_intro.txt) wins with a 1 s black clip.
+        ours_intro = self.intro_backup
+        if setting(os.path.join(ROOT, "config", "fan_intro.txt")) == "on":
+            ours_intro = os.path.join(ROOT, "assets", "intro", "LoadingScreen.mp4")
         skip = os.path.join(ROOT, "assets", "loading", "skip_intro.mp4")
         if setting(os.path.join(ROOT, "config", "skip_intro.txt")) == "on" and os.path.exists(skip):
             ours_intro = skip
