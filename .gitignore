@@ -12,8 +12,9 @@ tools/offline-audit/data/
 # edited game meshes / game assets (rebuild with tools/female/make_female.py)
 assets/female/pak/
 assets/female/src/
-# the loading video contains a song: this install only
-assets/intro/
+# the fan intro is built by tools/intro/build.py and ships (licensed music, credited); its scratch output does not
+assets/intro/*
+!assets/intro/LoadingScreen.mp4
 # trailer and cinematic camera tooling: local only, not part of the mod
 trailer/
 

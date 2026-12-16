@@ -1,0 +1,3 @@
+# Intro extras that render_shots.py adds in Blender: a gas giant (dust is in dust.sculta).
+planet = sphere(260, segs=96, rings=48, at=(620, 380, -60)) | smooth(60)
+  | mat("planet", color=(0.55, 0.38, 0.24), roughness=0.9)

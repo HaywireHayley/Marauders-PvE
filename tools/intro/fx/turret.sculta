@@ -1,0 +1,5 @@
+# A station gun turret built round its pivot, barrels along -X, so a group can aim it. About 5 m across.
+base = cyl(2.8, 2.4, segs=28, at=(0, 0, -1.2)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+head = box(4.4, 4.0, 2.4, at=(0, 0, 1.0)) | bevel(top_rim, 0.5, segs=2) | mat("gunmetal", color=(0.22, 0.22, 0.24), metallic=0.9, roughness=0.35)
+barrels = cyl(0.36, 9, axis=x, at=[(-6.4, 0.9, 1.0), (-6.4, -0.9, 1.0)]) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+muzzle = cyl(0.24, 0.1, axis=x, at=[(-10.92, 0.9, 1.0), (-10.92, -0.9, 1.0)]) | mat("navlight", color=(1, 0.2, 0.15), emissive=(1, 0.25, 0.1), emissive_strength=6)

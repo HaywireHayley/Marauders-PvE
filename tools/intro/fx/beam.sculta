@@ -1,0 +1,5 @@
+# Searchlight: a lamp housing and a soft translucent beam along -X from the pivot, 120 m long.
+lamp = cyl(0.9, 1.2, segs=20, axis=x, at=(0.3, 0, 0)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+lens = cyl(0.75, 0.1, segs=20, axis=x, at=(-0.35, 0, 0)) | mat("lamp", color=(1, 0.95, 0.85), emissive=(1, 0.95, 0.85), emissive_strength=20)
+beam = revolve([(0, 0), (0.7, 0), (9.0, 120), (0, 120)], segs=32) | rot(0, -90, 0) | move(-0.4, 0, 0)
+  | mat("beam", color=(0, 0, 0), emissive=(1, 0.92, 0.75), emissive_strength=1.5, double_sided=true)

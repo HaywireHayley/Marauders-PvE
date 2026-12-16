@@ -1,0 +1,63 @@
+# Fan intro: a pirate outpost dug into an asteroid, patched together from salvage. Our own design.
+# Centre at (150, 10, 6); the docking bay mouth faces -X, toward the incoming ship.
+_c = (150, 10, 6)
+
+# The host rock, carved out where the bay goes.
+host = icosphere(30, subdiv=5) | scale(1.0, 1.3, 0.8) | deform("noise", amount=6.0, scale=0.035, octaves=3, seed=11) | deform("noise", amount=2.0, scale=0.12, octaves=4, seed=12) | deform("noise", amount=0.6, scale=0.45, octaves=2, seed=13) | smooth(60) | move(172, 10, 4)
+  | cut(box(40, 18, 12, at=(140, 10, 6)))
+  | mat("station_rock", color=(0.30, 0.27, 0.24), roughness=0.95)
+
+# Docking bay: a framed mouth with a lit interior and landing pad.
+bay_frame = box(4, 22, 16, at=(143, 10, 6)) | cut(box(6, 17, 11, at=(143, 10, 6))) | bevel(outer_rim, 0.4)
+  | unwrap(angle=50) | mat("hull_plate", color=(0.55, 0.52, 0.46), metallic=0.7, roughness=0.6)
+bay_floor = box(26, 16, 1, at=(154, 10, 0.8)) | unwrap(angle=50)
+  | mat("engine", color=(0.30, 0.30, 0.32), metallic=0.85, roughness=0.4)
+_hb = [box(4.2, 1.2, 0.4, at=(143, 10 + y, 0.7)) for y in [-7.5, -2.5, 2.5, 7.5]]
+hazard_bands = union(_hb) | mat("hazard", color=(0.85, 0.62, 0.10), metallic=0.3, roughness=0.6)
+
+# Bay interior: ribbed walls, ceiling pipes, cargo stacked at the back and a parked skiff, so it reads as a working hangar.
+_ribs = [box(0.5, 0.6, 10.4, at=(x, y, 6.4)) for x in [147, 151, 155, 159, 163] for y in [1.9, 18.1]] + [box(0.6, 16.6, 0.5, at=(x, 10, 11.4)) for x in [147, 151, 155, 159, 163]]
+bay_ribs = union(_ribs) | unwrap(angle=50) | mat("engine", color=(0.30, 0.30, 0.32), metallic=0.85, roughness=0.4)
+_bp = [tube([(144, y, 10.6), (165, y, 10.6)], r=0.22) for y in [4, 6.5, 13.5, 16]] + [tube([(146, 2.3, 2), (146, 2.3, 9), (165, 2.3, 9)], r=0.15)]
+bay_pipes = union(_bp) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+_cg = [box(2.4, 2.4, 2.2, at=(163.5, 3.6, 2.4)), box(2.4, 2.4, 2.2, at=(163.5, 6.2, 2.4)), box(2.4, 2.4, 2.2, at=(163.5, 4.9, 4.6)) | rot(0, 0, 0), box(2.0, 3.0, 1.8, at=(160.5, 16.2, 2.2))]
+cargo_stack = union(_cg) | bevel(vertical, 0.08) | unwrap(angle=50) | mat("hazard", color=(0.85, 0.62, 0.10), metallic=0.3, roughness=0.6)
+_sk = box(5, 2.6, 1.6, at=(156, 15.6, 2.2)) | bevel(vertical, 0.5) | add(box(2.2, 5.4, 0.2, at=(155.2, 15.6, 2.3)))
+parked_skiff = _sk | unwrap(angle=50) | mat("hull_rust", color=(0.42, 0.30, 0.22), metallic=0.6, roughness=0.75)
+bay_lamps = box(0.8, 0.5, 0.2, at=[(x, y, 11.0) for x in [149, 157, 165] for y in [5, 15]])
+  | mat("bay_light", color=(1.0, 0.75, 0.45), emissive=(1.0, 0.7, 0.4), emissive_strength=6)
+
+# Habitat modules bolted onto the rock at odd angles: cylinders and boxes of different ages.
+_mods = [cyl(4.5, 16, axis=y, at=(156, 28, 12)), cyl(3.5, 12, axis=z, at=(153, -8, 20)),
+           box(10, 8, 7, at=(149, -20, 0)) | bevel(vertical, 0.6), box(8, 12, 6, at=(156, 27, -9)),
+           cyl(3, 10, axis=x, at=(156, 4, 22))]
+modules = union(_mods) | unwrap(angle=50) | mat("hull_rust", color=(0.42, 0.30, 0.22), metallic=0.6, roughness=0.75)
+windows = box(0.4, 0.8, 0.6, at=[(144.0, -20 + y, 1.5) for y in [-2.5, -1, 0.5, 2]] + [(149.8, 28 + y, 12) for y in [-5, -3, -1, 1, 3]])
+  | mat("bay_light", color=(1.0, 0.75, 0.45), emissive=(1.0, 0.7, 0.4), emissive_strength=3)
+
+# Scaffolding and a salvage crane reaching out over the bay mouth.
+_sa = [tube([(140, y, -4), (140, y, 20)], r=0.25) for y in [-3, 23, 29]]
+_sb = [tube([(140, 23, z), (140, 29, z)], r=0.2) for z in [-2, 4, 10, 16, 20]] + [tube([(140, -3, 19), (140, 23, 19)], r=0.2)]
+scaffold = union(_sa + _sb) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+crane = tube([(152, 22, 18), (140, 24, 27), (126, 18, 26)], r=0.6) | add(tube([(126, 18, 26), (126, 18, 19)], r=0.08))
+  | add(box(1.5, 1.5, 1.2, at=(126, 18, 18.5)))
+  | mat("hazard", color=(0.85, 0.62, 0.10), metallic=0.3, roughness=0.6)
+
+# Trophies: half a wrecked ship hanging off the rock. The turrets, searchlight and bay strips are in fx/ so they can move.
+wreck = loft([(0, [(-2,-1.5),(2,-1.5),(2.4,1),(-2.4,1)]), (9, [(-1.2,-1),(1.2,-1),(1.4,0.8),(-1.4,0.8)])])
+  | cut(box(4, 6, 6, at=(0, 0, 9)) | rot(0, 30, 0)) | rot(0, 70, 30) | move(146, -24, 12) | unwrap(angle=50)
+  | mat("engine", color=(0.30, 0.30, 0.32), metallic=0.85, roughness=0.4)
+
+# More trophies: two more wrecked hull sections lashed to the rock.
+wreck2 = loft([(0, [(-1.6,-1.2),(1.6,-1.2),(1.9,0.9),(-1.9,0.9)]), (7, [(-1,-0.8),(1,-0.8),(1.1,0.6),(-1.1,0.6)])])
+  | cut(box(4, 5, 5, at=(0, 0, 7)) | rot(0, -25, 0)) | rot(20, 110, -40) | move(160, 34, -4) | unwrap(angle=50)
+  | mat("hull_rust", color=(0.42, 0.30, 0.22), metallic=0.6, roughness=0.75)
+wreck3 = loft([(0, [(-1.2,-1),(1.2,-1),(1.5,0.8),(-1.5,0.8)]), (6, [(-0.8,-0.7),(0.8,-0.7),(0.9,0.5),(-0.9,0.5)])])
+  | cut(box(3, 4, 4, at=(0, 0, 6)) | rot(0, 35, 0)) | rot(-30, 60, 80) | move(150, -12, 26) | unwrap(angle=50)
+  | mat("engine", color=(0.30, 0.30, 0.32), metallic=0.85, roughness=0.4)
+
+# Antenna mast with a beacon, and a tattered banner on a pole (no logo: plain black with a red stripe).
+mast = cyl(0.3, 22, at=(165, 14, 33)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+beacon = sphere(0.8, at=(165, 14, 44.5)) | mat("navlight", color=(1, 0.2, 0.15), emissive=(1, 0.2, 0.1), emissive_strength=8)
+banner = sheet([[(165, 14.3, 42), (165, 20, 41.2), (165, 24, 42)], [(165, 14.3, 38), (165, 20.5, 37.6), (165, 23, 38.6)]], t=0.05)
+  | mat("banner", color=(0.06, 0.05, 0.05), roughness=0.9, double_sided=true)

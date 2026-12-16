@@ -1,0 +1,2 @@
+# The bay's back wall glow, the last light to come on.
+bay_glow = box(0.4, 16, 10.5, at=(166, 10, 6.5)) | mat("bay_light", color=(1.0, 0.75, 0.45), emissive=(1.0, 0.7, 0.4), emissive_strength=3)

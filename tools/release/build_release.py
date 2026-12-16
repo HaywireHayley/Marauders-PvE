@@ -84,8 +84,8 @@ TREES = [  # (from, to, skip): whole folders, minus names matching skip
     # UE4SS's own mods, minus the dumpers and profilers (off in mods.txt anyway).
     ("tools/ue4ss/Mods", "tools/ue4ss/Mods", r"^(ActorDumperMod|LineTraceMod|SplitScreenMod|jsbLuaProfilerMod|jsbProfiler)$"),
     # The art, minus the female outfits' sources and stills nothing loads.
-    # (not intro/: the re-cut startup video has a song in it, this install only, as .gitignore says)
-    ("assets", "assets", r"^src$|^intro$|^ingame_sample\.png$|^list\.txt$|^hangar_vanquisher\.png$|^splash_check\.png$"
+    # (intro/ ships: the fan intro from tools/intro, all our own art, licensed music credited in CREDITS.md)
+    ("assets", "assets", r"^src$|^ingame_sample\.png$|^list\.txt$|^hangar_vanquisher\.png$|^splash_check\.png$"
                r"|^ahtu-.*\.png$|\.floors$"),  # (Ahtu's full-size sources and the plan scans' floor dumps: tools input only)
     # Cover points the bots recorded on each map (cover.lua reads and appends to these), so players start with them.
     ("cover", "cover", r"^$"),
@@ -301,7 +301,8 @@ PART_MAX = 9_000_000  # bytes of compressed data per zip (uploads over ~10 MB we
 # The dependencies: big and seldom changed, so the updater downloads them only when deps.json says they did.
 DEPS_FILE = "deps.json"
 DEPS = (("ue4ss", lambda rel: rel == "tools/ue4ss/UE4SS.dll"),
-        ("female", lambda rel: rel.startswith("assets/female/")))
+        ("female", lambda rel: rel.startswith("assets/female/")),
+        ("intro", lambda rel: rel.startswith("assets/intro/")))  # the fan intro video: kept under PART_MAX by tools/intro
 
 
 def write_zip(path, rels):

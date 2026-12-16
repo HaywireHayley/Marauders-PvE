@@ -1,0 +1,3 @@
+# Bay runway strips, section 2 from the mouth; its group brings it in when the bay lights come on in turn.
+strips = box(5.5, 0.35, 0.25, at=[(150 + 2.75, 2.4, 1.45), (150 + 2.75, 17.6, 1.45), (150 + 2.75, 2.2, 11.0), (150 + 2.75, 17.8, 11.0)])
+  | mat("bay_strip", color=(1.0, 0.6, 0.25), emissive=(1.0, 0.55, 0.2), emissive_strength=12)

@@ -1,0 +1,130 @@
+"""Build the fan intro end to end: Sculta models -> TextureCraft paint -> Sculta shots -> LoopCraft score -> MP4.
+
+python tools/intro/build.py [--preview] [--work DIR]
+Output: assets/intro/LoadingScreen.mp4 (1280x720, 30 fps, H.264 + AAC, 28 s), which mode.ps1 / pvemode.py copy over
+the game's startup video in offline mode. Everything in it is made here: no game files are read.
+--preview renders four stills to <work>/frames instead of the full video.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SCULTA = r"E:\devtools\sculta\target\release\sculta.exe"
+LOGO = os.path.join(ROOT, "assets", "menu", "logo.png")
+OUT = os.path.join(ROOT, "assets", "intro", "LoadingScreen.mp4")
+SECS = 28
+END = SECS * 30
+LOGO_AT = 25.6  # the doors slam at 24.6 s (frame 738); a second of silence, then the logo
+COLD = 90
+IGNITE_MS = 1670  # the cold open is silent; the music hits on the engine ignition (frame 50)
+# alkakrab - Indie Game Trailer Music Pack, "Hybrid 3" (credited in CREDITS.md); --music FILE overrides it.
+MUSIC = r"D:\GodotLibrary\Audio\Music\Indie Game Trailer Music Pack\Indie Game Trailer Music Pack\ogg\Hybrid 3 (Full).ogg"
+MUSIC_START = "12"
+LIB = r"D:\GodotLibrary\Audio\SFX"
+# Sound effects at times in seconds (credited in CREDITS.md): radio as the scan finds the ship and clears it, the slam.
+SFX = [(r"free_radio_sounds_audio\static-burst-short.wav", 14.6, 0.8), (r"free_radio_sounds_audio\squelch-open.wav", 18.8, 0.8),
+       (r"400 Sounds Pack\Machines\industrial_door_close.ogg", 23.9, 1.0), (r"400 Sounds Pack\Materials\metal_clang.ogg", 24.6, 0.9)]
+MUSIC_OUT = 24.6  # the music is gone by the slam
+SLAM = 24.6  # its quiet opening is skipped
+
+
+def run(*cmd, timeout=None):
+    print(">", " ".join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)), flush=True)
+    subprocess.run(cmd, check=True, timeout=timeout)
+
+
+def make_rocks(work):
+    """One centred model per tumbling asteroid (rocks.json), so each can spin in its own shot group."""
+    out = os.path.join(work, "rocks")
+    os.makedirs(out, exist_ok=True)
+    proto = open(os.path.join(HERE, "rock_proto.sculta")).read()
+    for r in json.load(open(os.path.join(HERE, "rocks.json")))["rocks"]:
+        src = os.path.join(out, r["name"] + ".sculta")
+        with open(src, "w") as f:
+            f.write(proto + "%s = _rock%d | scale(%s, %s, %s)\n" % (r["name"], r["proto"], *r["scale"]))
+        subprocess.run([SCULTA, "eval", "--strict", "--scene", "--out", src[:-7] + ".glb", src], check=True,
+                       stdout=subprocess.DEVNULL)
+
+
+def main():
+    preview = "--preview" in sys.argv
+    work = sys.argv[sys.argv.index("--work") + 1] if "--work" in sys.argv else os.path.join(tempfile.gettempdir(), "mpve_intro")
+    os.makedirs(work, exist_ok=True)
+    frames = os.path.join(work, "frames")
+    if "--mux-only" not in sys.argv:  # --mux-only: reuse the rendered frames, redo music and encode
+        for name in ("ship", "station", "extras", "plumes", "dust"):
+            run(SCULTA, "eval", "--strict", "--scene", "--out", os.path.join(work, f"{name}.glb"), os.path.join(HERE, f"{name}.sculta"))
+        for f in sorted(os.listdir(os.path.join(HERE, "fx"))):  # turrets, searchlight, bay strips, flash, blink
+            os.makedirs(os.path.join(work, "fx"), exist_ok=True)
+            run(SCULTA, "eval", "--strict", "--scene", "--out", os.path.join(work, "fx", f[:-7] + ".glb"), os.path.join(HERE, "fx", f))
+        make_rocks(work)
+        for name, tex in (("ship", "tex"), ("station", "tex_station")):
+            shutil.rmtree(os.path.join(work, tex), ignore_errors=True)
+            try:  # TextureCraft's GPU bake hung; texture.py casts rays on the CPU. Flat materials if it stalls.
+                run(sys.executable, os.path.join(HERE, "texture.py"), os.path.join(work, f"{name}.glb"), os.path.join(work, tex),
+                    timeout=600)
+            except subprocess.TimeoutExpired:
+                print("texture.py timed out on", name, flush=True)
+        frames = os.path.join(work, "frames")
+        shutil.rmtree(frames, ignore_errors=True)
+        os.makedirs(frames)
+        shot = json.load(open(os.path.join(HERE, "shots.json")))
+        shot["root"] = work
+        shot_path = os.path.join(work, "shots.json")
+        json.dump(shot, open(shot_path, "w"))
+        # The cold open (frames 1-COLD) is a dark pass: no sun or fill, so only the engine and its ignition light it.
+        cold = dict(shot, lights=[L for L in shot["lights"] if L.get("type") == "point"],
+                    world=dict(shot["world"], ambient=[0.002, 0.002, 0.003]))
+        cold_path = os.path.join(work, "shots_cold.json")
+        json.dump(cold, open(cold_path, "w"))
+        out = os.path.join(frames, "f_%04d.png")
+        if preview:
+            run(SCULTA, "shot", cold_path, "-o", out, "--frames", "30,58,80")
+            run(SCULTA, "shot", shot_path, "-o", out, "--frames", "150,450,560,700,745,800")
+            return
+        run(SCULTA, "shot", cold_path, "-o", out, "--frames", f"1..{COLD}")
+        run(SCULTA, "shot", shot_path, "-o", out, "--frames", f"{COLD + 1}..{END}")
+    # --music FILE [--music-start S] uses a licensed track (credited in CREDITS.md) instead of the LoopCraft score.
+    music = sys.argv[sys.argv.index("--music") + 1] if "--music" in sys.argv else MUSIC
+    if "--score" in sys.argv:  # the old LoopCraft score instead
+        music = None
+    start = sys.argv[sys.argv.index("--music-start") + 1] if "--music-start" in sys.argv else MUSIC_START
+    if music:
+        os.makedirs(os.path.join(work, "music"), exist_ok=True)
+        run("ffmpeg", "-v", "error", "-y", "-ss", start, "-i", music, "-t", str(SECS + 1), "-ar", "48000", "-ac", "2",
+            os.path.join(work, "music", "intro_music.wav"))
+    else:
+        run(sys.executable, os.path.join(HERE, "score.py"), os.path.join(work, "music"))
+    # Titles: a fan-made card up front, the mod's logo over the docking shot, fades in and out.
+    font = "C\\:/Windows/Fonts/segoeui.ttf"
+    card = (f"drawtext=fontfile='{font}':text='A fan-made intro for Marauders Offline':fontcolor=white@0.85:fontsize=30:"
+            "x=(w-tw)/2:y=h*0.78:enable='between(t,0.6,4.6)':alpha='min(1,(t-0.6))*min(1,(4.6-t))',"
+            f"drawtext=fontfile='{font}':text='Not affiliated with Small Impact Games or Team17':fontcolor=white@0.6:"
+            "fontsize=20:x=(w-tw)/2:y=h*0.78+42:enable='between(t,1.2,4.6)':alpha='min(1,(t-1.2))*min(1,(4.6-t))'")
+    # Film finish: a soft vignette and fine moving grain; after the slam the frame sinks toward black under the logo.
+    vf = (f"[0:v]vignette=PI/5,noise=alls=5:allf=t,{card},fade=t=in:st=0:d=1.2[raw];"
+          f"color=black:s=1280x720:r=30:d={SECS},format=rgba,colorchannelmixer=aa=0.85,fade=t=in:st={SLAM}:d=1.0:alpha=1[dim];"
+          f"[raw][dim]overlay=shortest=1,fade=t=out:st={SECS - 1.0}:d=1.0[bg];"
+          f"[1:v]scale=480:-1,format=rgba,fade=t=in:st={LOGO_AT}:d=0.6:alpha=1[logo];"
+          f"[bg][logo]overlay=(W-w)/2:H*0.12:enable='gte(t,{LOGO_AT})'[v];"
+          f"[2:a]atrim=0:{SECS},adelay={IGNITE_MS}:all=1,afade=t=in:st={IGNITE_MS / 1000}:d=0.15,afade=t=out:st={MUSIC_OUT - 1.4}:d=1.4,apad[mus];"
+          + "".join(f"[{3 + i}:a]aresample=48000,aformat=channel_layouts=stereo,volume={v},adelay={int(t * 1000)}:all=1,apad[s{i}];"
+                    for i, (_, t, v) in enumerate(SFX))
+          + "[mus]" + "".join(f"[s{i}]" for i in range(len(SFX))) + f"amix=inputs={len(SFX) + 1}:normalize=0:duration=first,atrim=0:{SECS}[a]")
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    run("ffmpeg", "-v", "error", "-y", "-framerate", "30", "-i", os.path.join(frames, "f_%04d.png"),
+        "-loop", "1", "-framerate", "30", "-i", LOGO, "-i", os.path.join(work, "music", "intro_music.wav"),
+        *[x for f, _, _ in SFX for x in ("-i", os.path.join(LIB, f))],
+        "-filter_complex", vf, "-map", "[v]", "-map", "[a]", "-t", str(SECS),
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-maxrate", "2200k", "-bufsize", "4400k", "-preset", "slow", "-profile:v", "high",  # maxrate: under 9 MB, one release piece
+        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", OUT)
+    print("wrote", OUT)
+
+
+if __name__ == "__main__":
+    main()

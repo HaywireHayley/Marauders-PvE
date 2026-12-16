@@ -1,0 +1,7 @@
+# Engine plumes: emissive cones behind the tug's main drum and its two top thrusters, faded by the shot file.
+plume_0 = revolve([(0, 0), (1.5, 0), (0.1, 9), (0, 9)], segs=32) | rot(0, -90, 0) | move(-7.05, 0, -0.1)
+  | mat("plume", color=(0, 0, 0), emissive=(1.0, 0.55, 0.22), emissive_strength=3, double_sided=true)
+plume_1 = revolve([(0, 0), (0.42, 0), (0.05, 5), (0, 5)], segs=24) | rot(0, -90, 0) | move(-6.65, 1.9, 2.1)
+  | mat("plume", color=(0, 0, 0), emissive=(1.0, 0.55, 0.22), emissive_strength=3, double_sided=true)
+plume_2 = revolve([(0, 0), (0.42, 0), (0.05, 5), (0, 5)], segs=24) | rot(0, -90, 0) | move(-6.65, -1.9, 2.1)
+  | mat("plume", color=(0, 0, 0), emissive=(1.0, 0.55, 0.22), emissive_strength=3, double_sided=true)

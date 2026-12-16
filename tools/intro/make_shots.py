@@ -1,0 +1,177 @@
+"""Write shots.json (the intro's timeline) and rocks.json (the tumbling asteroids) from the settings below.
+
+python make_shots.py   -- run after changing the timeline; build.py reads both files.
+Timeline (30 fps, END frames): 1-90 cold open (dark pass, ignition at IGNITE), 91-180 asteroid field,
+181-360 fly-past, 361-540 chase, 541-END the pirate welcome, docking and the bay doors shutting.
+"""
+import json
+import math
+import os
+import random
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+IGNITE = 50
+SCAN = 440    # the searchlight finds the ship (about 75 m out, in the chase shot)
+GREEN = 565
+END = 840     # 28 s
+SHUT = (708, 738)  # bay doors slam behind the ship at 24.6 s; then a silent hold, a wide frame and the logo   # scan done: stop lights turn green, turrets stand down
+FAR = [0, 0, -5000]  # where hidden things wait: far enough that a point light there adds nothing
+
+
+def keys(*pairs):
+    return [[f, list(v)] for f, v in pairs]
+
+
+def ship_at(f, ship):
+    k = ship["loc"]
+    for (f0, a), (f1, b) in zip(k, k[1:]):
+        if f0 <= f <= f1:
+            t = (f - f0) / (f1 - f0)
+            return [a[i] + (b[i] - a[i]) * t for i in range(3)]
+    return k[-1][1] if f > k[-1][0] else k[0][1]
+
+
+def clamp_aim(r):
+    """Keep a turret facing out of the rock (-X): yaw within 55 degrees of it, pitch between -8 and 40."""
+    yaw = (r[2] + 180) % 360 - 180
+    yaw = max(-55, min(55, yaw)) if abs(yaw) < 90 else (max(125, yaw) if yaw > 0 else min(-125, yaw))
+    return [0, max(-8, min(40, r[1])), yaw]
+
+
+def aim(src, dst):
+    """Euler rotation (degrees) that points a -X barrel at dst: pitch about Y, then yaw about Z."""
+    d = [dst[i] - src[i] for i in range(3)]
+    yaw = math.degrees(math.atan2(d[1], d[0])) - 180
+    pitch = math.degrees(math.asin(d[2] / math.dist(src, dst)))
+    return [0, round(pitch, 2), round(yaw, 2)]
+
+
+def main():
+    d = json.load(open(os.path.join(HERE, "shots_base.json")))
+    d["frames"] = [1, END]
+    ship = d["groups"]["ship"]
+    ship["loc"] = [k for k in ship["loc"] if k[0] < 690] + [[690, [146, 10, 5]], [706, [156, 10, 4.7]], [740, [161, 10, 4.5]], [END, [162, 10, 4.5]]]
+    # Bank through the fly-past (roll is X), level out for the chase.
+    ship["rot"] = [[1, [-6, 0, 0]], [181, [4, 0, 0]], [235, [-26, 0, 0]], [300, [14, 0, 2]], [360, [-8, 0, 0]], [540, [5, 0, 0]], [690, [0, 0, 0]], [END, [0, 0, 0]]]
+    g = d["groups"]
+
+    # Cold open: the plumes wait inside the drum, then shoot out; a flash and a hot light swing in at ignition.
+    g["plumes"] = {"parent": "ship", "loc": keys((1, [9, 0, 0]), (IGNITE, [9, 0, 0]), (IGNITE + 6, [0, 0, 0]))}
+    g["flash"] = {"parent": "ship", "loc": keys((1, FAR), (IGNITE - 1, FAR), (IGNITE, [-8.5, 0, -0.1]), (IGNITE + 7, [-8.5, 0, -0.1]), (IGNITE + 8, FAR))}
+    g["flare"] = {"parent": "ship", "loc": keys((1, FAR), (IGNITE - 1, FAR), (IGNITE, [-10, 0, 0]))}
+    blink = []
+    for f in range(1, END + 1, 30):  # 8 frames on, 22 off
+        blink += [(f, [0, 0, 0]), (f + 7, [0, 0, 0]), (f + 8, FAR), (f + 29, FAR)]
+    g["blink"] = {"parent": "ship", "loc": keys(*blink)}
+
+    # Pirate welcome: turrets track the ship, a searchlight sweeps onto it, bay strips light from the mouth inward.
+    for name, pos in (("turret_a", [141, 0, 16.6]), ("turret_b", [141, 20, 16.6])):
+        rot = [(f, clamp_aim(aim(pos, ship_at(min(f + 8, END), ship)))) for f in range(361, GREEN, 15)]  # lags a little
+        rest = [0, 35, rot[-1][1][2] + (25 if name == "turret_a" else -25)]  # stand down: barrels up and aside
+        g[name] = {"loc": pos, "rot": keys((1, rot[0][1]), *rot, (GREEN + 20, rest))}
+    lamp = [143, 10, 15.2]
+    sweep = [(380, [150, 45, 0]), (415, [110, 35, -10]), (SCAN, None)]
+    beam_rot, spot = [], []
+    for f, tgt in sweep:
+        tgt = tgt or [c + o for c, o in zip(ship_at(f, ship), [0, 0, 1])]
+        beam_rot.append((f, aim(lamp, tgt)))
+        spot.append((f, [lamp[i] + (tgt[i] - lamp[i]) * 0.85 for i in range(3)]))
+    for f in range(SCAN + 15, GREEN + 1, 15):
+        tgt = [c + o for c, o in zip(ship_at(f, ship), [0, 0, 1])]
+        beam_rot.append((f, aim(lamp, tgt)))
+        spot.append((f, [lamp[i] + (tgt[i] - lamp[i]) * 0.85 for i in range(3)]))
+    beam_rot.sort(key=lambda k: k[0])
+    spot.sort(key=lambda k: k[0])
+    g["beam"] = {"loc": keys((1, FAR), (379, FAR), (380, lamp), (GREEN + 5, lamp), (GREEN + 6, FAR)), "rot": keys((1, beam_rot[0][1]), *beam_rot)}
+    g["spot"] = {"loc": keys((1, spot[0][1]), *spot, (GREEN + 5, spot[-1][1]), (GREEN + 6, FAR))}
+    g["red"] = {"loc": keys((1, [0, 0, 0]), (GREEN - 1, [0, 0, 0]), (GREEN, FAR))}
+    g["green"] = {"loc": keys((1, FAR), (GREEN - 1, FAR), (GREEN, [0, 0, 0]))}
+    a, b = SHUT  # ease shut: fast start, slow last half-metre, then a small bounce
+    for name, s in (("door_l", -1), ("door_r", 1)):
+        g[name] = {"loc": keys((1, [0, 8.6 * s, 0]), (a, [0, 8.6 * s, 0]), (a + 20, [0, 1.2 * s, 0]), (b - 4, [0, 0, 0]),
+                               (b - 1, [0, 0.25 * s, 0]), (b, [0, 0, 0]))}
+    g["sparks"] = {"loc": keys((1, FAR), (b - 1, FAR), (b, [0, 0, 0]), (b + 9, [-1.6, 0, 0]), (b + 10, FAR))}
+    g["cargo"] = {"loc": keys(*[(f, [0, 0.0, (-0.8 if (f // 60) % 2 else 0.6)]) for f in range(1, END + 1, 60)]),
+                  "rot": keys(*[(f, [(6 if (f // 75) % 2 else -6), 0, 0]) for f in range(1, END + 1, 75)])}
+    # A skiff leaves the station during the chase and the welcome: out of the bay area, off to the upper left.
+    g["drone"] = {"loc": keys((1, [150, 40, 22]), (400, [150, 40, 22]), (560, [95, 52, 34]), (700, [40, 70, 48])),
+                  "rot": [0, -12, 160]}
+    for i, f in enumerate([GREEN + 10, GREEN + 22, GREEN + 34, GREEN + 50], 1):
+        g[f"bay{i}"] = {"loc": keys((1, FAR), (f - 1, FAR), (f, [0, 0, 0]))}
+    g["bayflood"] = {"loc": keys((1, FAR), (GREEN + 49, FAR), (GREEN + 50, [0, 0, 0]))}
+
+    # Weather: dust drifts toward the camera fast enough for motion blur to streak it.
+    g["dust"] = {"loc": keys((1, [60, 10, 0]), (END, [-60, -10, 0]))}
+
+    # Tumbling asteroids: one model and group each, centred, spinning slowly about a random axis.
+    rnd = random.Random(7)
+    rocks = []
+    segs = [s for c in d["cull"] for s in c["segments"]]
+    d["cull"] = []  # the renderer culls by a part's own bounds, which are centred here, so cull by position instead
+
+    # Keep the chase calm: clear a wide corridor from the chase camera's path to the station.
+    chase = [(ship_at(f, ship), [146, 10, 7]) for f in range(361, 541, 45)]
+
+    def near_sight(p):
+        for a, b in chase:
+            ab = [b[k] - a[k] for k in range(3)]
+            t = max(0, min(1, sum((p[k] - a[k]) * ab[k] for k in range(3)) / sum(x * x for x in ab)))
+            if math.dist(p, [a[k] + ab[k] * t for k in range(3)]) < 26:
+                return True
+        for a, b in segs:
+            ab = [b[k] - a[k] for k in range(3)]
+            t = max(0, min(1, sum((p[k] - a[k]) * ab[k] for k in range(3)) / sum(x * x for x in ab)))
+            if math.dist(p, [a[k] + ab[k] * t for k in range(3)]) < 11:
+                return True
+        return False
+    while len(rocks) < 40:
+        i = len(rocks)
+        pos = [round(rnd.uniform(-40, 120), 2), round(rnd.uniform(-60, 60), 2), round(rnd.uniform(-25, 25), 2)]
+        if near_sight(pos):
+            continue
+        scl = [round(1.5 + rnd.random() * 5, 2), round(1.2 + rnd.random() * 4, 2), round(1.0 + rnd.random() * 3.5, 2)]
+        r0 = [rnd.uniform(0, 360) for _ in range(3)]
+        rate = [rnd.uniform(-0.6, 0.6) for _ in range(3)]
+        rocks.append({"name": f"rock_{i:02d}", "proto": i % 3 + 1, "scale": scl})
+        g[f"rock_{i:02d}"] = {"loc": pos, "rot": keys((1, [round(a, 2) for a in r0]),
+                                                      (END, [round(a + r * (END - 1), 2) for a, r in zip(r0, rate)]))}
+
+    # Near miss: one big rock tumbles across the fly-past camera's view, between it and the ship.
+    rocks.append({"name": "rock_near", "proto": 2, "scale": [3.2, 2.6, 2.2]})
+    g["rock_near"] = {"loc": keys((1, FAR), (243, FAR), (244, [-9, -13, 6]), (258, [7, -8, -7]), (259, FAR)),
+                      "rot": keys((244, [10, 30, 0]), (258, [70, 90, 40]))}
+    models = [m for m in d["models"] if m["glb"] not in ("field.glb", "plumes.glb")]
+    models += [{"glb": "plumes.glb", "group": "plumes"}, {"glb": "dust.glb", "group": "dust"}]
+    models += [{"glb": f"fx/{n}.glb", "group": n} for n in ("flash", "blink", "beam", "bay1", "bay2", "bay3", "bay4", "red", "green", "door_l", "door_r", "sparks", "cargo", "drone")]
+    models += [{"glb": "fx/turret.glb", "group": "turret_a"}, {"glb": "fx/turret.glb", "group": "turret_b"}]
+    models += [{"glb": f"rocks/{r['name']}.glb", "group": r["name"]} for r in rocks]
+    d["models"] = models
+
+    d["lights"] += [{"type": "point", "pos": [0, 0, 0], "group": "flare", "color": [1.0, 0.6, 0.3], "energy": 4000},
+                    {"type": "point", "pos": [0, 0, 0], "group": "spot", "color": [1.0, 0.95, 0.85], "energy": 30000}]
+    for L in d["lights"]:  # the bay floods only come on with the back wall
+        if L.get("type") == "point" and L.get("pos", [0])[0] > 140 and "group" not in L:
+            L["group"] = "bayflood"
+    d["materials"]["beam"] = {"emissive": [3.0, 2.8, 2.3], "fade": {"axis": "x", "from": [1.0, 0.5], "to": [0.0, 0.0]}}
+
+    c = d["cameras"]
+    # Dock: push in during the welcome, hold on the slam, then pull wide so the station's scale lands.
+    c[-1]["eye"] = keys((540, [92, -24, 13]), (700, [100, -20, 11]), (SHUT[1] + 12, [102, -18, 10.5]), (END, [72, -48, 26]))
+    c[-1]["target"] = keys((540, [146, 10, 7]), (SHUT[1] + 12, [146, 10, 7]), (END, [152, 10, 9]))
+    chase_cam = next(x for x in c if x.get("parent") == "ship")
+    chase_cam["eye"], chase_cam["target"] = [-30, -15, 8], [60, 7, 5]  # plume clear of the bay mouth
+    c[0]["start"] = 91
+    c[0]["eye"] = keys((91, [-10, -55, 10]), (180, [5, -48, 7]))
+    c[1]["start"] = 181
+    c[1]["eye"] = keys((181, [-5, -22, -3]), (360, [12, -20, -1]))
+    c.insert(0, {"start": 1, "lens": 32, "parent": "ship",
+                 "eye": keys((1, [-3, -11, 1.5]), (IGNITE, [-4, -12, 1.5]), (90, [-1, -30, 6])), "target": [-8, 0, 0]})
+    d["samples"] = 16  # fidelity: cleaner anti-aliasing and smoother motion blur
+    d["shadows"] = {"size": 4096, "distance": 140}
+    json.dump(d, open(os.path.join(HERE, "shots.json"), "w"), indent=1)
+    json.dump({"rocks": rocks}, open(os.path.join(HERE, "rocks.json"), "w"), indent=1)
+    print("shots.json:", len(models), "models,", len(g), "groups")
+
+
+if __name__ == "__main__":
+    main()
