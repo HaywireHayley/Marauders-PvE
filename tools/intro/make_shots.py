@@ -2,7 +2,8 @@
 
 python make_shots.py   -- run after changing the timeline; build.py reads both files.
 Timeline (30 fps, END frames): 1-90 cold open (dark pass, ignition at IGNITE), 91-180 asteroid field,
-181-360 fly-past, 361-540 chase, 541-END the pirate welcome, docking and the bay doors shutting.
+181-360 fly-past, 361-540 chase, 541-END the pirate welcome, docking and the bay doors shutting; warp() then
+trims that onto the 20 s cut (WARP), and the outpost stays hidden until the chase (REVEAL).
 """
 import json
 import math
@@ -14,8 +15,49 @@ IGNITE = 50
 SCAN = 440    # the searchlight finds the ship (about 75 m out, in the chase shot)
 GREEN = 565
 END = 840     # 28 s
-SHUT = (708, 738)  # bay doors slam behind the ship at 24.6 s; then a silent hold, a wide frame and the logo   # scan done: stop lights turn green, turrets stand down
+SHUT = (708, 738)
+REVEAL = 360  # the outpost (and its lights, doors, turrets) stays out of the scene until the chase
+WIDE = 690    # the wide cut for the slam
+# Panel 3 trim (about 20 s): the scene is keyed on the old 28 s frames above, then warped onto the cut below.
+# Old frame -> new frame: cold open and field 3 s + 2.5 s, fly-past 4 s, chase 3 s, dock 2.5 s, the slam at full speed.
+WARP = [(1, 1), (90, 90), (180, 165), (360, 285), (540, 375), (SHUT[0], 450), (SHUT[1], 480), (END, 582)]
+CUT_END = 600  # 20 s; the frames after the slam hold the wide shot under the hum, logo and disclaimer  # bay doors slam behind the ship at 24.6 s; then a silent hold, a wide frame and the logo   # scan done: stop lights turn green, turrets stand down
 FAR = [0, 0, -5000]  # where hidden things wait: far enough that a point light there adds nothing
+
+
+def wf(f):
+    for (a, x), (b, y) in zip(WARP, WARP[1:]):
+        if a <= f <= b:
+            return x + (y - x) * (f - a) / (b - a)
+    return f - END + WARP[-1][1] if f > END else f
+
+
+def warp(d):
+    """Move every key and cut from the old timeline onto the trimmed one."""
+    def wk(v):
+        if isinstance(v, list) and v and isinstance(v[0], list) and len(v[0]) == 2 and isinstance(v[0][1], list):
+            out = {}
+            for f, x in v:
+                out[round(wf(f))] = x
+            return [[f, x] for f, x in sorted(out.items())]
+        return v
+    for grp in d["groups"].values():
+        for k in ("loc", "rot"):
+            if k in grp:
+                grp[k] = wk(grp[k])
+    for c in d["cameras"]:
+        c["start"] = round(wf(c["start"]))
+        for k in ("eye", "target"):
+            if k in c:
+                c[k] = wk(c[k])
+
+
+def hide_until(grp, f):
+    """Park a group at FAR before frame f, then let it carry on from where it would have been."""
+    loc = grp.get("loc", [0, 0, 0])
+    here = ship_at(f, {"loc": loc}) if loc and isinstance(loc[0], list) else loc
+    later = [k for k in loc if k[0] > f] if loc and isinstance(loc[0], list) else []
+    grp["loc"] = [[1, FAR], [f - 1, FAR], [f, list(here)]] + later
 
 
 def keys(*pairs):
@@ -60,9 +102,9 @@ def main():
     g["flash"] = {"parent": "ship", "loc": keys((1, FAR), (IGNITE - 1, FAR), (IGNITE, [-8.5, 0, -0.1]), (IGNITE + 7, [-8.5, 0, -0.1]), (IGNITE + 8, FAR))}
     g["flare"] = {"parent": "ship", "loc": keys((1, FAR), (IGNITE - 1, FAR), (IGNITE, [-10, 0, 0]))}
     blink = []
-    for f in range(1, END + 1, 30):  # 8 frames on, 22 off
+    for f in range(1, CUT_END + 1, 30):  # 8 frames on, 22 off; laid out on the final (warped) timeline
         blink += [(f, [0, 0, 0]), (f + 7, [0, 0, 0]), (f + 8, FAR), (f + 29, FAR)]
-    g["blink"] = {"parent": "ship", "loc": keys(*blink)}
+    blink_loc = keys(*blink)
 
     # Pirate welcome: turrets track the ship, a searchlight sweeps onto it, bay strips light from the mouth inward.
     for name, pos in (("turret_a", [141, 0, 16.6]), ("turret_b", [141, 20, 16.6])):
@@ -116,7 +158,7 @@ def main():
         for a, b in chase:
             ab = [b[k] - a[k] for k in range(3)]
             t = max(0, min(1, sum((p[k] - a[k]) * ab[k] for k in range(3)) / sum(x * x for x in ab)))
-            if math.dist(p, [a[k] + ab[k] * t for k in range(3)]) < 26:
+            if math.dist(p, [a[k] + ab[k] * t for k in range(3)]) < 34:
                 return True
         for a, b in segs:
             ab = [b[k] - a[k] for k in range(3)]
@@ -124,7 +166,7 @@ def main():
             if math.dist(p, [a[k] + ab[k] * t for k in range(3)]) < 11:
                 return True
         return False
-    while len(rocks) < 40:
+    while len(rocks) < 20:  # panel 3: half the rocks, so the chase frame reads
         i = len(rocks)
         pos = [round(rnd.uniform(-40, 120), 2), round(rnd.uniform(-60, 60), 2), round(rnd.uniform(-25, 25), 2)]
         if near_sight(pos):
@@ -141,6 +183,12 @@ def main():
     g["rock_near"] = {"loc": keys((1, FAR), (243, FAR), (244, [-9, -13, 6]), (258, [7, -8, -7]), (259, FAR)),
                       "rot": keys((244, [10, 30, 0]), (258, [70, 90, 40]))}
     models = [m for m in d["models"] if m["glb"] not in ("field.glb", "plumes.glb")]
+    for m in models:  # the outpost is its own group so it can wait out of sight until the chase reveals it
+        if m["glb"] == "station.glb":
+            m["group"] = "station"
+    g["station"] = {"loc": [0, 0, 0]}
+    for name in ("station", "red", "door_l", "door_r", "cargo", "turret_a", "turret_b", "drone"):
+        hide_until(g[name], REVEAL)
     models += [{"glb": "plumes.glb", "group": "plumes"}, {"glb": "dust.glb", "group": "dust"}]
     models += [{"glb": f"fx/{n}.glb", "group": n} for n in ("flash", "blink", "beam", "bay1", "bay2", "bay3", "bay4", "red", "green", "door_l", "door_r", "sparks", "cargo", "drone")]
     models += [{"glb": "fx/turret.glb", "group": "turret_a"}, {"glb": "fx/turret.glb", "group": "turret_b"}]
@@ -156,16 +204,22 @@ def main():
 
     c = d["cameras"]
     # Dock: push in during the welcome, hold on the slam, then pull wide so the station's scale lands.
-    c[-1]["eye"] = keys((540, [92, -24, 13]), (700, [100, -20, 11]), (SHUT[1] + 12, [102, -18, 10.5]), (END, [72, -48, 26]))
-    c[-1]["target"] = keys((540, [146, 10, 7]), (SHUT[1] + 12, [146, 10, 7]), (END, [152, 10, 9]))
+    # Dock: push in through the welcome, then cut wide before the slam so the tug is small against the rock; hold there.
+    c[-1]["eye"] = keys((540, [92, -24, 13]), (WIDE, [100, -20, 11]))
+    c[-1]["target"] = [146, 10, 7]
+    c.append({"start": WIDE, "lens": 30, "eye": keys((WIDE, [52, -68, 30]), (END, [48, -72, 32])),
+              "target": keys((WIDE, [150, 10, 8.5]), (END, [152, 10, 9]))})
     chase_cam = next(x for x in c if x.get("parent") == "ship")
-    chase_cam["eye"], chase_cam["target"] = [-30, -15, 8], [60, 7, 5]  # plume clear of the bay mouth
+    chase_cam["eye"], chase_cam["target"] = [-30, -20, 12], [60, 0, 4]  # higher and wider: plume low, beam high
     c[0]["start"] = 91
     c[0]["eye"] = keys((91, [-10, -55, 10]), (180, [5, -48, 7]))
     c[1]["start"] = 181
     c[1]["eye"] = keys((181, [-5, -22, -3]), (360, [12, -20, -1]))
     c.insert(0, {"start": 1, "lens": 32, "parent": "ship",
                  "eye": keys((1, [-3, -11, 1.5]), (IGNITE, [-4, -12, 1.5]), (90, [-1, -30, 6])), "target": [-8, 0, 0]})
+    warp(d)
+    g["blink"] = {"parent": "ship", "loc": blink_loc}
+    d["frames"] = [1, CUT_END]
     d["samples"] = 16  # fidelity: cleaner anti-aliasing and smoother motion blur
     d["shadows"] = {"size": 4096, "distance": 140}
     json.dump(d, open(os.path.join(HERE, "shots.json"), "w"), indent=1)
