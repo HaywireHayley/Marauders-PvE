@@ -788,6 +788,8 @@ local function onTick(ctx)
         if not ok and not raid.impactSoundFailed then raid.impactSoundFailed = true log("impact sound cap failed: " .. tostring(err)) end
         ok, err = ppcall("recoil", Recoil.frame, ticker)
         if not ok and not raid.recoilFailed then raid.recoilFailed = true log("recoil failed: " .. tostring(err)) end
+        ok, err = ppcall("attachfix", AttachFix.frame, ticker)
+        if not ok and not raid.attachFailed then raid.attachFailed = true log("attachfix failed: " .. tostring(err)) end
         ok, err = ppcall("unstuck", Unstuck.update, ticker)
         if not ok and not raid.unstuckFailed then raid.unstuckFailed = true log("unstuck failed: " .. tostring(err)) end
         ok, err = ppcall("defuse", Defuse.update, ticker)
@@ -1128,6 +1130,8 @@ Bots.init({ CFG = CFG, log = log, valid = valid, dist = dist, dist2d = dist2d, r
     navMesh = navMesh, queryFilter = queryFilter, TREE = TREE, BOT_TEAM = BOT_TEAM, aux = Aux, rivals = Rivals,
     offLimits = PlayAreas.offLimits })
 Loadout.init({ CFG = CFG, log = log, valid = valid, lib = lib, TREE = TREE })
+AttachFix = require("attachfix") -- taking a gun part off in a raid (attachfix.lua)
+AttachFix.init({ log = log, valid = valid })
 Launch.init({ CFG = CFG, log = log, valid = valid, lib = lib, RAID_OPTS = RAID_OPTS, rivals = Rivals })
 Space.init({ CFG = CFG, log = log, valid = valid, lib = lib, dist = dist, aux = Aux, rivals = Rivals, bots = Bots,
     navReadyAt = navReadyAt })

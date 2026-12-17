@@ -155,6 +155,19 @@ local BASE_DAMAGE = {
 -- hurt: a refund only fires when a hit is exactly base x a zone multiplier, so a mismatch gives no armour, not a wrong one.
 local BASE_FAMILY = { { "Thompson", 26 }, { "Sterling", 22 }, { "MG42", 38 }, { "1911", 30 }, { "M712", 24 } }
 
+-- What the fitted muzzle and stock add to the gun's damage (their DamageAdjustment, in whole points; 0 for none or unreadable).
+local function attachDamage(g)
+    local sum = 0
+    for _, slot in ipairs({ "MuzzleSlot", "StockSlot" }) do
+        local ok, v = pcall(function()
+            local a = g[slot]
+            if a ~= nil and a:IsValid() then return a.DamageAdjustment end
+        end)
+        if ok and type(v) == "number" then sum = sum + v end
+    end
+    return sum
+end
+
 local function baseDamage(gun)
     local base = BASE_DAMAGE[gun]
     if base then return base end
@@ -166,7 +179,7 @@ end
 
 -- A hit of `delta` health from `gun`: the health to hand back (0 if it was not a full damage hit on a zone, or nothing is worn).
 -- A hit that killed is not refunded: the death has already run.
-local function refund(e, delta, gun)
+local function refund(e, delta, gun, adj)
     -- only the rifle path: shotguns are dealt in pellets below (armour already off), and launchers, flares and melee are not armoured here
     if not (gun:find("^Rifle_") or gun:find("^Pistol_")) then return 0 end
     local base = baseDamage(gun)
@@ -174,11 +187,19 @@ local function refund(e, delta, gun)
         warn("base " .. gun, ("no base damage for %s, its first hit took %.1f (armour is not handed back for it)"):format(gun, delta))
         return 0
     end
-    local ratio, mult = delta / base, nil
+    -- The game adds the muzzle's and the stock's DamageAdjustment to the gun's own damage before the zone multiplier (whole points,
+    -- bytecode at RVA 0x1893ed0; docs/internals/ATTACHMENTS.md). A variant's logged base may already include a part it spawns with,
+    -- so both the bare base and base plus the fitted parts are tried.
+    local mult
+    local bases = { base }
+    if adj and adj ~= 0 then bases[2] = math.floor(base + adj) end
     -- head (4.0 seen on guards, 3.5 on soldiers), body and arms. Not legs: tested with every vest and helmet, a leg hit takes the
     -- same damage whatever is worn, so the game gives legs no armour and none is handed back for them.
-    for _, m in ipairs({ 4, 3.5, 1 }) do
-        if math.abs(ratio - m) < 0.03 then mult = m end
+    for _, b in ipairs(bases) do
+        for _, m in ipairs({ 4, 3.5, 1 }) do
+            if math.abs(delta / b - m) < 0.03 then mult = m end
+        end
+        if mult then base = b break end
     end
     if not mult then return 0 end
     local a = armour(e)
@@ -355,7 +376,7 @@ function B.frame(pc)
     if not bots then return end
     local now = os.clock()
     local pawn = valid(pc) and pc.Pawn
-    local gun, clip
+    local gun, clip, gunObj
     if valid(pawn) then
         local g = pawn.CurrentWeapon
         if valid(g) then
@@ -363,11 +384,13 @@ function B.frame(pc)
             gun = gunClass[a]
             if not gun then gun = g:GetClass():GetFName():ToString() gunClass[a] = gun end
             clip = g.CurrentAmmoInClip
+            gunObj = g
         end
     end
     if #pushQ > 0 then pushStep(now) end
     if clip and last.clip and gun == last.gun and clip < last.clip then
         last.shotAt = now
+        last.adj = attachDamage(gunObj) -- (read when a shot is fired: the parts can be swapped between shots)
         if gun:find("^Shotgun_") then
             local ok, err = pcall(pellets, pc, pawn, gun, math.min(last.clip - clip, 2), bots)
             if not ok then warn("pellets", "the shotgun pellets failed: " .. tostring(err)) end
@@ -382,7 +405,7 @@ function B.frame(pc)
         elseif valid(bot) then
             local h = bot.Health
             if shot and type(h) == "number" and e.dmgH and h < e.dmgH - 0.001 then
-                local ok, back = pcall(refund, e, e.dmgH - h, gun)
+                local ok, back = pcall(refund, e, e.dmgH - h, gun, last.adj)
                 if ok and back > 0 then h = h + back end
             end
             e.dmgH = h
