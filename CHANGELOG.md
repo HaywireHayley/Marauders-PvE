@@ -2,6 +2,26 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 17 Dec 2026, build 67 (`public-test-20261217.67`)
+
+Updates work again. **If you're on build 63, 64, 65 or 66, the launcher says UP TO DATE and can't update itself to this
+one.** One step by hand, once: close the launcher, open `version.txt` in the MaraudersOffline folder with Notepad, make
+its line `public-test-20261211.65`, save, and start the launcher. The orange **!** comes back and installs this build,
+keeping your saves. Builds 1 (17 Nov) to 62 update from the launcher as usual.
+
+### Changes
+
+- **The launcher sees new builds again (PR #702):** builds 63 to 66 were packed without the date in their version, so
+  their launcher couldn't compare itself with a newer build and said UP TO DATE. This build has the date back, the
+  launcher also copes without it, and the build tool refuses to make another like that. Thanks PinnaD for the report.
+- **Check for updates any time (PR #702):** click the greyed-out update button to look again. A launcher left open also
+  looks every hour.
+- **Fan-made intro, director's cut (PRs #701 and #702):** 21 s instead of 28, with the salvage tug rebuilt to look like
+  it belongs in this game. It has an armoured bow like an APC's, periscopes instead of glass (the big one turns to watch
+  the rock that nearly hits it), worn ceramic tiles, and red plating with the paint scraped, rusted and shot through. The
+  outpost stays hidden until the chase, and the doors slam in a wide shot with a quiet beat before the logo. Still off
+  by default (the launcher's **Fan-made intro video** box).
+
 ## Public test, 16 Dec 2026, build 66 (`public-test-20261216.66`)
 
 A fan-made startup video, if you want it. On build 1 of 17 Nov or later, the launcher's orange **!** installs this one

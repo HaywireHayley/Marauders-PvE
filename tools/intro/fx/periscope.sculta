@@ -1,0 +1,7 @@
+# The tug's main periscope, its foot at the origin and its eye facing +X, so make_shots.py can turn it about Z.
+collar = cyl(0.42, 0.3, segs=20, at=(0, 0, 0.1)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+tube_ = cyl(0.22, 1.7, segs=20, at=(0, 0, 0.9)) | mat("scope", color=(0.42, 0.38, 0.32), metallic=0.6, roughness=0.55)
+head = box(0.95, 0.62, 0.56, at=(0.12, 0, 1.9)) | bevel(vertical, 0.08) | mat("scope", color=(0.42, 0.38, 0.32), metallic=0.6, roughness=0.55)
+hood = box(0.3, 0.7, 0.08, at=(0.68, 0, 2.2)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+eye = box(0.06, 0.42, 0.3, at=(0.61, 0, 1.92))
+  | mat("scope_eye", color=(1.0, 0.72, 0.4), emissive=(1.0, 0.66, 0.32), emissive_strength=4)

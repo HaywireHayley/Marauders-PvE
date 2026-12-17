@@ -262,3 +262,16 @@ so a recovered save fell back to 15 rows (reported: 20 -> 15, build 45).
   `bring` in the save's crew.lua, same field the mod reads; saves.crew_gear returns it). test_ui.py CrewGear covers it.
 - Checked: luacheck hire.lua (124 locals spare), py_compile, ruff, launcher/test_ui.py (32 ok). Not run in game: the
   new line's placement (PY+88, between the tabs and the first row) and a click through full-crew dismiss.
+
+## Builds 63-66 never saw an update: version.txt without the date (2026-12-17)
+- Report (Discord): build 65, the update button greyed out on UP TO DATE with build 66 out.
+- Cause: those builds were made with `build_release.py 65` instead of `20261211.65`, so version.txt said
+  `public-test-65`. The release tags were right. `update.build_key()` needs the date, gave None, and `newer()` read that
+  as "nothing newer". Checked in the published zips: 61 and 62 are dated, 63 to 66 aren't.
+- It can't be fixed from GitHub: the updater on the player's disk reads its own version.txt. Those players need one step
+  by hand: version.txt's line to `public-test-20261211.65`, then reopen the launcher and UPDATE.
+- Changes: `newer()` compares an undated build by its running number; a version that can't be read at all shows CAN'T
+  CHECK; build_release.py refuses a name without the date (and --repackage under another name than version.txt's).
+  The greyed-out button checks again when clicked, and a launcher left open checks every hour.
+- After publishing, check the real thing: an unzipped previous build's `python launcher/update.py check` must say
+  `behind: True`.

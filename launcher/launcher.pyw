@@ -54,6 +54,7 @@ DX12_SETTING = os.path.join(ROOT, "config", "renderer.txt")  # read by scripts/l
 UNLOCK_LOOKS_SETTING = os.path.join(ROOT, "config", "unlock_all_looks.txt")  # read by the Nakama stand-in at login
 MINIMIZE_SETTING = os.path.join(ROOT, "config", "minimize_while_playing.txt")  # "off": stay on screen while playing
 UPDATE_CHECK_SETTING = os.path.join(ROOT, "config", "update_check.txt")  # "off" stops the check for a newer build
+UPDATE_RECHECK = 60 * 60 * 1000  # ms: a launcher left open looks again this often
 COOP_HOST = os.path.join(ROOT, "config", "coop_host.txt")  # "on": your raids are listen servers (launch.lua, #201)
 COOP_JOIN = os.path.join(ROOT, "config", "coop_join.txt")  # host[:port] to join once at the menu; the mod deletes it
 COOP_LAST = os.path.join(ROOT, "config", "coop_last.txt")  # the last address joined, to fill the box next time
@@ -434,6 +435,7 @@ class App(tk.Tk):
         self.cards = {}
         self.release = None  # a newer public test build, once the background check finds one
         self.updating = False
+        self.checking = False  # asking GitHub for the latest build right now
         self.tidying = left_playing and not playing  # PLAY waits for tidy_after_close
         self.build()
         self.refresh()
@@ -445,6 +447,7 @@ class App(tk.Tk):
         self.bind("<Down>", lambda e: self.step(1, e))
         self.after(1000, self.watch)
         self.check_update()
+        self.after(UPDATE_RECHECK, self.recheck_update)
         self.protocol("WM_DELETE_WINDOW", self.close)
         if left_playing and playing:
             # still running: watch() saves and goes back to stock when it closes, as if PLAY had started it here
@@ -678,7 +681,8 @@ class App(tk.Tk):
         self.update_button.pack(side="left")
         self.update_button.bind("<Enter>", lambda e: None if self.update_button.enabled else self.say(
             "Updates: the launcher installs new builds itself and keeps your saves. When one is out this button lights "
-            "up. " + ("Checking is off (PVE SETTINGS)." if not self.update_check_var.get() else "")))
+            "up. " + ("Checking is off (PVE SETTINGS)." if not self.update_check_var.get() else "Click to check again.")))
+        self.update_button.bind("<Button-1>", lambda e: self.click_update())  # greyed out too: checks again
         self.update_badge.place(relx=1.0, x=-36, y=40, anchor="ne")
 
         # width=1: the label asks for no room of its own and just fills its column (sticky ew). Sized to its text, a long
@@ -1916,7 +1920,19 @@ class App(tk.Tk):
             self.show_update(None)
 
     # Updates --------------------------------------------------------------------------------------------------------
-    def check_update(self):
+    def click_update(self):
+        if self.update_button.enabled:
+            self.offer_update()
+        elif update.installed() and self.update_check_var.get() and not self.updating and not self.checking:
+            self.check_update()
+
+    def recheck_update(self):
+        """For a launcher left open since before a build came out. Not during a game or an update."""
+        self.after(UPDATE_RECHECK, self.recheck_update)
+        if not (self.release or self.updating or self.checking or self.running):
+            self.check_update(repair=False)
+
+    def check_update(self, repair=True):
         """Asks GitHub for the latest build off the UI thread; the update button lights up only if it's newer than
         version.txt, and otherwise says why not (up to date, can't check when offline or rate-limited, a dev checkout)."""
         current = update.installed()
@@ -1926,13 +1942,20 @@ class App(tk.Tk):
         if not self.update_check_var.get():
             self.show_update(None, "UPDATES OFF")
             return
+        self.checking = True
         self.show_update(None, "CHECKING...")
 
         def work():
             latest = update.latest()
             rel = update.newer(latest, current)
-            self.ui(lambda: self.show_update(rel, "UP TO DATE" if latest else "CAN'T CHECK"))
-            if rel:
+            # a version.txt that can't be compared isn't "up to date"
+            known = latest and (update.build_key(current) or update.build_number(current))
+
+            def show():
+                self.checking = False
+                self.show_update(rel, "UP TO DATE" if known else "CAN'T CHECK")
+            self.ui(show)
+            if rel or not repair:
                 return  # updating fetches the changed dependencies anyway
             # Dependencies that don't match this build's deps.json (an update by a launcher from before deps.json, or
             # files gone missing): put back from this build's own release.
@@ -2035,7 +2058,7 @@ class App(tk.Tk):
 
             def done():
                 self.updating = False
-                self.update_button.enable(True)
+                self.update_button.enable(bool(self.release))
                 self.show_selected()
                 self.say(text)
             self.ui(done)

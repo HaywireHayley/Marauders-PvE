@@ -89,6 +89,31 @@ class Fonts(unittest.TestCase):
         self.assertEqual(L.pick_family([]), "TkDefaultFont")
 
 
+class Updates(unittest.TestCase):
+    """Which installed builds see a newer release. Builds 63-66 shipped a version.txt with no date and never did."""
+    NEW = {"tag": "public-test-20261217.67"}
+
+    def test_dated_builds(self):
+        self.assertTrue(L.update.newer(self.NEW, "public-test-20261210.62"))
+        self.assertFalse(L.update.newer(self.NEW, "public-test-20261217.67"))
+        self.assertFalse(L.update.newer(self.NEW, "public-test-20261218.68"))
+
+    def test_builds_without_a_date(self):
+        for n in (63, 64, 65, 66):
+            self.assertTrue(L.update.newer(self.NEW, f"public-test-{n}"), n)
+        self.assertFalse(L.update.newer(self.NEW, "public-test-67"))  # or it would offer itself for ever
+        self.assertFalse(L.update.newer(None, "public-test-66"))
+        self.assertIsNone(L.update.build_number("nonsense"))
+
+    def test_the_build_tool_refuses_a_name_without_a_date(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools", "release"))
+        import build_release
+        build_release.check_build("20261217.67")
+        for bad in ("67", "public-test-20261217.67", "2026-12-17"):
+            with self.assertRaises(SystemExit):
+                build_release.check_build(bad)
+
+
 class Kits(unittest.TestCase):
     """saves.buy_kit (#385): all or nothing, on throwaway saves in the temporary folder."""
 
@@ -325,6 +350,26 @@ class Window(unittest.TestCase):
             settle(self.app, 0.1)
         self.assertEqual(seen, [main])  # ran on the main thread, not the worker's
         self.assertEqual(self.app.status.cget("text"), "from a worker")
+
+    def test_the_greyed_out_update_button_checks_again(self):
+        answers = [None, {"tag": "public-test-20261216.66"}, {"tag": "public-test-20261217.67"}]
+        real = L.update.latest, L.update.installed, L.update.installed_deps
+        L.update.latest, L.update.installed = lambda: answers.pop(0), lambda: "public-test-20261216.66"
+        L.update.installed_deps = lambda: {}
+        self.app.update_check_var.set(True)
+        try:
+            for text, lit in (("CAN'T CHECK", False), ("UP TO DATE", False), ("UPDATE TO BUILD 20261217.67", True)):
+                self.app.update_button.event_generate("<Button-1>")
+                settle(self.app, 0.5)
+                self.assertEqual((self.app.update_button.cget("text"), self.app.update_button.enabled), (text, lit))
+            grab(self.app, "update_lit.png")
+            self.app.recheck_update()  # one is known already: doesn't ask again (answers is empty)
+            settle(self.app, 0.3)
+            self.assertTrue(self.app.update_button.enabled)
+        finally:
+            L.update.latest, L.update.installed, L.update.installed_deps = real
+            self.app.update_check_var.set(False)
+            self.app.show_update(None)
 
     def test_a_failing_update_does_not_stop_the_pump(self):
         self.app.ui(lambda: 1 / 0)
