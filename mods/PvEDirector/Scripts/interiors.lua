@@ -10,6 +10,7 @@
 -- Coming in (usually an airlock transfer, a jump across the map) everything is shown at once, a ~70 ms step the
 -- transfer covers; going out it's hidden HIDE_PER_FRAME at a time. Collected once per raid under the loading veil.
 local Out = require("outref")
+local Census = require("census") -- object scans shared per world (census.lua)
 local I = {}
 
 local SHELL_MIN_SCALE = 10      -- a shell piece: the Cube mesh (100 units wide) scaled to 1000+ units along an axis
@@ -33,7 +34,7 @@ local function collect(world)
     local valid = X.valid
     local own = world:GetFullName():match("(/Game/[^ ]+)$") or "?" -- "/Game/Maps/Space_Solo_01.Space_Solo_01"
     local locs = {}
-    for _, v in ipairs(FindAllOf("LevelStreamingVolume") or {}) do
+    for _, v in ipairs(Census.refresh("LevelStreamingVolume")) do
         if valid(v) then
             local at, ext = {}, {}
             Out.call(v, "GetActorBounds", false, at, ext, false)
@@ -113,7 +114,7 @@ local function collect(world)
     -- at its spot: StationAirlockDockingAreaAbility_* (RaidFrigateStationDock) belong to the space map's own level, so
     -- they hung in empty space as dark boxes and slabs (issue #9). Hidden for the raid, collision off.
     local orphans = 0
-    for _, a in ipairs(FindAllOf("RaidFrigateStationDock") or {}) do
+    for _, a in ipairs(Census.refresh("RaidFrigateStationDock")) do
         if valid(a) then
             local at = a:K2_GetActorLocation()
             for _, s in ipairs(locs) do

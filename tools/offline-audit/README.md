@@ -23,6 +23,7 @@ flowchart LR
 |---|---|
 | `bpbranch.py <out.json> [<out.txt>]` | Every loaded Blueprint's authority / net-mode branches, and what the never-run side does. Results add up across runs (only loaded Blueprints are scanned) |
 | `kdis.py <UFunction hex> [from] [to]` | Kismet bytecode disassembler: one statement per line with offsets and names. Get the address with `scripts/send.sh "lua return string.format('%x', StaticFindObject('<path>'):GetAddress())"` |
+| `uadis.py <path without extension> [function]` | The same bytecode read from a cooked `.uasset` + `.uexp` pair on disk (UE 4.26), no game needed: `dumps/pak/...` has many Blueprints extracted. Offsets printed are the in memory ones, so jump targets line up. Native (C++) code is not in these files |
 | `bpauth.py`, `bpis.py`, `bpserver.py`, `bpseq.py`, `bpwin.py`, `bpfns.py`, `bpev.py` | Narrower views: where the checks are, each IsServer call with its jump, a function's references in order, how an AnimNotify enters the ubergraph |
 | `onrep.py` | Native `OnRep_*` functions nobody calls besides replication (so they never run offline) |
 | `gates.py`, `calls.py`, `scan.py`, `impl.py`, `names.py`, `objs.py`, `dis.py` | Native code: net-mode and Role compares in the exe, callers of an address, naming native functions |

@@ -53,7 +53,8 @@ local footPc, footPcAt = nil, -math.huge
 local spawnKind = 1 -- the F9 menu's enemy type, an index into Bots.KINDS (#609)
 local function onFootIn(kind)
     local now = os.clock()
-    if now - footPcAt > 1 or not valid(footPc) then footPc, footPcAt = FindFirstOf("PlayerController"), now end
+    -- (looked for once a second whether or not it was found: a miss searched again for each of the menu's buttons, 4 scans of 54 ms)
+    if now - footPcAt > 1 then footPc, footPcAt = require("player").controller(), now end
     local pc = footPc
     return valid(pc) and valid(pc.Pawn) and (kind == "land" and raid.navReady or kind == "any")
 end

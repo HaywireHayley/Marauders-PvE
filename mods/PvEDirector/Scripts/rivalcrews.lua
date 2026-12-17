@@ -204,6 +204,23 @@ local function makeCrews(slots, kind)
     local first = baron and 2 or 1
     n = math.max(n, first - 1 + #ships)
     for i = 1, n do table.insert(crews, newCrew(i, used, size)) end
+    -- Launches are spread, not rolled alone: crew k of n gets the k-th slice of the window in a random order, so five
+    -- crews never launch in the same ten seconds (they did with plain rolls).
+    do
+        local busy = (require("features").BUSY_START or 0) >= 1
+        local win = busy and CFG.BUSY_ARRIVAL or CFG.ARRIVAL_SPREAD
+        local lo, hi = math.min(win[1], win[2]), math.max(win[1], win[2])
+        local order = {}
+        for i = 1, #crews do order[i] = i end
+        for i = #order, 2, -1 do local j = math.random(i); order[i], order[j] = order[j], order[i] end
+        local t0, gap, last = os.clock(), (CFG.ARRIVAL_GAP or 0) * (busy and 0.5 or 1), nil
+        for k, i in ipairs(order) do
+            local at = lo + (hi - lo) * ((k - 1) + math.random()) / #order
+            at = math.max(at, last and last + gap or 0) -- (the window is wider than n * gap by default; a narrow one just stretches)
+            last = at
+            crews[i].launchAt = t0 + at
+        end
+    end
     if baron then R.baron.make(crews[1], used) end
     for j, row in ipairs(ships) do
         local c = crews[first - 1 + j]
