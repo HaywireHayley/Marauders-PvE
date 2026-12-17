@@ -36,7 +36,8 @@ def main():
     tc("new", glb, proj, "--resolution", size)
     sets = json.loads(tc("run", proj, "textureSet.list"))
     sets = sets.get("textureSets", sets) if isinstance(sets, dict) else sets
-    steps = [{"id": "bake.run", "params": {"ts": "all"}}]
+    # A video this size never shows the difference, and the CPU bake took over 5 minutes at the defaults.
+    steps = [{"id": "bake.run", "params": {"ts": "all", "cpu": True, "resolution": 1024, "antialiasing": 1, "rays": 24}}]
     for i, ts in enumerate(sets):
         name = ts["name"] if isinstance(ts, dict) else ts
         if name in SMART:

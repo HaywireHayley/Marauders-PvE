@@ -21,7 +21,7 @@ WIDE = 690    # the wide cut for the slam
 # Panel 3 trim (about 20 s): the scene is keyed on the old 28 s frames above, then warped onto the cut below.
 # Old frame -> new frame: cold open and field 3 s + 2.5 s, fly-past 4 s, chase 3 s, dock 2.5 s, the slam at full speed.
 WARP = [(1, 1), (90, 90), (180, 165), (360, 285), (540, 375), (SHUT[0], 450), (SHUT[1], 480), (END, 582)]
-CUT_END = 600  # 20 s; the frames after the slam hold the wide shot under the hum, logo and disclaimer  # bay doors slam behind the ship at 24.6 s; then a silent hold, a wide frame and the logo   # scan done: stop lights turn green, turrets stand down
+CUT_END = 630  # 21 s; the frames after the slam hold the wide shot under the hum, logo and disclaimer  # bay doors slam behind the ship at 24.6 s; then a silent hold, a wide frame and the logo   # scan done: stop lights turn green, turrets stand down
 FAR = [0, 0, -5000]  # where hidden things wait: far enough that a point light there adds nothing
 
 
@@ -101,6 +101,10 @@ def main():
     g["plumes"] = {"parent": "ship", "loc": keys((1, [9, 0, 0]), (IGNITE, [9, 0, 0]), (IGNITE + 6, [0, 0, 0]))}
     g["flash"] = {"parent": "ship", "loc": keys((1, FAR), (IGNITE - 1, FAR), (IGNITE, [-8.5, 0, -0.1]), (IGNITE + 7, [-8.5, 0, -0.1]), (IGNITE + 8, FAR))}
     g["flare"] = {"parent": "ship", "loc": keys((1, FAR), (IGNITE - 1, FAR), (IGNITE, [-10, 0, 0]))}
+    # Someone aboard: the periscope scans, snaps round to the near-miss rock (frames 244-258), follows it, looks ahead.
+    g["periscope"] = {"parent": "ship", "loc": [2.0, -0.7, 2.35],
+                      "rot": keys((1, [0, 0, 20]), (90, [0, 0, -20]), (200, [0, 0, -35]), (222, [0, 0, -35]), (236, [0, 0, -125]),
+                                  (250, [0, 0, -95]), (262, [0, 0, -60]), (285, [0, 0, -60]), (315, [0, 0, 0]), (END, [0, 0, 0]))}
     blink = []
     for f in range(1, CUT_END + 1, 30):  # 8 frames on, 22 off; laid out on the final (warped) timeline
         blink += [(f, [0, 0, 0]), (f + 7, [0, 0, 0]), (f + 8, FAR), (f + 29, FAR)]
@@ -189,8 +193,9 @@ def main():
     g["station"] = {"loc": [0, 0, 0]}
     for name in ("station", "red", "door_l", "door_r", "cargo", "turret_a", "turret_b", "drone"):
         hide_until(g[name], REVEAL)
+    models += [{"glb": "tiles.glb", "group": "ship", "textures": {"dir": "tex"}}]
     models += [{"glb": "plumes.glb", "group": "plumes"}, {"glb": "dust.glb", "group": "dust"}]
-    models += [{"glb": f"fx/{n}.glb", "group": n} for n in ("flash", "blink", "beam", "bay1", "bay2", "bay3", "bay4", "red", "green", "door_l", "door_r", "sparks", "cargo", "drone")]
+    models += [{"glb": f"fx/{n}.glb", "group": n} for n in ("flash", "blink", "beam", "bay1", "bay2", "bay3", "bay4", "red", "green", "door_l", "door_r", "sparks", "cargo", "drone", "periscope")]
     models += [{"glb": "fx/turret.glb", "group": "turret_a"}, {"glb": "fx/turret.glb", "group": "turret_b"}]
     models += [{"glb": f"rocks/{r['name']}.glb", "group": r["name"]} for r in rocks]
     d["models"] = models
@@ -214,7 +219,7 @@ def main():
     c[0]["start"] = 91
     c[0]["eye"] = keys((91, [-10, -55, 10]), (180, [5, -48, 7]))
     c[1]["start"] = 181
-    c[1]["eye"] = keys((181, [-5, -22, -3]), (360, [12, -20, -1]))
+    c[1]["eye"] = keys((181, [-13.8, -11.4, 3.2]), (232, [0, -21.5, -2.4]), (360, [12, -20, -1]))  # opens on the bow, then the side
     c.insert(0, {"start": 1, "lens": 32, "parent": "ship",
                  "eye": keys((1, [-3, -11, 1.5]), (IGNITE, [-4, -12, 1.5]), (90, [-1, -30, 6])), "target": [-8, 0, 0]})
     warp(d)

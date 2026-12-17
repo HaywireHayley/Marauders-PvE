@@ -1,7 +1,7 @@
-"""Build the fan intro end to end: Sculta models -> TextureCraft paint -> Sculta shots -> LoopCraft score -> MP4.
+"""Build the fan intro end to end: Sculta models -> TextureCraft paint + wear.py -> Sculta shots -> LoopCraft score -> MP4.
 
 python tools/intro/build.py [--preview] [--work DIR]
-Output: assets/intro/LoadingScreen.mp4 (1280x720, 30 fps, H.264 + AAC, 20 s), which mode.ps1 / pvemode.py copy over
+Output: assets/intro/LoadingScreen.mp4 (1280x720, 30 fps, H.264 + AAC, 21 s), which mode.ps1 / pvemode.py copy over
 the game's startup video in offline mode. Everything in it is made here: no game files are read.
 --preview renders four stills to <work>/frames instead of the full video.
 """
@@ -17,11 +17,11 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 SCULTA = r"E:\devtools\sculta\target\release\sculta.exe"
 LOGO = os.path.join(ROOT, "assets", "menu", "logo.png")
 OUT = os.path.join(ROOT, "assets", "intro", "LoadingScreen.mp4")
-SECS = 20
+SECS = 21
 END = SECS * 30
 SLAM = 16.0  # the doors slam at frame 480, seen wide
 LOGO_AT = 17.5  # 1.5 s of hum on the shut doors first, then the logo
-CARD_AT = 19.0  # the fan disclaimer, on black, last
+CARD_AT = 19.0  # the fan disclaimer, on black, last: 2 s, long enough to read
 # Motion blur: these frames render again with a long shutter (the rest keep shots.json's 0.35).
 BLUR = {"shutter": 1.0, "frames": ["205..220", "450..486"]}  # the near miss; the slam
 COLD = 90
@@ -61,7 +61,7 @@ def main():
     os.makedirs(work, exist_ok=True)
     frames = os.path.join(work, "frames")
     if "--mux-only" not in sys.argv:  # --mux-only: reuse the rendered frames, redo music and encode
-        for name in ("ship", "station", "extras", "plumes", "dust"):
+        for name in ("ship", "tiles", "station", "extras", "plumes", "dust"):
             run(SCULTA, "eval", "--strict", "--scene", "--out", os.path.join(work, f"{name}.glb"), os.path.join(HERE, f"{name}.sculta"))
         for f in sorted(os.listdir(os.path.join(HERE, "fx"))):  # turrets, searchlight, bay strips, flash, blink
             os.makedirs(os.path.join(work, "fx"), exist_ok=True)
@@ -74,6 +74,7 @@ def main():
                     timeout=600)
             except subprocess.TimeoutExpired:
                 print("texture.py timed out on", name, flush=True)
+        run(sys.executable, os.path.join(HERE, "wear.py"), os.path.join(work, "tex"), os.path.join(work, "ship.glb"), os.path.join(work, "tiles.glb"))
         frames = os.path.join(work, "frames")
         shutil.rmtree(frames, ignore_errors=True)
         os.makedirs(frames)

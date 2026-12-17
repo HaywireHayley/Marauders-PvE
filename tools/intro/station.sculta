@@ -57,7 +57,7 @@ wreck3 = loft([(0, [(-1.2,-1),(1.2,-1),(1.5,0.8),(-1.5,0.8)]), (6, [(-0.8,-0.7),
   | mat("engine", color=(0.30, 0.30, 0.32), metallic=0.85, roughness=0.4)
 
 # Antenna mast with a beacon, and a tattered banner on a pole (no logo: plain black with a red stripe).
-mast = cyl(0.3, 22, at=(165, 14, 33)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+mast = cyl(0.6, 22, at=(165, 14, 33)) | mat("mast", color=(0.55, 0.5, 0.44), metallic=0.2, roughness=0.8)  # pale: it has to read against the gas giant
 beacon = sphere(0.8, at=(165, 14, 44.5)) | mat("navlight", color=(1, 0.2, 0.15), emissive=(1, 0.2, 0.1), emissive_strength=8)
 banner = sheet([[(165, 14.3, 42), (165, 20, 41.2), (165, 24, 42)], [(165, 14.3, 38), (165, 20.5, 37.6), (165, 23, 38.6)]], t=0.05)
   | mat("banner", color=(0.06, 0.05, 0.05), roughness=0.9, double_sided=true)
