@@ -3,8 +3,9 @@
     python tools/release/build_release.py [build]
     python tools/release/build_release.py --repackage <build>   (zips the release/MaraudersOffline/ already built)
 
-<build> defaults to today's date (20261116); give a later same-day build its own, like 20261116.2. Each build is
-its own GitHub release (tag public-test-<build>): never replace a published zip.
+<build> is the date and the running build number, 20261217.67 (today's date alone if left out). Each build is its own
+GitHub release, tagged exactly public-test-<build>: never replace a published zip. A bare number (67) is refused: it
+goes into version.txt, and builds 63-66, made that way, never saw an update.
 
 Only what a player's game needs goes in (an allow-list, so new dev files stay out by default): the launcher, the
 stand-in backend with an anonymous starting account, the two mods, the native DLLs, UE4SS, the art, the switch
@@ -338,8 +339,21 @@ def write_installer(build, out_dir=OUT_DIR):
     return path
 
 
+def check_build(build):
+    """Stops a build name the launcher's updater can't compare with a release tag (launcher/update.py build_key)."""
+    sys.path.insert(0, os.path.join(SRC, "launcher"))
+    import update
+    if not update.build_key(build) or build.startswith("public-test-"):
+        sys.exit(f"build name {build!r}: needs the date, like {date.today():%Y%m%d}.{build if build.isdigit() else 67}. "
+                 "Players on a build without it never see an update.")
+
+
 def package(build):
     """The zips to upload, from DEST (see the docstring). Returns their paths."""
+    check_build(build)
+    with open(os.path.join(DEST, "version.txt"), encoding="utf-8") as f:
+        if f.read().strip() != f"public-test-{build}":
+            sys.exit(f"{DEST} was built under another name: its version.txt isn't public-test-{build}")
     rels = sorted(os.path.relpath(os.path.join(d, n), DEST).replace(os.sep, "/")
                   for d, _, names in os.walk(DEST) for n in names)
     rels = [r for r in rels if r != DEPS_FILE]  # remade below (--repackage finds the last one)
@@ -393,6 +407,7 @@ def main():
         return
     # A second build on the same day gets its own name (e.g. 20261116.2), so a published zip is never replaced.
     build = sys.argv[1] if len(sys.argv) > 1 else f"{date.today():%Y%m%d}"
+    check_build(build)
     zip_path = os.path.join(OUT_DIR, f"{NAME}-{build}.zip")
     if os.path.exists(zip_path):
         sys.exit(f"{zip_path} already exists: give this build a new name, e.g. {build}.2")

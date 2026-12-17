@@ -41,6 +41,13 @@ def build_key(tag):
     return (int(m.group(1)), int(m.group(2) or 1)) if m else None
 
 
+def build_number(tag):
+    """public-test-20261216.66 -> 66, and 66 for builds 63-66 too, whose version.txt lost the date ("public-test-66").
+    None if there's no number to go by."""
+    m = re.fullmatch(r"(?:public-test-)?(?:\d{8}\.)?(\d{1,5})", (tag or "").strip())
+    return int(m.group(1)) if m else None
+
+
 def installed():
     try:
         with open(VERSION_FILE, encoding="utf-8") as f:
@@ -78,8 +85,11 @@ def release(tag, timeout=TIMEOUT):
 
 
 def newer(release, current):
-    """The release if it's a later build than the one installed, else None."""
+    """The release if it's a later build than the one installed, else None. An installed build whose version.txt has no
+    date (builds 63-66) is compared by its number: those used to count as up to date for ever."""
     have, got = build_key(current), build_key(release and release["tag"])
+    if got and not have:
+        have, got = build_number(current), build_number(release["tag"])
     return release if have and got and got > have else None
 
 
