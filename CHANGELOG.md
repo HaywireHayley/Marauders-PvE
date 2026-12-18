@@ -2,6 +2,19 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 18 Dec 2026, build 68 (`public-test-20261218.68`)
+
+The fan-made intro gets a voice. On build 1 of 17 Nov or later (builds 63-66: see build 67's note below), the
+launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Fan-made intro: the pirate broadcast (PR #703):** a cut-down "For 70 years" speech crackles over the ship's radio,
+  broken up by static: "For seventy years!", "The empires split the bounty.", "No more.", and "We are..." after the
+  doors slam, with "Marauders." landing on the logo. The voice is a synthetic placeholder for now. The station's
+  searchlight also no longer sweeps through its own asteroid. Still off by default (the launcher's **Fan-made intro
+  video** box).
+
 ## Public test, 17 Dec 2026, build 67 (`public-test-20261217.67`)
 
 Updates work again. **If you're on build 63, 64, 65 or 66, the launcher says UP TO DATE and can't update itself to this
