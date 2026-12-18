@@ -1,6 +1,6 @@
 """Build the fan intro end to end: Sculta models -> TextureCraft paint + wear.py -> Sculta shots -> LoopCraft score -> MP4.
 
-python tools/intro/build.py [--preview] [--work DIR] [--mux-only] [--vo DIR]
+python tools/intro/build.py [--preview] [--work DIR] [--mux-only] [--vo DIR | --voice NAME]
 Output: assets/intro/LoadingScreen.mp4 (1280x720, 30 fps, H.264 + AAC, 21 s), which mode.ps1 / pvemode.py copy over
 the game's startup video in offline mode. Everything in it is made here: no game files are read.
 --preview renders four stills to <work>/frames instead of the full video.
@@ -36,9 +36,11 @@ SFX = [(r"free_radio_sounds_audio\static-burst-short.wav", 10.8, 0.8), (r"free_r
        (r"Echoes - Audio Super Kit v2.1\Audio\# Bonus Content\Pure Horror\One-shots\drone_ph_1.ogg", SLAM + 0.1, 0.35)]  # the hum
 MUSIC_OUT = SLAM  # the music is gone by the slam
 # The pirate broadcast (voice.json): a cut-down "For 70 years" speech over the shots, "We are Marauders" on the logo.
-# Lines come from voice.ps1 (Windows David, a PLACEHOLDER) unless --vo DIR holds recorded <id>.wav files.
+# Lines come from voice.py (Kokoro, in its own venv; voice.ps1's Windows voice without it) unless --vo DIR holds
+# recorded <id>.wav files. Synthetic either way: record real takes before a release that features the broadcast.
 VOICE = json.load(open(os.path.join(HERE, "voice.json")))["voice"]
-VO_PITCH = 0.88  # deeper and rougher than the stock voice
+KOKORO = r"E:\devtools\kokoro\venv\Scripts\python.exe"
+VO_PITCH = 0.92  # a touch deeper and rougher
 # Trim the takes' silence, drop the pitch, then a ship-radio band, some grit and a short hull echo.
 VO_FX = ("silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,"
          "areverse,aresample=48000,asetrate=48000*{p},aresample=48000,atempo={t},highpass=f=280,lowpass=f=3600,"
@@ -119,7 +121,10 @@ def main():
     else:
         run(sys.executable, os.path.join(HERE, "score.py"), os.path.join(work, "music"))
     vo_dir = sys.argv[sys.argv.index("--vo") + 1] if "--vo" in sys.argv else os.path.join(work, "vo")
-    if "--vo" not in sys.argv:
+    if "--vo" not in sys.argv and os.path.exists(KOKORO):  # Kokoro neural TTS; --voice NAME auditions another voice
+        voice = ["--voice", sys.argv[sys.argv.index("--voice") + 1]] if "--voice" in sys.argv else []
+        run(KOKORO, os.path.join(HERE, "voice.py"), vo_dir, os.path.join(HERE, "voice.json"), *voice)
+    elif "--vo" not in sys.argv:  # no Kokoro here: the Windows voice
         run("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "voice.ps1"),
             "-Out", vo_dir, "-CueSheet", os.path.join(HERE, "voice.json"))
     # Titles: the mod's logo over the shut doors after the hum, then the fan-made card on black.

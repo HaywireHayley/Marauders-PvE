@@ -1,48 +1,56 @@
 {
- "_note": "The pirate broadcast over the fan intro: a cut-down 'For 70 years' speech. t is seconds into the intro. PLACEHOLDER voice (Windows David): record a real one before a release that features it.",
+ "_note": "The pirate broadcast over the fan intro: a cut-down 'For 70 years' speech. t is seconds into the intro. voice.py speaks it with Kokoro (tts_voice, speed); rate is for the voice.ps1 fallback. Still synthetic: record real takes before a release that features it.",
  "voice": [
   {
    "id": "v1",
    "t": 2.2,
    "rate": -1,
    "text": "Seventy years since the war took Earth.",
-   "tempo": 1
+   "tempo": 1,
+   "speed": 0.9
   },
   {
    "id": "v2",
    "t": 5.0,
    "rate": -1,
    "text": "The empires took the rest.",
-   "tempo": 1
+   "tempo": 1,
+   "speed": 0.9
   },
   {
    "id": "v3",
    "t": 7.4,
    "rate": -1,
    "text": "We owe no king. No country.",
-   "tempo": 1
+   "tempo": 1,
+   "speed": 0.85,
+   "say": "We owe no king. No country."
   },
   {
    "id": "v4",
    "t": 13.0,
    "rate": 0,
    "text": "We come from the dark.",
-   "tempo": 1
+   "tempo": 1,
+   "speed": 0.9
   },
   {
    "id": "v5",
    "t": 14.1,
    "rate": 1,
    "text": "We hit hard. We hit fast.",
-   "tempo": 1.08
+   "tempo": 1,
+   "speed": 0.95
   },
   {
    "id": "v6",
-   "t": 16.35,
+   "t": 16.6,
    "rate": -2,
    "text": "We are Marauders.",
    "tempo": 1,
-   "say": "We are, Marauders."
+   "say": "We. Are. Marauders.",
+   "speed": 0.75
   }
- ]
+ ],
+ "tts_voice": "am_fenrir"
 }

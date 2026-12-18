@@ -1,4 +1,4 @@
-# The pirate broadcast lines from the Windows David voice: PLACEHOLDER, record a real voice before release.
+# Fallback for the pirate broadcast lines (voice.py uses Kokoro when it is installed): the Windows David voice.
 # voice.ps1 -Out DIR -CueSheet voice.json  ->  DIR/<id>.wav (22 kHz mono)
 param([string]$Out, [string]$CueSheet)
 Add-Type -AssemblyName System.Speech
