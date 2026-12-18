@@ -1,6 +1,6 @@
 """Build the fan intro end to end: Sculta models -> TextureCraft paint + wear.py -> Sculta shots -> LoopCraft score -> MP4.
 
-python tools/intro/build.py [--preview] [--work DIR]
+python tools/intro/build.py [--preview] [--work DIR] [--mux-only] [--vo DIR]
 Output: assets/intro/LoadingScreen.mp4 (1280x720, 30 fps, H.264 + AAC, 21 s), which mode.ps1 / pvemode.py copy over
 the game's startup video in offline mode. Everything in it is made here: no game files are read.
 --preview renders four stills to <work>/frames instead of the full video.
@@ -35,6 +35,15 @@ SFX = [(r"free_radio_sounds_audio\static-burst-short.wav", 10.8, 0.8), (r"free_r
        (r"400 Sounds Pack\Machines\industrial_door_close.ogg", 15.3, 1.0), (r"400 Sounds Pack\Materials\metal_clang.ogg", SLAM, 0.9),
        (r"Echoes - Audio Super Kit v2.1\Audio\# Bonus Content\Pure Horror\One-shots\drone_ph_1.ogg", SLAM + 0.1, 0.35)]  # the hum
 MUSIC_OUT = SLAM  # the music is gone by the slam
+# The pirate broadcast (voice.json): a cut-down "For 70 years" speech over the shots, "We are Marauders" on the logo.
+# Lines come from voice.ps1 (Windows David, a PLACEHOLDER) unless --vo DIR holds recorded <id>.wav files.
+VOICE = json.load(open(os.path.join(HERE, "voice.json")))["voice"]
+VO_PITCH = 0.88  # deeper and rougher than the stock voice
+# Trim the takes' silence, drop the pitch, then a ship-radio band, some grit and a short hull echo.
+VO_FX = ("silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,"
+         "areverse,aresample=48000,asetrate=48000*{p},aresample=48000,atempo={t},highpass=f=280,lowpass=f=3600,"
+         "acompressor=threshold=0.1:ratio=6:attack=5:release=80:makeup=3,volume=2,asoftclip=type=tanh,"
+         "aecho=0.8:0.6:35|70:0.22|0.12,volume={v}")
 
 
 def run(*cmd, timeout=None):
@@ -109,6 +118,10 @@ def main():
             os.path.join(work, "music", "intro_music.wav"))
     else:
         run(sys.executable, os.path.join(HERE, "score.py"), os.path.join(work, "music"))
+    vo_dir = sys.argv[sys.argv.index("--vo") + 1] if "--vo" in sys.argv else os.path.join(work, "vo")
+    if "--vo" not in sys.argv:
+        run("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "voice.ps1"),
+            "-Out", vo_dir, "-CueSheet", os.path.join(HERE, "voice.json"))
     # Titles: the mod's logo over the shut doors after the hum, then the fan-made card on black.
     font = "C\\:/Windows/Fonts/segoeui.ttf"
     card = (f"drawtext=fontfile='{font}':text='A fan-made intro for Marauders Offline':fontcolor=white@0.85:fontsize=30:"
@@ -125,11 +138,18 @@ def main():
           f"[2:a]atrim=0:{SECS},adelay={IGNITE_MS}:all=1,afade=t=in:st={IGNITE_MS / 1000}:d=0.15,afade=t=out:st={MUSIC_OUT - 1.4}:d=1.4,apad[mus];"
           + "".join(f"[{3 + i}:a]aresample=48000,aformat=channel_layouts=stereo,volume={v},adelay={int(t * 1000)}:all=1,apad[s{i}];"
                     for i, (_, t, v) in enumerate(SFX))
-          + "[mus]" + "".join(f"[s{i}]" for i in range(len(SFX))) + f"amix=inputs={len(SFX) + 1}:normalize=0:duration=first,atrim=0:{SECS}[a]")
+          + "".join(f"[{3 + len(SFX) + i}:a]" + VO_FX.format(p=VO_PITCH, t=round(L.get("tempo", 1) / VO_PITCH, 4), v=1.0)
+                    + f",aformat=channel_layouts=stereo,adelay={int(L['t'] * 1000)}:all=1,apad[v{i}];" for i, L in enumerate(VOICE))
+          + "".join(f"[v{i}]" for i in range(len(VOICE))) + f"amix=inputs={len(VOICE)}:normalize=0:duration=longest,asplit[vo][vokey];"
+          # The music ducks under the broadcast.
+          + "[mus][vokey]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=350[musd];"
+          + "[musd]" + "".join(f"[s{i}]" for i in range(len(SFX))) + f"[vo]amix=inputs={len(SFX) + 2}:normalize=0:duration=first,"
+          f"alimiter=limit=0.95,atrim=0:{SECS}[a]")
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     run("ffmpeg", "-v", "error", "-y", "-framerate", "30", "-i", os.path.join(frames, "f_%04d.png"),
         "-loop", "1", "-framerate", "30", "-i", LOGO, "-i", os.path.join(work, "music", "intro_music.wav"),
         *[x for f, _, _ in SFX for x in ("-i", os.path.join(LIB, f))],
+        *[x for L in VOICE for x in ("-i", os.path.join(vo_dir, L["id"] + ".wav"))],
         "-filter_complex", vf, "-map", "[v]", "-map", "[a]", "-t", str(SECS),
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-maxrate", "2200k", "-bufsize", "4400k", "-preset", "slow", "-profile:v", "high",  # maxrate: under 9 MB, one release piece
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", OUT)
