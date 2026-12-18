@@ -1,0 +1,55 @@
+{
+ "_note": "The pirate broadcast over the fan intro: a cut-down 'For 70 years' speech broken up by static. t is seconds into the intro. voice.py speaks it with Kokoro (tts_voice, speed); rate is for the voice.ps1 fallback. Still synthetic: record real takes before a release that features it.",
+ "voice": [
+  {
+   "id": "v1",
+   "t": 2.2,
+   "rate": 0,
+   "speed": 0.85,
+   "text": "For seventy years!"
+  },
+  {
+   "id": "v2",
+   "t": 8.2,
+   "rate": -1,
+   "speed": 0.9,
+   "text": "The empires split the bounty."
+  },
+  {
+   "id": "v3",
+   "t": 13.6,
+   "rate": -1,
+   "speed": 0.8,
+   "text": "No more."
+  },
+  {
+   "id": "v4",
+   "t": 16.3,
+   "rate": -2,
+   "speed": 0.75,
+   "text": "We are..."
+  },
+  {
+   "id": "v5",
+   "t": 17.45,
+   "rate": -2,
+   "speed": 0.75,
+   "text": "Marauders."
+  }
+ ],
+ "tts_voice": "bm_lewis",
+ "static": [
+  [
+   4.1,
+   0.7
+  ],
+  [
+   6.9,
+   0.5
+  ],
+  [
+   14.8,
+   0.6
+  ]
+ ]
+}

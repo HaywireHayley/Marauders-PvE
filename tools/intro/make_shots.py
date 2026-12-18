@@ -116,7 +116,9 @@ def main():
         rest = [0, 35, rot[-1][1][2] + (25 if name == "turret_a" else -25)]  # stand down: barrels up and aside
         g[name] = {"loc": pos, "rot": keys((1, rot[0][1]), *rot, (GREEN + 20, rest))}
     lamp = [143, 10, 15.2]
-    sweep = [(380, [150, 45, 0]), (415, [110, 35, -10]), (SCAN, None)]
+    # The lamp sits on the rock's -X face, so every target is out in front of it (x well below 143): across the
+    # approach lane one way, back the other, then onto the ship.
+    sweep = [(380, [70, 45, 22]), (410, [60, -25, 6]), (SCAN, None)]
     beam_rot, spot = [], []
     for f, tgt in sweep:
         tgt = tgt or [c + o for c, o in zip(ship_at(f, ship), [0, 0, 1])]
@@ -127,6 +129,15 @@ def main():
         beam_rot.append((f, aim(lamp, tgt)))
         spot.append((f, [lamp[i] + (tgt[i] - lamp[i]) * 0.85 for i in range(3)]))
     beam_rot.sort(key=lambda k: k[0])
+    # aim() gives yaw in (-360, 0]: unwrap each key to within 180 degrees of the last, or the interpolation can swing
+    # the long way round, through the rock (it did, from -37 to -354). Then check the beam always faces out of it.
+    for i, (f, r) in enumerate(beam_rot):
+        yaw = (r[2] + 180) % 360 - 180
+        if i:
+            prev = beam_rot[i - 1][1][2]
+            yaw += 360 * round((prev - yaw) / 360)
+        beam_rot[i] = (f, [r[0], r[1], round(yaw, 2)])
+        assert abs((yaw + 180) % 360 - 180) <= 60, f"searchlight points into the rock at frame {f}: yaw {yaw}"
     spot.sort(key=lambda k: k[0])
     g["beam"] = {"loc": keys((1, FAR), (379, FAR), (380, lamp), (GREEN + 5, lamp), (GREEN + 6, FAR)), "rot": keys((1, beam_rot[0][1]), *beam_rot)}
     g["spot"] = {"loc": keys((1, spot[0][1]), *spot, (GREEN + 5, spot[-1][1]), (GREEN + 6, FAR))}
