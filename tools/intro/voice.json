@@ -1,56 +1,55 @@
 {
- "_note": "The pirate broadcast over the fan intro: a cut-down 'For 70 years' speech. t is seconds into the intro. voice.py speaks it with Kokoro (tts_voice, speed); rate is for the voice.ps1 fallback. Still synthetic: record real takes before a release that features it.",
+ "_note": "The pirate broadcast over the fan intro: a cut-down 'For 70 years' speech broken up by static. t is seconds into the intro. voice.py speaks it with Kokoro (tts_voice, speed); rate is for the voice.ps1 fallback. Still synthetic: record real takes before a release that features it.",
  "voice": [
   {
    "id": "v1",
    "t": 2.2,
-   "rate": -1,
-   "text": "Seventy years since the war took Earth.",
-   "tempo": 1,
-   "speed": 0.9
+   "rate": 0,
+   "speed": 0.85,
+   "text": "For seventy years!"
   },
   {
    "id": "v2",
-   "t": 5.0,
+   "t": 8.2,
    "rate": -1,
-   "text": "The empires took the rest.",
-   "tempo": 1,
-   "speed": 0.9
+   "speed": 0.9,
+   "text": "The empires split the bounty."
   },
   {
    "id": "v3",
-   "t": 7.4,
+   "t": 13.6,
    "rate": -1,
-   "text": "We owe no king. No country.",
-   "tempo": 1,
-   "speed": 0.85,
-   "say": "We owe no king. No country."
+   "speed": 0.8,
+   "text": "No more."
   },
   {
    "id": "v4",
-   "t": 13.0,
-   "rate": 0,
-   "text": "We come from the dark.",
-   "tempo": 1,
-   "speed": 0.9
+   "t": 16.3,
+   "rate": -2,
+   "speed": 0.75,
+   "text": "We are..."
   },
   {
    "id": "v5",
-   "t": 14.1,
-   "rate": 1,
-   "text": "We hit hard. We hit fast.",
-   "tempo": 1,
-   "speed": 0.95
-  },
-  {
-   "id": "v6",
-   "t": 16.6,
+   "t": 17.45,
    "rate": -2,
-   "text": "We are Marauders.",
-   "tempo": 1,
-   "say": "We. Are. Marauders.",
-   "speed": 0.75
+   "speed": 0.75,
+   "text": "Marauders."
   }
  ],
- "tts_voice": "am_fenrir"
+ "tts_voice": "bm_lewis",
+ "static": [
+  [
+   4.1,
+   0.7
+  ],
+  [
+   6.9,
+   0.5
+  ],
+  [
+   14.8,
+   0.6
+  ]
+ ]
 }

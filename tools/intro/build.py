@@ -39,6 +39,7 @@ MUSIC_OUT = SLAM  # the music is gone by the slam
 # Lines come from voice.py (Kokoro, in its own venv; voice.ps1's Windows voice without it) unless --vo DIR holds
 # recorded <id>.wav files. Synthetic either way: record real takes before a release that features the broadcast.
 VOICE = json.load(open(os.path.join(HERE, "voice.json")))["voice"]
+SFX += [(r"free_radio_sounds_audio\static-burst-short.wav", t, v) for t, v in json.load(open(os.path.join(HERE, "voice.json")))["static"]]
 KOKORO = r"E:\devtools\kokoro\venv\Scripts\python.exe"
 VO_PITCH = 0.92  # a touch deeper and rougher
 # Trim the takes' silence, drop the pitch, then a ship-radio band, some grit and a short hull echo.
