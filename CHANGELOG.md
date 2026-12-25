@@ -2,6 +2,36 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 25 Dec 2026, build 69 (`public-test-20261225.69`)
+
+A new look for the fan-made intro, and a batch of fixes for saves, crews, soldiers and rival crews. On build 1 of 17 Nov or
+later (builds 63-66: see build 67's note below), the launcher's orange **!** installs this one for you, keeping your saves.
+
+### Changes
+
+- **Fan-made intro: the gritty cut (PR #719):** the same story and broadcast, remade to look like it belongs in Marauders: a
+  rusted, riveted gunboat, a near-black sky, real flame and smoke, and a dock whose doors shut on a painted skull and
+  crossbones. Still off by default (the launcher's **Fan-made intro video** box).
+
+### Fixes
+
+- **Saves and crew (#554, #555, PR #712):** a damaged crew file is kept aside instead of being replaced by an empty roster,
+  importing a backup brings the crew and their gear, and Undo last raid won't put a cut-off copy over a good save or keep the
+  crew's credit for the undone raid. Crew you can't afford no longer come along for free once a wage has emptied the bank.
+- **Problem reports (#554, #555, PR #712):** a report made with the game open includes the live save, and one locked file no
+  longer stops the whole report.
+- **Soldiers (#413, PR #716):** a soldier who replaces a dead one now stops to reload, and soldiers no longer give up on a new
+  fight because of the last one.
+- **Rival crews (PR #715):** boarders keep fighting after their ship is sunk or leaves, turrets the mod fits keep their own
+  damage (some were far too weak), and a crew no longer spawns early when you come back to a station.
+- **Death screen (PR #718):** the damage total counts every recent hit, not only the last 16.
+- **F10 presets (PR #717):** saving during a raid condition stores your own values, not the condition's, and long non-English
+  names are no longer cut in the middle of a letter.
+- **Game folder (PR #713):** after a game update, switching back to online no longer restores outdated files, and game folders
+  with non-English letters or [square brackets] in the path work.
+- **Offline server (PR #714):** it refuses requests from web pages, keeps running when it meets a file it can't read, and two
+  players on one PC no longer share recovered loot.
+
 ## Public test, 18 Dec 2026, build 68 (`public-test-20261218.68`)
 
 The fan-made intro gets a voice. On build 1 of 17 Nov or later (builds 63-66: see build 67's note below), the
