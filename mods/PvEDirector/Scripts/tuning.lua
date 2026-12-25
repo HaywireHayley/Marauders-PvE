@@ -775,18 +775,27 @@ local function applyPreset(i)
     showTab(ui.tab)
 end
 
+-- A row's value as yours: a raid condition's values last the raid and are never saved, in a preset either.
+local function own(r)
+    if X.base then return X.base(r.t, r.k, r.i, get(r)) end
+    return get(r)
+end
+
 local function matchesMine(m)
     for _, r in ipairs(rows) do
         local want = stored(m.values, r) or r.default
-        if math.abs(get(r) - want) >= r.step / 2 then return false end
+        if math.abs(own(r) - want) >= r.step / 2 then return false end
     end
     return true
 end
 
 -- A name you typed: one line, and no square brackets (they mark a preset in the file).
 local function cleanName(name)
-    name = (name or ""):gsub("[%[%]%c]", " "):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
-    return name:sub(1, 32)
+    -- (ASCII ranges, not %c and %s: those follow the locale and can eat half a letter)
+    name = (name or ""):gsub("[%[%]\1-\31\127]", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")
+    local n = math.min(#name, 32) -- (bytes: don't cut a letter like é or я in half, the launcher reads UTF-8)
+    while n > 0 and (name:byte(n + 1) or 0) >= 0x80 and name:byte(n + 1) < 0xC0 do n = n - 1 end
+    return name:sub(1, n)
 end
 
 local function saveCurrent(name)
@@ -802,7 +811,8 @@ local function saveCurrent(name)
     end
     local values = {}
     for _, r in ipairs(rows) do
-        if get(r) ~= r.default then values[r.id] = get(r) end
+        local v = own(r)
+        if v ~= r.default then values[r.id] = v end
     end
     local entry
     for _, m in ipairs(mine) do

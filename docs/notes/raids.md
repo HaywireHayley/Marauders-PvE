@@ -877,3 +877,8 @@ raiders and commandos, and even in a raid with no kills.
 - Not verified: a real contract roll (the counts were read from the events and a chapter step, not a rolled Luger
   contract). A rival killed by your crew in the same moment as your kill of a soldier could still be claimed by that
   soldier's event (both die in the same update).
+
+## F10 presets: your values, whole names (2026-12-25)
+- F10 presets saved a raid condition's values as yours, and cut names at 32 bytes inside a letter, which the launcher then
+  couldn't read. Both fixed (tuning.lua, launcher/settings.py).
+- Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.

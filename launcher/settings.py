@@ -48,7 +48,7 @@ def read_values(path=None):
     """id -> value for the settings changed from their defaults."""
     out = {}
     try:
-        with open(path or VALUES, encoding="utf-8") as f:
+        with open(path or VALUES, encoding="utf-8", errors="replace") as f:
             for line in f:
                 key, sep, val = line.strip().partition("=")
                 v = _num(val) if sep else None
@@ -99,7 +99,7 @@ def read_presets(path=None):
     """Your own presets, in file order: [{"name", "values"}]."""
     out, cur = [], None
     try:
-        with open(path or PRESETS, encoding="utf-8") as f:
+        with open(path or PRESETS, encoding="utf-8", errors="replace") as f:
             for line in f:
                 line = line.strip()
                 if line.startswith("[") and line.endswith("]"):
