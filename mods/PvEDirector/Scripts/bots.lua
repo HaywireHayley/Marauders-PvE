@@ -321,6 +321,7 @@ local function engage(e, pawn, entry)
     e.foeEntry = entry or PLAYER
     e.inCombat = true
     e.investigate = nil
+    e.blindHeld, e.blindSince = nil, nil -- the last fight's: its LOSE_TRACK clock dropped this one at once
     e.holdUntil = os.clock() + AI.reactionTime(e)
     e.ctrl:StopMovement()
     if not e.ctrl.BrainComponent:IsRunning() then
