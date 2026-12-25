@@ -275,3 +275,11 @@ so a recovered save fell back to 15 rows (reported: 20 -> 15, build 45).
   The greyed-out button checks again when clicked, and a launcher left open checks every hour.
 - After publishing, check the real thing: an unzipped previous build's `python launcher/update.py check` must say
   `behind: True`.
+
+## Imports, undo and reports: four fixes (2026-12-25)
+- Import left crew.lua behind, and with it the crew's gear. The game runs crew.lua (`dofile`), so an imported one is parsed
+  and rewritten as data, never copied; one that can't be read is left out.
+- Undo last raid refuses a copy that can't be read, and drops crew.lua's `raid` entry so the undone raid isn't credited.
+- The report zip adds `save/live_state.json` when the game is still open (#554: the slot copy is from before the raid), and
+  a locked file becomes a line of text instead of ending the report (#555). Neither explains the lost ship or the bad save.
+- Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.

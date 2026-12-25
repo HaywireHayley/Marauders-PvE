@@ -430,3 +430,10 @@ Setup: host on a throwaway save (stand-in started first with `--dir backend\join
   12 s later one stood 0.5 m and the other 1.4 m from the spot; they stayed there with the player 6-7 m away; `hold` ("Crew:
   on me") brought them back to following. Not tested: the key itself (the bridge called the same function), a long send
   (30-60 m), a fight while holding at the spot, the two "can't" lines.
+
+## crew.lua overwritten, free hires (2026-12-25)
+- A crew.lua that didn't load (cut off mid-write, a typo) counted as no crew, and the next save wrote an empty roster over
+  it. It is now kept as `crew.damaged-<date>.lua`, and saves are written to `crew.new.lua` and swapped in.
+- payWages took $0 as "cash not read yet", so once a wage emptied the bank the rest of the crew came free. After a wage
+  has been taken in this launch, $0 is believed.
+- Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
