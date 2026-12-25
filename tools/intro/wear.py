@@ -1,8 +1,8 @@
-"""Wear for the tug: worn ceramic on the tiles, and battle damage on the red plating.
+"""Paint for the intro's ironwork: bare steel, lapped plates, rivets, rust runs, soot and battle damage.
 
-python wear.py <tex dir> <glb> [<glb> ...]
-Paints by where each texel sits on the ship (not by its place in the UV map), so a scratch or the soot runs on across
-plates and seams. `ceramic` is made here from nothing; `hull_rust` goes over what texture.py exported.
+python wear.py <out dir> <glb> [<glb> ...] [--draft]
+Paints by where each texel sits on the model (not by its place in the UV map), so a scratch or the soot runs on across
+plates and seams. Every material called <kind>_<part>, with a kind listed in KINDS, gets its own maps.
 """
 import json
 import os
@@ -170,76 +170,132 @@ def scratches(m, rnd, count, length, width):
     return out
 
 
-def ceramic(m):
-    rnd = np.random.default_rng(5)
-    p, n_tri = m.p, len(m.pos)
-    # which tile each texel is on: triangles that share corners
-    key = np.unique(np.round(m.pos.reshape(-1, 3), 3), axis=0, return_inverse=True)[1].reshape(n_tri, 3)
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-    nv = key.max() + 1
-    g = coo_matrix((np.ones(2 * n_tri), (np.r_[key[:, 0], key[:, 1]], np.r_[key[:, 1], key[:, 2]])), (nv, nv))
-    count, label = connected_components(g, directed=False)
-    tile = label[key[:, 0]][m.tri[m.mask]]
-    tone, burnt, broken = rnd.normal(0, 0.05, count)[tile], (rnd.random(count) < 0.14)[tile], (rnd.random(count) < 0.45)[tile]
-    edge = ndimage.distance_transform_edt(m.mask)[m.mask] * m.texel  # metres to the tile's edge
-
-    col = mix(np.full((len(p), 3), 1.0) * [0.80, 0.765, 0.69], [0.66, 0.60, 0.50], fbm(p * 1.3, 4, 1))  # uneven, yellowed glaze
-    col = col * (1 + tone)[:, None]
-    grime = step(0.42, 0.72, fbm(p * [1.2, 4.5, 4.5], 5, 20))  # smears trail aft along the hull
-    col = mix(col, [0.30, 0.25, 0.20], 0.55 * grime)
-    col = mix(col, [0.27, 0.22, 0.18], 0.75 * step(0.10, 0.0, edge + 0.07 * (fbm(p * 9, 3, 30) - 0.5)))  # dirt in the joints
-    rust = step(0.60, 0.72, fbm(p * [5, 5, 0.9], 4, 40)) * step(0.35, 0.0, edge)  # runs down from the plate behind
-    col = mix(col, [0.43, 0.19, 0.08], 0.6 * rust)
-    scorch = np.clip(burnt * step(0.2, 0.6, fbm(p * 2.2, 4, 50)) + step(-2.6, -5.2, p[:, 0] + 1.2 * (fbm(p * 1.5, 4, 55) - 0.5)), 0, 1)
-    col = mix(col, [0.085, 0.075, 0.07], 0.8 * scorch)
-    rough = 0.42 + 0.3 * grime + 0.3 * scorch + 0.08 * fbm(p * 14, 3, 60)
-    # crazing over everything, deep cracks in the broken ones
-    fine, deep = step(0.035, 0.0, cracks(p * 7, 70)), broken * step(0.035, 0.008, cracks(p * 1.9 + 0.1 * fbm(p * 6, 3, 75)[:, None], 80))
-    col = mix(col, [0.22, 0.18, 0.15], 0.3 * fine)
-    col = mix(col, [0.05, 0.045, 0.04], 0.95 * deep)
-    # chips: along the edges and corners, and a few pits; the dark porous core shows
-    chip = step(0.0, 0.012, 0.085 * step(0.5, 0.72, fbm(p * 4.5, 4, 90)) + 0.02 * broken - edge)
-    chip = np.maximum(chip, step(0.735, 0.75, fbm(p * 5.5, 4, 95)))
-    col = mix(col, np.array([0.17, 0.15, 0.135]) * (0.6 + 0.8 * fbm(p * 22, 3, 99))[:, None], chip)
-    rough = mix(rough, 0.95, chip)
-    m.height = -0.018 * chip - 0.012 * deep - 0.002 * fine + 0.002 * fbm(p * 6, 3, 100)
-    m.save("baseColor", col)
-    m.save("roughness", rough)
-    m.save("metallic", np.zeros(len(p)))
-    m.save_normal()
+def stencil(m, col, text, x, z, height, tone):
+    """Worn stencil paint on both flanks, `height` metres tall, centred on (x, z)."""
+    from PIL import ImageDraw, ImageFont
+    im = Image.new("L", (1024, 512))
+    font = ImageFont.truetype("impact.ttf", 420)
+    ImageDraw.Draw(im).text((512, 256), text, 255, font, anchor="mm")
+    a = np.asarray(im) / 255.0
+    s = 300 / height  # the digits are about 300 px tall
+    side = np.where(m.p[:, 1] < 0, 1, -1)  # reads the right way round from either side
+    u, v = (512 + (m.p[:, 0] - x) * s * side).astype(int), (256 - (m.p[:, 2] - z) * s).astype(int)
+    ok = (u >= 0) & (u < 1024) & (v >= 0) & (v < 512)
+    k = np.zeros(len(m.p))
+    k[ok] = a[v[ok], u[ok]]
+    k *= step(0.72, 0.56, fbm(m.p * 5, 5, 300)) * 0.85
+    return mix(col, tone, k)
 
 
-def hull(m):
-    rnd = np.random.default_rng(9)
-    p = m.p
-    col, rough, metal = m.load("baseColor"), m.load("roughness")[:, 0], m.load("metallic")[:, 0]
-    paint = mix(np.full((len(p), 3), 1.0) * [0.47, 0.155, 0.105], [0.36, 0.17, 0.13], step(0.35, 0.65, fbm(p * 0.9, 4, 1)))  # sun-faded red
-    col = mix(col, paint, np.full(len(p), 0.7))
-    col = mix(col, [0.20, 0.10, 0.07], 0.55 * step(0.45, 0.75, fbm(p * [4.5, 4.5, 0.7], 5, 10)))  # grime runs
-    # paint gone in patches: rust at the rim, bare steel inside
-    bare = fbm(p * 1.7, 6, 20) + 0.10 * (fbm(p * 11, 3, 25) - 0.5)
-    rust, steel = step(0.535, 0.565, bare), step(0.585, 0.605, bare)
-    rusty = mix(np.full((len(p), 3), 1.0) * [0.40, 0.17, 0.06], [0.19, 0.08, 0.04], fbm(p * 9, 4, 30))
-    steely = np.array([0.40, 0.385, 0.37]) * (0.55 + 0.7 * fbm(p * [3, 14, 14], 4, 40))[:, None]
-    col = mix(mix(col, rusty, rust), steely, steel)
-    metal, rough = mix(mix(metal * 0.3, 0.1, rust), 0.85, steel), mix(mix(0.6 + 0.2 * rough, 0.92, rust), 0.5, steel)
-    h = -0.006 * rust - 0.004 * steel + 0.02 * fbm(p * 1.1, 3, 50)  # and the plating is dented
-    # gouges from scraping past things
-    cut = np.maximum(scratches(m, rnd, 60, (0.4, 2.4), (0.012, 0.035)), 0.8 * scratches(m, rnd, 220, (0.15, 0.8), (0.006, 0.014)))
-    col, metal, rough = mix(col, [0.52, 0.50, 0.47], 0.85 * cut), mix(metal, 0.9, cut), mix(rough, 0.38, cut)
-    h = h - 0.012 * cut
-    # hits: a dark crater with a bright torn lip and a scorched halo
-    ragged = 1 + 0.9 * (fbm(p * 8, 3, 60) - 0.5)
-    for i in rnd.integers(0, len(p), 34):
-        r = rnd.uniform(0.05, 0.17)
-        d = np.linalg.norm(p - p[i], axis=1) / r * ragged
-        halo, lip, hole = step(4.0, 0.8, d), step(1.45, 1.1, d), step(1.0, 0.8, d)
-        col = mix(mix(mix(col, [0.05, 0.04, 0.035], 0.75 * halo), [0.5, 0.47, 0.44], lip), [0.02, 0.018, 0.016], hole)
-        metal, rough = mix(metal, 0.8, lip * (1 - hole)), mix(mix(rough, 0.95, halo), 0.45, lip * (1 - hole))
-        h = h + r * (0.12 * lip - 0.5 * hole)
-    soot = step(-2.8, -5.4, p[:, 0] + 1.6 * (fbm(p * 1.3, 4, 70) - 0.5))  # towards the engine
-    col, rough = mix(col, [0.045, 0.04, 0.038], 0.8 * soot), mix(rough, 0.95, soot)
+def skull(m, col, y, z, size):
+    """A crude hand-painted skull and crossbones on the bay doors, centred on (y, z) and seen from -X."""
+    from PIL import ImageDraw, ImageFilter
+    im = Image.new("L", (1000, 1000))
+    d = ImageDraw.Draw(im)
+    for a, b in (((130, 610), (870, 930)), ((870, 610), (130, 930))):
+        d.line([a, b], 255, 62)
+        for x, w in (a, b):
+            d.ellipse([x - 52, w - 58, x + 34, w + 28], fill=255), d.ellipse([x - 30, w - 24, x + 56, w + 62], fill=255)
+    d.polygon([(210, 330), (240, 190), (340, 95), (500, 62), (660, 95), (760, 190), (790, 330), (770, 470), (700, 560), (672, 700), (328, 700), (300, 560), (230, 470)], fill=255)
+    d.polygon([(292, 360), (350, 320), (450, 352), (456, 440), (400, 492), (312, 470)], fill=0)
+    d.polygon([(708, 360), (650, 320), (550, 352), (544, 440), (600, 492), (688, 470)], fill=0)
+    d.polygon([(500, 470), (462, 566), (492, 556), (508, 556), (538, 566)], fill=0)
+    for x in range(366, 660, 54):
+        d.line([(x, 612), (x + 4, 700)], 0, 13)
+    d.line([(330, 622), (670, 622)], 0, 10)
+    a = np.asarray(im.filter(ImageFilter.GaussianBlur(3))) / 255.0
+    s = 1000 / size
+    u, v = (500 - (m.p[:, 1] - y) * s).astype(int), (450 - (m.p[:, 2] - z) * s).astype(int)
+    ok = (u >= 0) & (u < 1000) & (v >= 0) & (v < 1000)
+    k = np.zeros(len(m.p))
+    k[ok] = a[v[ok], u[ok]]
+    drips = step(0.62, 0.70, fbm(m.p * [1, 9, 0.5], 4, 320)) * 0.25
+    k = np.clip(k * step(0.66, 0.44, fbm(m.p * 1.6, 6, 310)) + drips * (k > 0), 0, 1) * 0.92
+    return mix(col, [0.72, 0.68, 0.59], k)
+
+
+def steel(m, tone=0.30, rust=0.5, soot=None, plates=None, hits=0, cuts=0, paint=0.0, mark=None, door=None, grid=None, seed=0):
+    """Dark worn steel. plates: (metres along X, courses round it) of lapped plating with seams and rivets.
+    soot: (x where it starts, x where it is thick). paint: how much of the old red is left."""
+    rnd = np.random.default_rng(9 + seed)
+    p, s = m.p, seed * 100
+    big, fine = fbm(p * 0.8, 5, 1 + s), fbm(p * 7, 5, 5 + s)
+    brushed = fbm(p * [2, 16, 16], 4, 10 + s)
+    col = np.full((len(p), 3), 1.0) * [tone, tone * 0.99, tone * 0.97] * (0.62 + 0.5 * big + 0.3 * brushed)[:, None]
+    rough = 0.34 + 0.34 * big + 0.16 * fine
+    metal = np.full(len(p), 0.9)
+    h = 0.035 * fbm(p * 0.9, 3, 15 + s) + 0.003 * fine
+    if plates:
+        lx, n = plates
+        a = np.arctan2(p[:, 2], p[:, 1]) / (2 * np.pi) * n
+        row = np.floor(p[:, 0] / lx).astype(int)
+        a = a + 0.5 * (row % 2)  # brick-laid
+        cell = np.stack([row, np.floor(a).astype(int) % n, np.zeros(len(p), int)], 1)
+        shade = hashed(cell, 40 + s)
+        col = col * (0.72 + 0.56 * shade)[:, None]  # every plate came from somewhere else
+        rough = np.clip(rough + 0.22 * (hashed(cell, 41 + s) - 0.5), 0.2, 0.95)
+        r = np.hypot(p[:, 1], p[:, 2])
+        dx = np.abs((p[:, 0] / lx + 0.5) % 1 - 0.5) * lx
+        da = np.abs((a + 0.5) % 1 - 0.5) * 2 * np.pi * r / n
+        seam = np.maximum(step(0.028, 0.006, dx), step(0.028, 0.006, da))
+        h = h - 0.014 * seam + 0.012 * (shade - 0.5)
+        col = mix(col, [0.03, 0.026, 0.024], 0.85 * seam)
+        rough = mix(rough, 0.95, seam)
+        # rivets along the lengthwise seams (the ring frames carry real ones), and a dirty halo round each
+        t = np.abs((p[:, 0] / 0.17 + 0.5) % 1 - 0.5) * 0.17
+        dr = np.hypot(t, da - 0.075)
+        riv = step(0.026, 0.014, dr)
+        h = h + 0.012 * riv
+        col = mix(mix(col, [0.05, 0.04, 0.035], 0.5 * step(0.06, 0.028, dr)), [0.42, 0.41, 0.40], 0.55 * riv)
+    if grid:  # flat plating on walls and boxes: `grid` metres a plate, with a seam and a row of rivets
+        q = p / [grid, grid, grid * 0.8] + 0.37
+        shade = hashed(np.floor(q).astype(np.int64), 45 + s)
+        d = np.abs((q + 0.5) % 1 - 0.5) * [grid, grid, grid * 0.8]
+        near = np.sort(d, 1)
+        seam = step(0.05, 0.012, near[:, 0])
+        riv = step(0.05, 0.03, np.hypot(near[:, 0] - 0.13, np.abs((near[:, 1] / 0.3 + 0.5) % 1 - 0.5) * 0.3))
+        col = col * (0.6 + 0.7 * shade)[:, None]
+        h = h - 0.03 * seam + 0.025 * riv
+        col, rough = mix(col, [0.02, 0.018, 0.016], 0.85 * seam), mix(rough, 0.95, seam)
+        col = mix(col, [0.35, 0.34, 0.33], 0.4 * riv)
+    if paint:
+        left = step(0.55, 0.60, fbm(p * 0.7, 6, 60 + s) + 0.10 * (fine - 0.5)) * paint
+        col = mix(col, np.array([0.27, 0.055, 0.045]) * (0.6 + 0.7 * fine)[:, None], left)
+        metal, rough = mix(metal, 0.15, left), mix(rough, 0.72, left)
+        h = h + 0.002 * left
+    if mark:
+        col = stencil(m, col, *mark, [0.62, 0.60, 0.55])
+    if door:
+        col = skull(m, col, *door)
+    # rust blooms at random and bleeds straight down in runs
+    runs = step(0.50, 0.74, fbm(p * [6, 6, 0.55], 5, 70 + s)) * step(0.35, 0.65, fbm(p * 0.9, 3, 75 + s))
+    bloom = step(0.60, 0.74, fbm(p * 2.1, 6, 80 + s))
+    rusty = np.array([0.30, 0.115, 0.04]) * (0.45 + 0.9 * fine)[:, None]
+    k = np.clip(rust * (0.65 * runs + 1.0 * bloom), 0, 1)
+    col, metal, rough = mix(col, rusty, k), mix(metal, 0.15, k), mix(rough, 0.92, k)
+    h = h - 0.004 * k * fine
+    grime = step(0.42, 0.75, fbm(p * [2.5, 2.5, 0.8], 5, 90 + s))
+    col, rough = mix(col, [0.035, 0.03, 0.027], 0.6 * grime), mix(rough, 0.85, 0.6 * grime)
+    # rubbed bright along the edges of every part
+    edge = ndimage.distance_transform_edt(m.mask)[m.mask] * m.texel
+    rub = step(0.03, 0.0, edge) * step(0.45, 0.65, fbm(p * 3, 4, 95 + s))
+    col, rough = mix(col, [0.45, 0.44, 0.43], 0.6 * rub), mix(rough, 0.35, 0.6 * rub)
+    if cuts:
+        cut = np.maximum(scratches(m, rnd, cuts, (0.5, 3.0), (0.010, 0.03)), 0.8 * scratches(m, rnd, 4 * cuts, (0.15, 0.9), (0.005, 0.012)))
+        col, metal, rough = mix(col, [0.50, 0.49, 0.47], 0.8 * cut), mix(metal, 0.95, cut), mix(rough, 0.3, cut)
+        h = h - 0.010 * cut
+    if hits:  # a dark crater with a bright torn lip and a scorched halo
+        ragged = 1 + 0.9 * (fbm(p * 8, 3, 110 + s) - 0.5)
+        for i in rnd.integers(0, len(p), hits):
+            r = rnd.uniform(0.04, 0.15)
+            d = np.linalg.norm(p - p[i], axis=1) / r * ragged
+            halo, lip, hole = step(5.0, 0.8, d), step(1.45, 1.1, d), step(1.0, 0.8, d)
+            col = mix(mix(mix(col, [0.02, 0.018, 0.016], 0.8 * halo), [0.5, 0.48, 0.46], lip), [0.008, 0.008, 0.008], hole)
+            metal, rough = mix(metal, 0.9, lip * (1 - hole)), mix(mix(rough, 0.95, halo), 0.4, lip * (1 - hole))
+            h = h + r * (0.12 * lip - 0.5 * hole)
+    if soot:
+        k = step(soot[0], soot[1], p[:, 0] + 1.8 * (fbm(p * [0.5, 1.6, 1.6], 4, 120 + s) - 0.5))
+        col, rough = mix(col, [0.018, 0.016, 0.015], 0.85 * k), mix(rough, 0.95, 0.8 * k)
     m.height = h
     m.save("baseColor", col)
     m.save("roughness", rough)
@@ -247,14 +303,38 @@ def hull(m):
     m.save_normal()
 
 
+# kind (the part of a material's name before the first _) -> how it is painted; "station" glbs use the second table
+KINDS = {
+    "hull": dict(tone=0.36, rust=0.32, soot=(-2.0, -5.0), plates=(1.3, 14), hits=16, cuts=60, paint=0.30, seed=1),
+    "plate": dict(tone=0.27, rust=0.8, soot=(-2.0, -5.0), cuts=25, seed=2),
+    "iron": dict(tone=0.20, rust=0.6, cuts=10, seed=3),
+    "gun": dict(tone=0.16, rust=0.25, cuts=20, seed=4),
+    "engine": dict(tone=0.24, rust=0.7, soot=(-4.6, -7.4), cuts=12, seed=5),
+    "dock": dict(tone=0.20, rust=0.75, grid=2.2, cuts=30, hits=10, seed=6),
+}
+OWN = {"hull_sail": dict(plates=None, hits=5, mark=("70", 3.65, 3.42, 1.05), paint=0.4), "hull_planes": dict(plates=None, hits=4), "hull_tanks": dict(plates=(1.3, 5), paint=0.7),
+       "dock_doorl": dict(door=(10, 6.4, 9.6)), "dock_doorr": dict(door=(10, 6.4, 9.6)), "dock_hulka": dict(seed=7, rust=1.0), "dock_hulkb": dict(seed=8), "dock_hulkc": dict(seed=9)}
+
+
+def materials(glb):
+    data = open(glb, "rb").read()
+    return {x["name"] for x in json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]]).get("materials", [])}
+
+
 def main():
     global SIZE
     out, glbs = sys.argv[1], [a for a in sys.argv[2:] if a.endswith(".glb")]
-    if "--draft" in sys.argv:  # a quarter of the texels, for checking the look
-        SIZE = 1024
-    ceramic(Maps(out, "ceramic", glbs))
-    hull(Maps(out, "hull_rust", glbs))
-    print("wear: ceramic, hull_rust")
+    os.makedirs(out, exist_ok=True)
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
+    for name in sorted({n for g in glbs for n in materials(g) if n.startswith(only)}):
+        kind = name.split("_")[0]
+        if kind not in KINDS or "_" not in name:
+            continue
+        SIZE = 2048 if name in ("hull_hull", "dock_frame") else 1024
+        if "--draft" in sys.argv:
+            SIZE //= 2
+        steel(Maps(out, name, glbs), **{**KINDS[kind], **OWN.get(name, {})})
+        print("painted", name, SIZE, flush=True)
 
 
 if __name__ == "__main__":

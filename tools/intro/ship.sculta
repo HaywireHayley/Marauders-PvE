@@ -1,76 +1,85 @@
-# Fan intro: a beat-up salvage tug, modelled here from scratch in the spirit of the game's ships (no game files used).
-# X forward, Z up, metres. Silhouette: a wide, low, faceted hull like a beetle or a submersible, an
-# armoured APC bow, one big caged main engine at the back with two small thrusters above it, and two big flat
-# stabiliser panels hanging off the rear quarters. Every painted part is unwrapped for TextureCraft.
+# Fan intro: a pirate gunboat, modelled here from scratch in the spirit of the game's ships (no game files used).
+# X forward, Z up, metres. A long riveted pressure hull like a U-boat's: ring frames, a deck casing, a conning tower with
+# periscopes, a flak mount, saddle tanks, and one big caged engine at the tail. wear.py paints every part.
 
-# Hull: a revolved body squashed wide and low, with weld seams, a flat belly and a squared-off tail.
-_body = revolve([(0.0, -6.4), (2.3, -6.3), (2.9, -5.0), (3.1, -2.0), (3.0, 1.5), (2.6, 4.0), (1.8, 5.8), (0.0, 6.6)], segs=12) | rot(0, 90, 0) | scale(0.8, 1.2, 0.85)
-_seams = [pipe(3.7, 3.25, 0.12) | rot(0, 90, 0) | move(x, 0, 0) for x in [-3.0, -0.6, 1.9]]
-# Bow: the round front is cut off for an armoured one, like an APC's: a long sloped glacis, angled cheeks, a short
-# undercut lower plate, and one hard nose edge. Same twelve corners as the hull at x = 3.4.
-_bow = loft([(3.4, [(1.950, 0.000), (1.832, 1.493), (1.058, 2.587), (0.000, 2.987), (-1.058, 2.587), (-1.832, 1.493), (-1.872, 0.000), (-1.832, -1.493), (-1.058, -2.587), (-0.000, -2.987), (1.058, -2.587), (1.832, -1.493)]), (5.9, [(0.500, 0.000), (0.500, 1.195), (0.500, 2.069), (0.120, 2.250), (-0.100, 2.069), (-0.100, 1.195), (-0.100, 0.000), (-0.100, -1.195), (-0.100, -2.069), (0.120, -2.250), (0.500, -2.069), (0.500, -1.195)])]) | rot(0, 90, 0)
-hull = _body | cut(union(_seams)) | cut(box(16, 9, 2, at=(0, 0, -3.0))) | cut(box(8, 12, 12, at=(7.42, 0, 0))) | add(_bow) | unwrap(angle=50)
-  | mat("hull_rust", color=(0.46, 0.22, 0.14), metallic=0.5, roughness=0.75)
+# Pressure hull, tail to bow, and the lapped plating over it: every other course stands proud, so the seams catch the light.
+_core = revolve([(0, -5.4), (1.75, -5.4), (2.2, -3.6), (2.42, -1.0), (2.45, 7.0), (2.25, 9.6), (1.75, 11.8), (1.05, 13.4), (0.45, 14.1), (0, 14.2)], segs=48) | rot(0, 90, 0)
+_course = [pipe(2.45 + 0.05 * (1 + i % 2), 2.2, 1.24) | rot(0, 90, 0) | move(-0.4 + 1.3 * i, 0, 0) for i in range(0, 6)]
+hull = _core | add(union(_course)) | scale(1, 0.94, 1.06) | unwrap(angle=50) | mat("hull_hull", color=(0.2, 0.2, 0.21), metallic=0.8, roughness=0.5)
 
-# Battered plates bolted over the top. The flanks and fins carry ceramic tiles (tiles.sculta, from make_tiles.py).
-_patch = [box(2.6, 2.0, 0.18, at=(-2.0, 0.8, 2.5)) | rot(3, 0, 5), box(2.0, 2.2, 0.18, at=(0.6, -0.9, 2.4)) | rot(-4, 2, 0)]
-plates = union(_patch) | unwrap(angle=50) | mat("hull_plate", color=(0.62, 0.58, 0.50), metallic=0.6, roughness=0.6)
-rivets = sphere(0.06, segs=8, rings=4, at=[(x, 1.2 * r * cos(a * pi / 8), 0.85 * r * sin(a * pi / 8)) for (x, r) in [(-3.0, 3.03), (-0.6, 3.1), (1.9, 2.8)] for a in range(1, 8)])
-  | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+# Ring frames with rivets on both sides, and stringers along the flanks.
+_frames = [pipe(2.62, 2.3, 0.1) | rot(0, 90, 0) | move(-1.07 + 1.3 * i, 0, 0) for i in range(0, 7)] + [pipe(r, r - 0.3, 0.12) | rot(0, 90, 0) | move(x, 0, 0) for (x, r) in [(-3.6, 2.27), (-2.4, 2.4), (9.0, 2.38), (10.4, 2.13), (11.8, 1.83), (13.0, 1.3)]]
+_string = [box(14.5, 0.09, 0.14) | move(2.6, 2.52 * cos(a), 2.52 * sin(a)) for a in [0.12, 0.62, -0.5, -1.0, 3.02, 2.52, 3.64, 4.14]]
+frames = union(_frames) | add(union(_string)) | scale(1, 0.94, 1.06) | unwrap(angle=50) | mat("iron_frames", color=(0.12, 0.12, 0.13), metallic=0.85, roughness=0.55)
+rivets_a = sphere(0.038, segs=6, rings=3, at=[(-1.07 + 1.3 * i + d, 0.94 * 2.56 * cos(k * pi / 22), 1.06 * 2.56 * sin(k * pi / 22)) for i in [0, 1, 2, 3] for d in [-0.13, 0.13] for k in range(0, 44)])
+  | mat("steel_bright", color=(0.3, 0.3, 0.31), metallic=0.95, roughness=0.32)
+rivets_b = sphere(0.038, segs=6, rings=3, at=[(-1.07 + 1.3 * i + d, 0.94 * 2.56 * cos(k * pi / 22), 1.06 * 2.56 * sin(k * pi / 22)) for i in [4, 5, 6] for d in [-0.13, 0.13] for k in range(0, 44)])
+  | mat("steel_bright", color=(0.3, 0.3, 0.31), metallic=0.95, roughness=0.32)
+rivets_bow = sphere(0.036, segs=6, rings=3, at=[(x + d, 0.94 * (r + 0.02) * cos(k * pi / 18), 1.06 * (r + 0.02) * sin(k * pi / 18)) for (x, r) in [(-3.6, 2.2), (-2.4, 2.31), (9.0, 2.31), (10.4, 2.06), (11.8, 1.75)] for d in [-0.14, 0.14] for k in range(0, 36)])
+  | mat("steel_bright", color=(0.3, 0.3, 0.31), metallic=0.95, roughness=0.32)
 
-# No glass: the crew looks out through periscopes, as in the
-# game's Rustbucket. The big one is fx/periscope.sculta, so it can turn; a small fixed one sits beside it.
-_scope2 = cyl(0.13, 1.1, segs=16, at=(1.7, 0.9, 2.75)) | add(box(0.5, 0.36, 0.34, at=(1.78, 0.9, 3.35)))
-scope2 = _scope2 | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
-# On the glacis (35 degrees): the driver's hatch with three vision blocks, a splash board, tow hooks, caged lamps.
-_hatch = box(0.95, 1.5, 0.12) | bevel(vertical, 0.2) | rot(0, 35.02, 0) | move(3.859, 0.000, 1.603)
-_board = box(0.1, 3.3, 0.5) | rot(0, 35.02, 0) | move(4.515, 0.000, 1.315)
-_boardstays = [box(0.5, 0.07, 0.3) | rot(0, 35.02, 0) | move(4.650, y, 1.135) for y in [-1.3, 0, 1.3]]
-_nose_bar = box(0.28, 4.3, 0.34, at=(5.86, 0, -0.18))
-bow_plate = union([_hatch, _board, _nose_bar] + _boardstays) | unwrap(angle=50) | mat("hull_plate", color=(0.62, 0.58, 0.50), metallic=0.6, roughness=0.6)
-_blocks = [box(0.3, 0.36, 0.3) | rot(0, 35.02, 0) | move(x, y, z) for (x, y, z) in [(4.236, -0.500, 1.449), (4.261, 0.000, 1.432), (4.236, 0.500, 1.449)]]
-_hooks = [tube([(5.9, y - 0.16, -0.25), (6.25, y - 0.1, -0.3), (6.25, y + 0.1, -0.3), (5.9, y + 0.16, -0.25)], r=0.06) for y in [-1.5, 1.5]]
-_cages = [box(0.4, 0.05, 0.42) | move(5.35, y, 0.82) for y in [-2.06, -1.54, 1.54, 2.06]] + [box(0.4, 0.5, 0.05) | move(5.35, y, 1.04) for y in [-1.8, 1.8]]
-bow_iron = union(_blocks + _hooks + _cages) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
-_slits = [box(0.04, 0.26, 0.09) | move(x, y, z) for (x, y, z) in [(4.439, -0.500, 1.393), (4.464, 0.000, 1.375), (4.439, 0.500, 1.393)]]
-slits = union(_slits) | mat("slit", color=(0.02, 0.03, 0.03), metallic=0.2, roughness=0.08)
-lamp_dead = cyl(0.2, 0.3, segs=16, axis=x, at=(5.35, 1.8, 0.78)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
-lamp_body = cyl(0.2, 0.3, segs=16, axis=x, at=(5.35, -1.8, 0.78)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
-lamp_lit = cyl(0.16, 0.04, segs=16, axis=x, at=(5.52, -1.8, 0.78)) | mat("scope_eye", color=(1.0, 0.72, 0.4), emissive=(1.0, 0.66, 0.32), emissive_strength=4)
-# The bow gun in its ball mount, low on the gunner's side.
-chin = sphere(0.42, at=(5.45, 0.9, 0.35)) | add(cyl(0.11, 1.9, axis=x, at=(6.5, 0.9, 0.42))) | add(cyl(0.17, 0.45, axis=x, at=(7.3, 0.9, 0.42))) | unwrap(angle=50)
-  | mat("engine", color=(0.30, 0.30, 0.32), metallic=0.85, roughness=0.4)
+# Deck casing: a slotted walkway along the top, railings, hatches, a cable run.
+_deck = box(13.6, 1.5, 0.5, at=(3.4, 0, 2.72)) | bevel(vertical, 0.35)
+_slots = box(0.5, 0.12, 0.3, at=[(-2.4 + 0.8 * i, s * 0.72, 2.75) for i in range(0, 15) for s in [-1, 1]])
+deck = _deck | cut(_slots) | unwrap(angle=50) | mat("plate_deck", color=(0.24, 0.23, 0.22), metallic=0.7, roughness=0.6)
+_posts = cyl(0.022, 0.75, segs=8, at=[(-2.6 + 1.1 * i, s * 0.68, 3.3) for i in [0, 1, 2, 3, 9, 10, 11, 12] for s in [-1, 1]])
+_rails = [tube([(-2.6, s * 0.68, z), (0.7, s * 0.68, z)], r=0.02) for s in [-1, 1] for z in [3.35, 3.66]] + [tube([(7.3, s * 0.68, z), (10.6, s * 0.68, z)], r=0.02) for s in [-1, 1] for z in [3.35, 3.66]]
+rails = union(_rails) | add(_posts) | mat("iron", color=(0.12, 0.12, 0.13), metallic=0.85, roughness=0.55)
+_hatches = [cyl(0.42, 0.14, segs=24, at=(x, 0, 3.02)) | add(torus(0.26, 0.03, at=(x, 0, 3.16))) for x in [-1.2, 6.9]]
+hatches = union(_hatches) | unwrap(angle=50) | mat("plate_hatches", color=(0.24, 0.23, 0.22), metallic=0.7, roughness=0.6)
 
-# Main engine: one big drum at the tail, wrapped in a ribbed cage, with a glowing core.
-_drum = cyl(2.0, 2.6, segs=36, axis=x, at=(-5.6, 0, -0.1)) | bevel(outer_rim, 0.15, segs=2)
-_rings = [pipe(2.3, 2.05, 0.2) | rot(0, 90, 0) | move(x, 0, -0.1) for x in [-6.0, -6.6, -7.2]]
-_ribs = box(1.6, 0.14, 0.16, at=(-6.6, 0, 2.18)) | radial(14, r=0, axis=x) | move(0, 0, -0.1)
-engine = _drum | add(union(_rings)) | add(_ribs) | unwrap(angle=50)
-  | mat("engine", color=(0.30, 0.30, 0.32), metallic=0.85, roughness=0.4)
-glow = cyl(1.6, 0.1, axis=x, at=[(-6.95, 0, -0.1)]) | add(cyl(0.45, 0.1, axis=x, at=[(-6.55, 1.9, 2.1), (-6.55, -1.9, 2.1)]))
-  | mat("thruster", color=(1.0, 0.5, 0.18), emissive=(1.0, 0.45, 0.12), emissive_strength=5)
+# Conning tower: an armoured oval sail with a lip, vision slits, a ladder, a jumping wire and dead aerials.
+_oval = [(1.7 * cos(k * pi / 14), 0.82 * sin(k * pi / 14)) for k in range(0, 28)]
+_sail = loft([(2.6, [(x * 1.12, y * 1.08) for (x, y) in _oval]), (4.5, _oval)]) | add(loft([(4.5, [(x * 1.1, y * 1.14) for (x, y) in _oval]), (4.66, [(x * 1.1, y * 1.14) for (x, y) in _oval])]))
+sail = _sail | move(3.4, 0, 0) | unwrap(angle=50) | mat("hull_sail", color=(0.2, 0.2, 0.21), metallic=0.8, roughness=0.5)
+_sw = [box(0.14, 0.34, 0.12, at=(5.05, y, 4.1)) for y in [-0.42, 0, 0.42]] + [box(0.36, 0.12, 0.12, at=(x, s * 0.84, 4.12)) for x in [2.9, 4.0] for s in [-1, 1]]
+slits = union(_sw) | mat("slit", color=(0.9, 0.12, 0.05), emissive=(1.0, 0.10, 0.04), emissive_strength=1.6)
+_mast = [cyl(0.05, 2.4, segs=10, at=(2.4, 0.3, 5.7)), cyl(0.09, 1.5, segs=12, at=(4.3, 0.28, 5.3)), box(0.26, 0.2, 0.22, at=(4.34, 0.28, 6.1)), cyl(0.03, 2.4, segs=8, at=(2.1, -0.4, 5.7)), box(0.06, 1.3, 0.06, at=(2.4, 0.3, 6.6)), box(0.06, 0.9, 0.06, at=(2.4, 0.3, 6.25))]
+_wires = [tube([(4.9, 0, 4.7), (9, 0, 3.75), (13.0, 0, 1.6)], r=0.016), tube([(2.0, 0, 4.7), (-1.0, 0, 3.7), (-4.2, 0, 2.5)], r=0.016)]
+_ladder = [box(0.05, 0.05, 1.9, at=(x, -0.95, 3.6)) for x in [2.05, 2.45]] + [box(0.4, 0.04, 0.04, at=(2.25, -0.96, 2.8 + 0.28 * i)) for i in range(0, 7)]
+masts = union(_mast + _wires + _ladder) | mat("iron", color=(0.12, 0.12, 0.13), metallic=0.85, roughness=0.55)
 
-# Two small thrusters riding above the main drum.
-_thr = cyl(0.6, 2.6, segs=24, axis=x) | bevel(outer_rim, 0.1) | add(revolve([(0.45, 0), (0.62, 0), (0.75, 0.6), (0.62, 0.6)], segs=24) | rot(0, -90, 0), at=(-1.3, 0, 0)) | unwrap(angle=50)
-  | mat("engine", color=(0.30, 0.30, 0.32), metallic=0.85, roughness=0.4)
-thrusters = inst(_thr, at=[(-5.0, 1.9, 2.1), (-5.0, -1.9, 2.1)])
+# Twin flak forward of the tower, on a ring mount with a splinter shield.
+_gun = cyl(0.62, 0.22, segs=28, at=(8.6, 0, 3.05)) | add(box(0.8, 0.7, 0.55, at=(8.55, 0, 3.4))) | add(box(0.1, 1.5, 0.95, at=(9.0, 0, 3.55)) | bevel(vertical, 0.04))
+_brl = [cyl(0.065, 2.9, segs=14, axis=x) | add(cyl(0.1, 0.3, segs=14, axis=x, at=(1.35, 0, 0))) | add(cyl(0.1, 1.0, segs=14, axis=x, at=(-0.7, 0, 0))) | rot(0, -11, 0) | move(10.1, y, 3.95) for y in [-0.24, 0.24]]
+flak = _gun | add(union(_brl)) | unwrap(angle=50) | mat("gun_flak", color=(0.10, 0.10, 0.11), metallic=0.9, roughness=0.4)
 
-# Stabilisers: big flat panels on struts, hanging down and out from the rear quarters.
-_panel = box(3.6, 0.18, 2.8) | bevel(vertical, 0.1)
-_panels = [_panel | rot(-38, 0, 0) | move(-3.6, 3.9, -1.7), _panel | rot(38, 0, 0) | move(-3.6, -3.9, -1.7)]
-fins = union(_panels) | unwrap(angle=50) | mat("hull_rust", color=(0.46, 0.22, 0.14), metallic=0.5, roughness=0.75)
-_struts = [tube([(-3.0, 2.9 * s, -0.4), (-3.4, 4.0 * s, -1.1)], r=0.18) for s in [1, -1]] + [tube([(-4.4, 2.6 * s, 0.0), (-4.0, 4.1 * s, -0.9)], r=0.13) for s in [1, -1]]
-struts = union(_struts) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+# Bow: a doubled stem plate, two torpedo doors, a tow eye and a caged headlamp.
+_doors = [cyl(0.36, 0.5, segs=24, axis=x, at=(12.6, s * 0.95, -0.25)) | add(pipe(0.42, 0.34, 0.1) | rot(0, 90, 0) | move(12.88, s * 0.95, -0.25)) for s in [-1, 1]]
+_stem = box(3.6, 0.14, 0.4) | rot(0, 27, 0) | move(12.0, 0, 1.5)
+_keel = box(11, 0.5, 0.45, at=(2.6, 0, -2.72)) | bevel(vertical, 0.15)
+bow = union(_doors) | add(_stem) | add(_keel) | unwrap(angle=50) | mat("plate_bow", color=(0.24, 0.23, 0.22), metallic=0.7, roughness=0.6)
+lamp_lit = sphere(0.16, segs=16, rings=10, at=(11.4, -1.72, 0.9)) | mat("lamp", color=(1.0, 0.8, 0.55), emissive=(1.0, 0.78, 0.5), emissive_strength=9)
+_cage = [torus(0.2, 0.02) | rot(0, 90, 0) | move(11.4 + d, -1.72, 0.9) for d in [-0.04, 0.1]] + [cyl(0.2, 0.36, segs=16, axis=x, at=(11.15, -1.7, 0.9))]
+lamp_cage = union(_cage) | mat("iron", color=(0.12, 0.12, 0.13), metallic=0.85, roughness=0.55)
 
-# Clutter on the back: tanks, boxes, pipes, an antenna and a hazard-striped hatch.
-_tanks = [cyl(0.5, 2.6, axis=x, at=(-2.2, 1.2, 2.5)), cyl(0.42, 2.0, axis=x, at=(-2.6, -1.3, 2.4)), sphere(0.6, at=(-3.8, 0, 2.3))]
-tanks = union(_tanks) | unwrap(angle=50) | mat("engine", color=(0.30, 0.30, 0.32), metallic=0.85, roughness=0.4)
-_boxes = [box(1.0, 0.8, 0.6, at=(-0.6, 1.4, 2.6)) | rot(0, 0, 8), box(0.8, 0.9, 0.5, at=(0.6, -1.6, 2.55)), box(1.2, 0.7, 0.5, at=(-3.8, -1.6, 2.1))]
-boxes = union(_boxes) | unwrap(angle=50) | mat("hull_plate", color=(0.62, 0.58, 0.50), metallic=0.6, roughness=0.6)
-_pipes = [tube([(-5.4, 1.4, 1.9), (-3.8, 2.4, 2.1), (-1.8, 2.7, 1.4), (0.8, 3.2, 0.9)], r=0.1), tube([(-5.4, -1.2, 1.9), (-4.0, -2.3, 2.2), (-1.4, -2.9, 1.5)], r=0.1), tube([(-6.0, 0.8, 1.2), (-5.2, 2.2, 0.4), (-3.6, 3.3, -0.4)], r=0.08)]
-pipes = union(_pipes) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
-antenna = cyl(0.04, 3.2, at=(-1.2, -1.0, 3.8)) | add(cyl(0.03, 2.0, at=(-3.4, 1.8, 3.6)) | rot(0, -25, 0))
-  | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
-hatch = cyl(0.7, 0.2, segs=20, at=(1.2, 0.3, 2.55)) | unwrap(angle=50) | mat("hazard", color=(0.85, 0.62, 0.10), metallic=0.3, roughness=0.6)
-navlights = sphere(0.12, segs=10, rings=6, at=[(-3.6, 4.75, -2.8), (-3.6, -4.75, -2.8), (6.0, -2.1, -0.18)])
-  | mat("navlight", color=(1, 0.2, 0.15), emissive=(1, 0.2, 0.1), emissive_strength=8)
+# Saddle tanks slung on the flanks, strapped on, with pipes running aft to the engine.
+_tank = cyl(0.72, 5.4, segs=32, axis=x) | add(sphere(0.72, segs=32, rings=16, at=[(-2.7, 0, 0), (2.7, 0, 0)])) | scale(1, 0.8, 1)
+_tanks = [_tank | move(3.2, s * 2.75, -1.05) for s in [-1, 1]] + [cyl(0.4, 2.2, segs=24, axis=x) | add(sphere(0.4, segs=24, rings=12, at=[(-1.1, 0, 0), (1.1, 0, 0)])) | move(-2.4, s * 2.45, 0.75) for s in [-1, 1]]
+tanks = union(_tanks) | unwrap(angle=50) | mat("hull_tanks", color=(0.2, 0.2, 0.21), metallic=0.8, roughness=0.5)
+_straps = [pipe(0.79, 0.68, 0.16) | rot(0, 90, 0) | scale(1, 0.8, 1) | move(x, s * 2.75, -1.05) for x in [1.0, 2.7, 4.4, 5.6] for s in [-1, 1]]
+_pipes = [tube([(0.6, s * 2.9, -0.9), (-1.4, s * 2.75, -0.9), (-3.0, s * 2.5, -0.5), (-5.0, s * 1.9, -0.6)], r=0.09) for s in [-1, 1]] + [tube([(0.4, s * 2.86, -1.25), (-2.0, s * 2.7, -1.3), (-5.2, s * 1.9, -1.0)], r=0.06) for s in [-1, 1]] + [tube([(6.8, s * 2.42, 0.95), (1.0, s * 2.45, 1.0), (-1.4, s * 2.4, 0.8)], r=0.05) for s in [-1, 1]] + [tube([(7.2, s * 2.3, 1.25), (0.2, s * 2.33, 1.25), (-0.1, s * 2.0, 1.9), (-4.8, s * 1.4, 1.8)], r=0.035) for s in [-1, 1]]
+straps = union(_straps) | add(union(_pipes)) | mat("iron", color=(0.12, 0.12, 0.13), metallic=0.85, roughness=0.55)
+
+# Kit bolted to the flanks: boxes, vents, a patched wound in the side.
+_boxes = [box(0.9, 0.35, 0.6, at=(x, s * 2.5, z)) | bevel(vertical, 0.05) for (x, z) in [(7.4, 0.2), (-0.9, 0.1)] for s in [-1, 1]] + [box(0.5, 0.28, 0.9, at=(5.9, -2.52, 0.35)), box(1.5, 0.12, 1.1, at=(8.6, -2.33, -0.5)) | rot(0, 7, 3), box(1.1, 0.12, 0.8, at=(1.7, -2.5, 0.55)) | rot(0, -5, 0), box(1.3, 0.1, 0.9, at=(0.4, 2.5, 0.5)) | rot(0, 9, 0)]
+_vents = [box(0.06, 0.1, 0.5, at=(6.0 + 0.0 * i, -2.7, 0.35)) | move(0.12 * i - 0.2, 0, 0) for i in range(0, 4)]
+kit = union(_boxes) | add(union(_vents)) | unwrap(angle=50) | mat("plate_kit", color=(0.24, 0.23, 0.22), metallic=0.7, roughness=0.6)
+
+# Tail planes: riveted, tapered, one with a bite out of it.
+_plane = loft([(0, [(-1.5, -0.13), (1.4, -0.10), (1.6, 0), (1.4, 0.10), (-1.5, 0.13)]), (3.0, [(-1.3, -0.06), (0.2, -0.05), (0.35, 0), (0.2, 0.05), (-1.3, 0.06)])])
+_bite = sphere(0.42, at=(0.35, 0, 2.7)) | add(sphere(0.3, at=(0.0, 0, 3.05)))
+_pl = [_plane | cut(_bite) | rot(78, 0, 0) | move(-3.6, -1.7, -0.35), _plane | rot(-78, 0, 0) | move(-3.6, 1.7, -0.35), _plane | scale(1, 1, 0.75) | move(-3.7, 0, 1.9), _plane | scale(1, 1, 0.62) | rot(180, 0, 0) | move(-3.7, 0, -1.9)]
+planes = union(_pl) | unwrap(angle=50) | mat("hull_planes", color=(0.2, 0.2, 0.21), metallic=0.8, roughness=0.5)
+
+# Engine: a banded drum, a bell with petals, a scorched cage, and a white-hot throat set deep inside.
+_drum = revolve([(0, -6.4), (1.62, -6.4), (1.98, -6.1), (2.02, -5.0), (1.8, -4.4), (0, -4.4)], segs=40) | rot(0, 90, 0)
+_bell = revolve([(1.28, -7.6), (1.44, -7.6), (1.62, -6.9), (1.6, -6.2), (1.2, -6.2), (1.36, -6.9)], segs=40) | rot(0, 90, 0)
+_petals = box(1.0, 0.5, 0.07) | rot(0, -9, 0) | move(-7.55, 0, 1.47) | radial(16, r=0, axis=x)
+_bands = [pipe(2.1, 1.9, 0.14) | rot(0, 90, 0) | move(x, 0, 0) for x in [-6.0, -5.55, -5.1]] + [pipe(2.12, 1.98, 0.16) | rot(0, 90, 0) | move(-7.35, 0, 0)]
+_bars = box(2.6, 0.1, 0.13, at=(-6.3, 0, 2.1)) | radial(12, r=0, axis=x)
+engine = _drum | add(union(_bands)) | add(_bars) | unwrap(angle=50) | mat("engine_engine", color=(0.14, 0.13, 0.13), metallic=0.85, roughness=0.5)
+bell = _bell | add(_petals) | unwrap(angle=50) | mat("engine_bell", color=(0.14, 0.13, 0.13), metallic=0.85, roughness=0.5)
+glow = cyl(1.22, 0.06, segs=40, axis=x, at=(-6.45, 0, 0)) | mat("thruster", color=(1.0, 0.6, 0.25), emissive=(1.0, 0.62, 0.28), emissive_strength=14)
+
+navlights = sphere(0.07, segs=10, rings=6, at=[(-4.6, 4.55, 0.27), (-4.6, -4.55, 0.27)]) | mat("navlight", color=(1, 0.08, 0.04), emissive=(1, 0.08, 0.03), emissive_strength=10)

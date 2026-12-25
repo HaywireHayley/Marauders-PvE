@@ -1,11 +1,7 @@
 # Bay door, right half, modelled shut; its shot group slides it open into the rock and back.
-door = box(0.8, 8.6, 11.6, at=(145.6, 14.25, 6)) | bevel(vertical, 0.1) | unwrap(angle=50)
-  | mat("hull_plate", color=(0.55, 0.52, 0.46), metallic=0.7, roughness=0.6)
-ribs = box(1.0, 0.4, 11.2, at=[(145.3, 14.25 + d, 6) for d in [-3, 0, 3]]) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
-edge = box(1.0, 0.9, 11.6, at=(145.3, 14.25 + (-3.85), 6)) | unwrap(angle=50) | mat("hazard", color=(0.85, 0.62, 0.10), metallic=0.3, roughness=0.6)
-# Hand-painted skull and crossbones across both halves, split at the seam so it joins as the doors shut.
-_skull = sphere(2.4, segs=28, rings=14) | scale(0.06, 1.0, 0.95) | move(144.7, 10, 7.4) | add(box(0.12, 2.6, 1.4, at=(144.7, 10, 5.0)))
-_bones = box(0.1, 8.4, 0.7) | rot(40, 0, 0) | move(144.74, 10, 6.6) | add(box(0.1, 8.4, 0.7) | rot(-40, 0, 0) | move(144.74, 10, 6.6))
-skull = _skull | add(_bones) | intersect(box(1, 10, 14, at=(144.7, 15.0, 6))) | mat("paint_bone", color=(0.86, 0.80, 0.64), roughness=0.85)
-_eyes = sphere(0.62, segs=16, rings=8) | scale(0.1, 1.0, 1.15) | move(144.6, 9.1, 7.5) | add(sphere(0.62, segs=16, rings=8) | scale(0.1, 1.0, 1.15) | move(144.6, 10.9, 7.5))
-eyes = _eyes | add(box(0.1, 0.5, 0.7, at=(144.6, 10, 6.4))) | intersect(box(1, 10, 14, at=(144.7, 15.0, 6))) | mat("navlight", color=(1, 0.2, 0.15), emissive=(1, 0.15, 0.08), emissive_strength=6)
+# wear.py paints it, with half of a skull and crossbones that joins up as the doors shut.
+_ribs = [box(0.5, 0.5, 11.6, at=(145.0, 14.25 + d, 6)) for d in [-4.0, 4.0]] + [box(0.5, 8.4, 0.5, at=(145.0, 14.25, z)) for z in [0.5, 11.5]]
+door = box(0.8, 8.6, 11.6, at=(145.6, 14.25, 6)) | add(union(_ribs)) | unwrap(angle=50)
+  | mat("dock_doorr", color=(0.2, 0.19, 0.18), metallic=0.8, roughness=0.6)
+rivets = sphere(0.1, segs=6, rings=3, at=[(144.75, 14.25 + d, 0.9 + 0.8 * i) for i in range(0, 14) for d in [-4.0, 4.0]])
+  | mat("steel_bright", color=(0.3, 0.3, 0.31), metallic=0.95, roughness=0.32)

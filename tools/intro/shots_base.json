@@ -335,31 +335,31 @@
  ],
  "world": {
   "color": [
-   0,
-   0,
-   0
+   0.022,
+   0.032,
+   0.048
   ],
   "nebula": [
    {
-    "scale": 1.4,
+    "scale": 1.1,
     "octaves": 8,
     "color": [
-     0.02,
-     0.11,
-     0.14
+     0.0035,
+     0.0055,
+     0.0085
     ],
     "ramp": [
-     0.42,
-     0.75
+     0.35,
+     0.8
     ]
    },
    {
-    "scale": 2.3,
-    "octaves": 10,
+    "scale": 2.1,
+    "octaves": 9,
     "color": [
-     0.1,
-     0.035,
-     0.02
+     0.006,
+     0.0018,
+     0.0016
     ],
     "ramp": [
      0.5,
@@ -369,58 +369,60 @@
    }
   ],
   "stars": {
-   "count": 60000,
-   "brightness": 3.0,
+   "count": 9000,
+   "brightness": 1.6,
    "seed": 7
   },
   "ambient": [
-   0.03,
-   0.035,
-   0.045
+   0.0035,
+   0.0045,
+   0.0065
   ]
  },
  "lights": [
   {
    "type": "sun",
-   "rot": [
-    50,
-    10,
-    140
+   "dir": [
+    -0.5,
+    -0.42,
+    -0.76
    ],
    "color": [
-    1.0,
-    0.82,
-    0.62
+    0.86,
+    0.93,
+    1.0
    ],
    "energy": 9
   },
   {
    "type": "sun",
-   "rot": [
-    -40,
-    0,
-    -60
+   "dir": [
+    0.2,
+    0.75,
+    0.55
    ],
    "color": [
-    0.45,
-    0.65,
-    1.0
+    0.9,
+    0.42,
+    0.34
    ],
-   "energy": 5
+   "energy": 0.8,
+   "shadow": false
   },
   {
    "type": "sun",
-   "rot": [
-    120,
-    0,
-    30
+   "dir": [
+    0.55,
+    0.6,
+    -0.1
    ],
    "color": [
-    0.7,
-    0.75,
-    0.85
+    0.35,
+    0.5,
+    0.8
    ],
-   "energy": 2.5
+   "energy": 0.55,
+   "shadow": false
   },
   {
    "type": "point",
@@ -434,7 +436,8 @@
     0.78,
     0.5
    ],
-   "energy": 40000
+   "energy": 71280,
+   "shadow": true
   },
   {
    "type": "point",
@@ -448,7 +451,8 @@
     0.55,
     0.3
    ],
-   "energy": 35000
+   "energy": 62370,
+   "shadow": true
   },
   {
    "type": "point",
@@ -462,7 +466,8 @@
     0.75,
     1.0
    ],
-   "energy": 20000
+   "energy": 5500,
+   "shadow": true
   },
   {
    "type": "point",
@@ -478,62 +483,87 @@
     0.7
    ],
    "energy": 3000
+  },
+  {
+   "type": "spot",
+   "pos": [
+    118,
+    1,
+    9
+   ],
+   "dir": [
+    27,
+    9,
+    -3
+   ],
+   "angle": 30,
+   "blend": 0.5,
+   "color": [
+    1.0,
+    0.8,
+    0.58
+   ],
+   "energy": 170000,
+   "group": "bayflood"
   }
  ],
  "materials": {
   "rock": {
    "procedural": {
     "scale": 3.0,
-    "detail_scale": 14.0,
-    "bump": 0.8,
+    "detail_scale": 16.0,
+    "bump": 1.3,
     "colors": [
      [
-      0.05,
-      0.045,
-      0.04
+      0.018,
+      0.017,
+      0.017
      ],
      [
-      0.28,
-      0.23,
-      0.19
+      0.12,
+      0.112,
+      0.105
      ]
     ],
-    "displace": 0.15
-   }
+    "displace": 0.2
+   },
+   "roughness": 0.62
   },
   "station_rock": {
    "procedural": {
-    "scale": 3.0,
-    "detail_scale": 14.0,
-    "bump": 0.8,
+    "scale": 16.0,
+    "detail_scale": 90.0,
+    "bump": 1.0,
     "colors": [
      [
-      0.05,
-      0.045,
-      0.04
+      0.018,
+      0.017,
+      0.017
      ],
      [
-      0.28,
-      0.23,
-      0.19
+      0.12,
+      0.112,
+      0.105
      ]
-    ]
-   }
+    ],
+    "displace": 0.5
+   },
+   "roughness": 0.62
   },
   "plume": {
    "emissive": [
-    3.0,
-    1.65,
-    0.66
+    1.5,
+    0.62,
+    0.22
    ],
    "fade": {
     "axis": "x",
     "from": [
      1.0,
-     0.85
+     0.3
     ],
     "to": [
-     0.3,
+     0.15,
      0.0
     ]
    }
@@ -543,33 +573,72 @@
     "pattern": "bands",
     "axis": "z",
     "scale": 0.003076923076923077,
-    "distortion": 9,
-    "octaves": 6,
+    "distortion": 14,
+    "octaves": 9,
     "bump": 0,
     "colors": [
      [
-      0.3,
-      0.16,
-      0.08
+      0.04,
+      0.007,
+      0.005
      ],
      [
-      0.75,
-      0.55,
-      0.36
+      0.15,
+      0.03,
+      0.02
      ]
     ],
     "space": "world"
+   }
+  },
+  "plume_core": {
+   "emissive": [
+    3.2,
+    2.0,
+    1.05
+   ],
+   "fade": {
+    "axis": "x",
+    "from": [
+     1.0,
+     0.85
+    ],
+    "to": [
+     0.0,
+     0.0
+    ]
    }
   }
  },
  "post": {
   "view": "agx",
   "look": "punchy",
+  "exposure": 0.43,
   "bloom": {
-   "strength": 0.6,
-   "threshold": 1.0
-  }
+   "strength": 0.15,
+   "threshold": 1.6,
+   "levels": 5
+  },
+  "flare": {
+   "strength": 0.012,
+   "threshold": 5.0,
+   "length": 0.12,
+   "tint": [
+    0.6,
+    0.75,
+    1.0
+   ],
+   "ghosts": 0
+  },
+  "vignette": 0.4,
+  "chromatic": 1.2,
+  "grain": 0.035,
+  "grain_size": 1.4
  },
  "samples": 8,
- "shutter": 0.35
+ "shutter": 0.35,
+ "ao": {
+  "radius": 0.8,
+  "strength": 0.8
+ }
 }

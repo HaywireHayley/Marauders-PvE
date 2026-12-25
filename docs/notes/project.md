@@ -333,3 +333,12 @@ Stacked on the Lua hot-paths branch (PR #377). Behaviour meant to be unchanged.
 - Game paths with non-English letters (read as ANSI) or [brackets] (wildcards) broke the PowerShell scripts: `-LiteralPath`
   and `-Encoding UTF8` throughout.
 - Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
+
+## Fan intro: the gritty cut (2026-12-25)
+- The first Sculta intro read as cartoony: a bright red tug with white tiles, a teal nebula, flat paint. Same 21 s story, timing,
+  voice and music; new look: a riveted gunboat, a near-black sky with one hard cold sun, a dark red planet, smoke-and-flame exhaust.
+- `tools/intro/wear.py` paints the maps (steel, rust, soot, the hull number, the skull on the doors); `fetch_textures.py` downloads three
+  CC0 photo sets from ambientCG, which `make_shots.py` lays over the paint. The images stay out of the repo.
+- `build.py` needs a Sculta built from its 2026-12-25 main or later (photo textures, lamp shadows). `--no-paint` skips the slow
+  repaint. Frames render in batches of 30 with one retry, because long runs can end with "memory allocation failed".
+- Path tracing (`--photoreal`) was tried and dropped: 11-54 s a frame at 32 samples and 23-92 s at 96, against 2-3 s, for a small gain.

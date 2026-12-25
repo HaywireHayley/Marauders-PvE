@@ -16,6 +16,7 @@ SCAN = 440    # the searchlight finds the ship (about 75 m out, in the chase sho
 GREEN = 565
 END = 840     # 28 s
 SHUT = (708, 738)
+DOCKED = 640   # the engine cuts and the ship coasts in
 REVEAL = 360  # the outpost (and its lights, doors, turrets) stays out of the scene until the chase
 WIDE = 690    # the wide cut for the slam
 # Panel 3 trim (about 20 s): the scene is keyed on the old 28 s frames above, then warped onto the cut below.
@@ -36,9 +37,13 @@ def warp(d):
     """Move every key and cut from the old timeline onto the trimmed one."""
     def wk(v):
         if isinstance(v, list) and v and isinstance(v[0], list) and len(v[0]) == 2 and isinstance(v[0][1], list):
-            out = {}
+            out, last = {}, None
             for f, x in v:
-                out[round(wf(f))] = x
+                n = round(wf(f))
+                if last and max(abs(p - q) for p, q in zip(last, x)) > 2000:  # to or from FAR: jump between two frames,
+                    out.pop(n, None)  # with the shutter shut, or it smears (and a dropped key made it slide for seconds)
+                    out[n - 0.51], out[n - 0.5] = last, x
+                out[n], last = x, x
             return [[f, x] for f, x in sorted(out.items())]
         return v
     for grp in d["groups"].values():
@@ -92,17 +97,17 @@ def main():
     d = json.load(open(os.path.join(HERE, "shots_base.json")))
     d["frames"] = [1, END]
     ship = d["groups"]["ship"]
-    ship["loc"] = [k for k in ship["loc"] if k[0] < 690] + [[690, [146, 10, 5]], [706, [156, 10, 4.7]], [740, [161, 10, 4.5]], [END, [162, 10, 4.5]]]
+    ship["loc"] = [k for k in ship["loc"] if k[0] < 690] + [[690, [138, 10, 4.4]], [706, [149, 10, 4.1]], [740, [155, 10, 4.1]], [END, [156, 10, 4.1]]]
     # Bank through the fly-past (roll is X), level out for the chase.
     ship["rot"] = [[1, [-6, 0, 0]], [181, [4, 0, 0]], [235, [-26, 0, 0]], [300, [14, 0, 2]], [360, [-8, 0, 0]], [540, [5, 0, 0]], [690, [0, 0, 0]], [END, [0, 0, 0]]]
     g = d["groups"]
 
     # Cold open: the plumes wait inside the drum, then shoot out; a flash and a hot light swing in at ignition.
-    g["plumes"] = {"parent": "ship", "loc": keys((1, [9, 0, 0]), (IGNITE, [9, 0, 0]), (IGNITE + 6, [0, 0, 0]))}
-    g["flash"] = {"parent": "ship", "loc": keys((1, FAR), (IGNITE - 1, FAR), (IGNITE, [-8.5, 0, -0.1]), (IGNITE + 7, [-8.5, 0, -0.1]), (IGNITE + 8, FAR))}
+    g["plumes"] = {"parent": "ship", "loc": keys((1, [9, 0, 0]), (IGNITE, [9, 0, 0]), (IGNITE + 6, [0, 0, 0]), (DOCKED - 8, [0, 0, 0]), (DOCKED, [4, 0, 0]))}
+    g["flash"] = {"parent": "ship", "loc": keys((1, FAR), (IGNITE - 1, FAR), (IGNITE, [-7.2, 0, 0]), (IGNITE + 7, [-7.2, 0, 0]), (IGNITE + 8, FAR))}
     g["flare"] = {"parent": "ship", "loc": keys((1, FAR), (IGNITE - 1, FAR), (IGNITE, [-10, 0, 0]))}
     # Someone aboard: the periscope scans, snaps round to the near-miss rock (frames 244-258), follows it, looks ahead.
-    g["periscope"] = {"parent": "ship", "loc": [2.0, -0.7, 2.35],
+    g["periscope"] = {"parent": "ship", "loc": [3.6, -0.25, 4.6],
                       "rot": keys((1, [0, 0, 20]), (90, [0, 0, -20]), (200, [0, 0, -35]), (222, [0, 0, -35]), (236, [0, 0, -125]),
                                   (250, [0, 0, -95]), (262, [0, 0, -60]), (285, [0, 0, -60]), (315, [0, 0, 0]), (END, [0, 0, 0]))}
     blink = []
@@ -169,7 +174,12 @@ def main():
     # Keep the chase calm: clear a wide corridor from the chase camera's path to the station.
     chase = [(ship_at(f, ship), [146, 10, 7]) for f in range(361, 541, 45)]
 
+    segs = segs + [[[68, -30, 19], [150, 10, 9]]] * 1
+    wide = ([66, -31, 20], [146, 10, 10])
+
     def near_sight(p):
+        if math.dist(p, wide[0]) < 60:  # nothing hanging in front of the last shot
+            return True
         for a, b in chase:
             ab = [b[k] - a[k] for k in range(3)]
             t = max(0, min(1, sum((p[k] - a[k]) * ab[k] for k in range(3)) / sum(x * x for x in ab)))
@@ -198,44 +208,72 @@ def main():
     g["rock_near"] = {"loc": keys((1, FAR), (243, FAR), (244, [-9, -13, 6]), (258, [7, -8, -7]), (259, FAR)),
                       "rot": keys((244, [10, 30, 0]), (258, [70, 90, 40]))}
     models = [m for m in d["models"] if m["glb"] not in ("field.glb", "plumes.glb")]
+    for m in models:
+        if m.get("textures"):
+            m["textures"] = {"dir": "tex"}
     for m in models:  # the outpost is its own group so it can wait out of sight until the chase reveals it
         if m["glb"] == "station.glb":
             m["group"] = "station"
     g["station"] = {"loc": [0, 0, 0]}
     for name in ("station", "red", "door_l", "door_r", "cargo", "turret_a", "turret_b", "drone"):
         hide_until(g[name], REVEAL)
-    models += [{"glb": "tiles.glb", "group": "ship", "textures": {"dir": "tex"}}]
     models += [{"glb": "plumes.glb", "group": "plumes"}, {"glb": "dust.glb", "group": "dust"}]
-    models += [{"glb": f"fx/{n}.glb", "group": n} for n in ("flash", "blink", "beam", "bay1", "bay2", "bay3", "bay4", "red", "green", "door_l", "door_r", "sparks", "cargo", "drone", "periscope")]
+    models += [{"glb": f"fx/{n}.glb", "group": n} for n in ("flash", "blink", "beam", "bay1", "bay2", "bay3", "bay4", "red", "green", "sparks", "cargo", "drone", "periscope")]
+    models += [{"glb": f"fx/{n}.glb", "group": n, "textures": {"dir": "tex"}} for n in ("door_l", "door_r")]
     models += [{"glb": "fx/turret.glb", "group": "turret_a"}, {"glb": "fx/turret.glb", "group": "turret_b"}]
     models += [{"glb": f"rocks/{r['name']}.glb", "group": r["name"]} for r in rocks]
     d["models"] = models
 
     d["lights"] += [{"type": "point", "pos": [0, 0, 0], "group": "flare", "color": [1.0, 0.6, 0.3], "energy": 4000},
-                    {"type": "point", "pos": [0, 0, 0], "group": "spot", "color": [1.0, 0.95, 0.85], "energy": 30000}]
+                    {"type": "point", "pos": [0, 0, 0], "group": "spot", "color": [1.0, 0.95, 0.85], "energy": 30000, "shadow": True}]
     for L in d["lights"]:  # the bay floods only come on with the back wall
         if L.get("type") == "point" and L.get("pos", [0])[0] > 140 and "group" not in L:
             L["group"] = "bayflood"
-    d["materials"]["beam"] = {"emissive": [3.0, 2.8, 2.3], "fade": {"axis": "x", "from": [1.0, 0.5], "to": [0.0, 0.0]}}
+    d["materials"]["beam"] = {"emissive": [0.42, 0.46, 0.5], "fade": {"axis": "x", "from": [1.0, 0.05], "to": [0.0, 0.0]}}
 
     c = d["cameras"]
     # Dock: push in during the welcome, hold on the slam, then pull wide so the station's scale lands.
     # Dock: push in through the welcome, then cut wide before the slam so the tug is small against the rock; hold there.
     c[-1]["eye"] = keys((540, [92, -24, 13]), (WIDE, [100, -20, 11]))
     c[-1]["target"] = [146, 10, 7]
-    c.append({"start": WIDE, "lens": 30, "eye": keys((WIDE, [52, -68, 30]), (END, [48, -72, 32])),
-              "target": keys((WIDE, [150, 10, 8.5]), (END, [152, 10, 9]))})
+    c.append({"start": WIDE, "lens": 34, "eye": keys((WIDE, [68, -30, 19]), (END, [62, -33, 21])),
+              "target": keys((WIDE, [150, 10, 9.5]), (END, [151, 10, 10]))})
     chase_cam = next(x for x in c if x.get("parent") == "ship")
     chase_cam["eye"], chase_cam["target"] = [-30, -20, 12], [60, 0, 4]  # higher and wider: plume low, beam high
     c[0]["start"] = 91
     c[0]["eye"] = keys((91, [-10, -55, 10]), (180, [5, -48, 7]))
     c[1]["start"] = 181
-    c[1]["eye"] = keys((181, [-13.8, -11.4, 3.2]), (232, [0, -21.5, -2.4]), (360, [12, -20, -1]))  # opens on the bow, then the side
+    c[1]["eye"] = keys((181, [-14, -15, 4.5]), (232, [6, -30, -3.0]), (360, [18, -30, -1.5]))  # opens on the bow, then the side
     c.insert(0, {"start": 1, "lens": 32, "parent": "ship",
                  "eye": keys((1, [-3, -11, 1.5]), (IGNITE, [-4, -12, 1.5]), (90, [-1, -30, 6])), "target": [-8, 0, 0]})
+    # Photo textures (fetch_textures.py) over the painted maps: they multiply the paint, so `tint` puts the light back.
+    def photo(name, size, tint, saturation=0.6, bump=1.0):
+        return {"from": f"photos/{name}", "size": size, "tint": [tint] * 3, "saturation": saturation, "bump": bump}
+    steel = [photo("MetalPlates013", 2.3, 9.0)]
+    for n in ("hull_hull", "hull_sail", "hull_tanks", "hull_planes", "plate_deck", "plate_hatches", "plate_bow", "plate_kit",
+              "iron_frames", "gun_flak", "engine_engine", "engine_bell", "iron", "steel_bright", "crate"):
+        d["materials"].setdefault(n, {})["tiles"] = steel
+    for n in ("dock_frame", "dock_floor", "dock_ribs", "dock_cargo", "dock_hulka", "dock_hulkb", "dock_hulkc", "dock_blocks"):
+        d["materials"][n] = {"tiles": [photo("Metal022", 4.5, 7.5, 0.7)]}
+    for n in ("dock_doorl", "dock_doorr"):
+        d["materials"][n] = {"tiles": [photo("MetalPlates013", 5.0, 9.0, 0.4)]}
+    d["materials"]["rock"]["tiles"] = [photo("Rock030", 3.0, 9.0, 0.25, 1.4)]
+    d["materials"]["station_rock"]["tiles"] = [photo("Rock030", 14.0, 9.0, 0.25, 1.6)]
     warp(d)
     g["blink"] = {"parent": "ship", "loc": blink_loc}
     d["frames"] = [1, CUT_END]
+    # Smoke: thin soot off the engine, left hanging behind the ship.
+    # Two fires (a white-hot one close in, an orange one that tears off behind), then the smoke.
+    off = round(wf(DOCKED))  # the engine cuts before the ship reaches the bay
+    def puffs(x, rate, life, speed, spread, radius, size, alpha, color, **kw):
+        return dict({"group": "ship", "pos": [x, 0, 0], "frames": [IGNITE, off], "rate": rate, "life": life, "velocity": [speed, 0, 0],
+                     "spread": spread, "radius": radius, "drag": 0.8, "turbulence": 0.8, "size": size, "alpha": alpha, "color": color}, **kw)
+    d["particles"] = [
+        puffs(-7.6, 8, 5, -34, 1.6, 0.45, [0.62, 0.32], [0.30, 0], [[1.9, 1.0, 0.45], [0.9, 0.26, 0.06]]),
+        puffs(-8.6, 6, 10, -30, 2.6, 0.5, [0.55, 0.75], [0.20, 0], [[0.75, 0.24, 0.07], [0.12, 0.02, 0.006]], turbulence=2.0),
+        puffs(-10, 1.6, 60, -9, 0.9, 0.5, [0.7, 3.2], [0.10, 0], [[0.12, 0.06, 0.035], [0.02, 0.022, 0.026]])]
+    for c in d["cameras"]:  # hand-held, as if from another ship's gun camera
+        c["shake"] = {"angle": 0.22, "offset": 0.05, "speed": 1.6, "seed": c["start"]}
     d["samples"] = 16  # fidelity: cleaner anti-aliasing and smoother motion blur
     d["shadows"] = {"size": 4096, "distance": 140}
     json.dump(d, open(os.path.join(HERE, "shots.json"), "w"), indent=1)
