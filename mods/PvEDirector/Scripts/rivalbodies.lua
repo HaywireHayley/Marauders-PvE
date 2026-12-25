@@ -936,7 +936,9 @@ local function stationSpawnSpots(c, st, playerLoc)
         -- station's spread pool covers it (it starts as a few points by the airlocks), and not next to anyone: wait
         -- for a clear spot (an empty list: materialize tries again next update), up to SPAWN_WAIT_MAX.
         local now = os.clock()
-        c.spawnWait = c.spawnWait or now
+        -- (a wait left unfinished, e.g. you walked out, starts again: it used to count as used up the next time)
+        if not c.spawnWait or now - (c.spawnAsked or 0) > 5 then c.spawnWait = now end
+        c.spawnAsked = now
         local patient = now - c.spawnWait < CFG.SPAWN_WAIT_MAX
         st.spots = st.spots or {}
         if #st.spots < CFG.SPAWN_POOL_READY then
