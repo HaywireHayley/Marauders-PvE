@@ -571,10 +571,22 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return raw.decode("utf-8", "replace")
 
+    def foreign(self):
+        """True for a request a web page made: the game's WinHTTP client sends no Origin, and names this PC (or the
+        Nakama host it was redirected from) in Host. A page on another site can reach 127.0.0.1 too."""
+        host = re.sub(r":\d+$", "", (self.headers.get("Host") or "").lower())
+        ours = host in ("", "127.0.0.1", "localhost", "[::1]") or host.endswith(".nakamacloud.io")
+        return self.headers.get("Origin") is not None or not ours
+
     def handle_any(self):
         url = urlsplit(self.path)
         path, q = url.path, {k: v[0] for k, v in parse_qs(url.query).items()}
         body = self.body()
+        if self.foreign():
+            log(f"refused {self.command} {self.path[:120]} (Host {self.headers.get('Host')!r}, "
+                f"Origin {self.headers.get('Origin')!r})")
+            self.reply({}, 403)
+            return
         with lock:
             out, note = self.route(self.command, path, q, body)
         log(f"{self.command} {self.path[:120]} -> {note}")
