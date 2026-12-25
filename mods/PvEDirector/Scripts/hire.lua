@@ -13,6 +13,7 @@ local GearScale = require("gearscale") -- kits follow your player level
 local Lines = require("voicelines")
 
 local SAVE_FILE = require("pvebackend") .. "crew.lua"
+local NEW_FILE = SAVE_FILE:gsub("lua$", "new.lua") -- a save being written (save)
 local CMD_FILE = PROJECT .. "bridge/crew_cmd" -- testing: a menu action per line
 
 local CFG = {
@@ -66,11 +67,15 @@ local function ser(v, ind)
 end
 
 local function save()
-    local f = io.open(SAVE_FILE, "w")
-    if not f then return X.log("crew: couldn't write " .. SAVE_FILE) end
-    f:write("-- Your crew and the recruit pool (hire.lua). Delete this file for a fresh pool and no crew.\nreturn ",
+    -- written aside, then swapped in: a game that dies mid-write leaves the last whole file, not a cut-off one
+    local tmp = NEW_FILE
+    local f = io.open(tmp, "w")
+    if not f then return X.log("crew: couldn't write " .. tmp) end
+    local ok = f:write("-- Your crew and the recruit pool (hire.lua). Delete this file for a fresh pool and no crew.\nreturn ",
         ser(D, ""), "\n")
-    f:close()
+    if not (f:close() and ok) then return X.log("crew: couldn't write " .. tmp) end
+    os.remove(SAVE_FILE)
+    if not os.rename(tmp, SAVE_FILE) then X.log("crew: couldn't write " .. SAVE_FILE) end
 end
 
 -- Recruits ---------------------------------------------------------------------------------------------------------
@@ -141,7 +146,16 @@ local function recruit()
 end
 
 local function load()
+    local cur = io.open(SAVE_FILE, "r")
+    if cur then cur:close() else os.rename(NEW_FILE, SAVE_FILE) end -- (died between the swap's two steps)
     local ok, t = pcall(dofile, SAVE_FILE)
+    local f = not (ok and type(t) == "table") and io.open(SAVE_FILE, "r")
+    if f then -- cut off or a typo from hand editing: keep it, a fresh roster is about to be written over it
+        f:close()
+        local kept = SAVE_FILE:gsub("%.lua$", ".damaged-" .. os.date("%Y%m%d-%H%M%S") .. ".lua")
+        if not os.rename(SAVE_FILE, kept) then error("crew: can't set the damaged " .. SAVE_FILE .. " aside") end
+        X.log(("crew: couldn't read %s (%s); kept as %s"):format(SAVE_FILE, tostring(t), kept))
+    end
     D = ok and type(t) == "table" and t or { pool = {}, crew = {}, enabled = true, nextId = 0 }
     D.pool, D.crew = D.pool or {}, D.crew or {}
     if D.enabled == nil then D.enabled = true end
