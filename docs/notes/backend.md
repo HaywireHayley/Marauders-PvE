@@ -297,3 +297,11 @@ set, and the tab's own handler shows SizeBox_PermissionBasedStuff.
   the state. Export includes crew.lua (import doesn't read it yet).
 - Tested: tools/test_crew_undo.py (CI), test_pvemode.py, launcher/test_ui.py, test_standin_flow.py. NOT tested in game:
   that hire.lua re-reads crew.lua at each launch (it's loaded per launch, so a relaunch is needed after Undo anyway).
+
+## Stand-in: web requests, the watcher, the joiner's loot (2026-12-25)
+- It answered anything that reached 127.0.0.1, web pages included. Requests with an Origin, or a Host that isn't this PC or
+  *.nakamacloud.io, now get a 403 and a `refused` line in server.log. **To check in game:** log in, and look for that line.
+- watch_checkout ran on a bare thread: one exception (locked state.json, UTF-16 gifts_in.txt) ended gear, gift and ship
+  handling until a restart. `watcher()` starts it again, and take_file reads UTF-16 and BOMs.
+- RAID_FOUND didn't follow `--data-dir`, so a joiner on the same PC took the host's raid_found.txt.
+- Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
