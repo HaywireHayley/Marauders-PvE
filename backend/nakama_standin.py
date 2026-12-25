@@ -69,11 +69,13 @@ def use_dir(folder, name=None):
     """Every per-player file in `folder` instead of next to this script; a new account there starts from the
     anonymous seed.json (never this PC's private capture) as a different user."""
     global STATE, LOG, LOADOUT, COSMETICS, CHECKOUT, SHIP_STOLEN, SHIP_LOST, SHIP_GATE, SHIP_KEEP, GIFTS_IN, COVERAGE, SEED, NAME
+    global RAID_FOUND
     os.makedirs(folder, exist_ok=True)
     STATE, LOG, LOADOUT, COSMETICS, CHECKOUT, SHIP_STOLEN, SHIP_LOST, SHIP_GATE, SHIP_KEEP, GIFTS_IN, COVERAGE = (
         os.path.join(folder, f) for f in ("state.json", "server.log", "loadout.json", "cosmetics.json", "checkout.txt",
                                           "ship_stolen.txt", "ship_lost.txt", "ship_gate.txt", "ship_keep.txt",
                                           "gifts_in.txt", "coverage.json"))
+    RAID_FOUND = os.path.join(folder, "raid_found.txt")
     SEED = os.path.join(HERE, "seed.json")
     NAME = name
 
