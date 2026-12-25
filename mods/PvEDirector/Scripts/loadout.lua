@@ -417,6 +417,7 @@ end
 
 M.startGiveGun, M.finishGiveGun, M.keepGunLoaded = startGiveGun, finishGiveGun, keepGunLoaded
 M.ensureHud, M.applyLoadout, M.equipCarried, M.spawnFloorLoot = ensureHud, applyLoadout, equipCarried, spawnFloorLoot
+M.giveAmmo = giveAmmo -- attachfix.lua: rounds a smaller magazine can no longer hold
 M.extractNow = extractNow
 
 return M
