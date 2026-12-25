@@ -1027,9 +1027,12 @@ def take_file(path):
     if not os.path.exists(path):
         return None
     try:
-        with open(path, encoding="utf-8") as f:
-            text = f.read().strip()
+        with open(path, "rb") as f:
+            data = f.read()
         os.remove(path)
+        # hand-written gifts_in.txt: PowerShell 5's > writes UTF-16, Notepad may add a BOM
+        utf16 = data[:2] in (b"\xff\xfe", b"\xfe\xff")
+        text = data.decode("utf-16" if utf16 else "utf-8-sig", "replace").strip()
     except OSError:
         return None  # still being written
     return text
@@ -1115,6 +1118,16 @@ def watch_checkout():
         log(f"raid start: took {gone} out of the stash (missing: {sorted(set(ids) - set(gone))})")
 
 
+def watcher():
+    """watch_checkout, started again if it raises (a locked state.json, a file it can't read): without it raid gear
+    never leaves the stash and gifts and ships stop arriving until the game is restarted."""
+    while True:
+        try:
+            watch_checkout()
+        except Exception as e:
+            log(f"watcher: {type(e).__name__}: {e}; starting again")
+
+
 def main():
     global state
     ap = argparse.ArgumentParser()
@@ -1137,7 +1150,7 @@ def main():
     repair_inventory()
     log(f"listening on 127.0.0.1:{port} as {state['user']['display_name']} "
         f"({len(state['storage'].get('inventory', {}))} stash items)")
-    threading.Thread(target=watch_checkout, daemon=True).start()
+    threading.Thread(target=watcher, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 
