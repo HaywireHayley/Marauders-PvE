@@ -375,7 +375,7 @@ def listing():
             out.append({"id": sid, **meta, **info, "stash_rows": STASH_H, "can_undo": can_undo, "damaged": True})
             continue
         out.append({"id": sid, **meta, **info, "stash_rows": stash_rows(meta),
-                    "can_undo": os.path.exists(os.path.join(folder, "before-last-raid.json"))})
+                    "can_undo": _readable(os.path.join(folder, "before-last-raid.json"))})
     return sorted(out, key=lambda s: -s.get("played", 0))
 
 
@@ -432,7 +432,7 @@ def export(sid, out_dir=None):
     return path
 
 
-def _adopt(meta, state):
+def _adopt(meta, state, crew=None):
     """A save from elsewhere becomes a new one here; a name already taken gets " (imported)"."""
     if not isinstance(state, dict) or "storage" not in state or not isinstance(meta, dict):
         raise ValueError("not a Marauders Offline save")
@@ -445,7 +445,23 @@ def _adopt(meta, state):
     meta = dict(meta, name=name)
     _write(os.path.join(SAVES, sid, "state.json"), state)
     _write(os.path.join(SAVES, sid, "meta.json"), meta)
+    if crew is not None:  # hired crewmates and the gear moved onto them live only here
+        # The game runs crew.lua (hire.lua dofiles it), so never write someone else's bytes: keep only the data.
+        try:
+            data = _lua_load(crew.decode("utf-8-sig"))
+            if isinstance(data, dict):
+                _write_crew(sid, data)
+        except (ValueError, IndexError, TypeError, RecursionError):
+            pass  # an unreadable crew file: the save comes in without it
     return name
+
+
+def _adopt_folder(folder):
+    crew = None
+    if os.path.isfile(os.path.join(folder, SLOT_CREW)):
+        with open(os.path.join(folder, SLOT_CREW), "rb") as f:
+            crew = f.read()
+    return _adopt(_read(os.path.join(folder, "meta.json")), _read(os.path.join(folder, "state.json")), crew)
 
 
 def import_from(path):
@@ -456,7 +472,8 @@ def import_from(path):
         raise ValueError("that's this install's own saves folder")
     if os.path.isfile(path) and zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
-            return [_adopt(json.loads(z.read("meta.json")), json.loads(z.read("state.json")))]
+            crew = z.read(SLOT_CREW) if SLOT_CREW in z.namelist() else None
+            return [_adopt(json.loads(z.read("meta.json")), json.loads(z.read("state.json")), crew)]
     folders = []
     if os.path.isfile(os.path.join(path, "state.json")) and os.path.isfile(os.path.join(path, "meta.json")):
         folders = [path]
@@ -467,7 +484,7 @@ def import_from(path):
             f = os.path.join(root, d)
             if os.path.isfile(os.path.join(f, "state.json")) and os.path.isfile(os.path.join(f, "meta.json")):
                 folders.append(f)
-    return [_adopt(_read(os.path.join(f, "meta.json")), _read(os.path.join(f, "state.json"))) for f in folders]
+    return [_adopt_folder(f) for f in folders]
 
 
 def delete(sid):
@@ -644,6 +661,8 @@ def undo_last_raid(sid):
     """Back to the moment the last raid started: for a raid that ended without an extraction you wanted."""
     folder = os.path.join(SAVES, sid)
     state = os.path.join(folder, "state.json")
+    if not _readable(os.path.join(folder, "before-last-raid.json")):  # a cut-off copy must not replace the save
+        raise ValueError("the copy from before the last raid can't be read")
     if os.path.exists(state) and not _readable(state):  # (#555) keep the broken file to work out what broke it
         _copy(state, os.path.join(folder, "state.damaged.json"))
     _copy(os.path.join(folder, "before-last-raid.json"), state)
@@ -652,6 +671,18 @@ def undo_last_raid(sid):
     if os.path.exists(undo_crew):  # crewmates lost in that raid come back
         _copy(undo_crew, os.path.join(folder, SLOT_CREW))
         os.remove(undo_crew)
+        _forget_crew_raid(sid)
+
+
+def _forget_crew_raid(sid):
+    """The crew file copied at raid start lists who was paid for that raid (hire.lua D.raid): left in, the next lobby
+    counts the undone raid as survived (+1 raid, maybe a promotion)."""
+    try:
+        data = _read_crew(sid)
+        if data and data.pop("raid", None) is not None:
+            _write_crew(sid, data)
+    except (OSError, ValueError, IndexError):
+        pass  # not a file hire.lua wrote: restored as it was
 
 
 # Crew gear (#418) -----------------------------------------------------------------------------------------------------
