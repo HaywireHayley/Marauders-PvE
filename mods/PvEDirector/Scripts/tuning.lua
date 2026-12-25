@@ -791,8 +791,11 @@ end
 
 -- A name you typed: one line, and no square brackets (they mark a preset in the file).
 local function cleanName(name)
-    name = (name or ""):gsub("[%[%]%c]", " "):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
-    return name:sub(1, 32)
+    -- (ASCII ranges, not %c and %s: those follow the locale and can eat half a letter)
+    name = (name or ""):gsub("[%[%]\1-\31\127]", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")
+    local n = math.min(#name, 32) -- (bytes: don't cut a letter like é or я in half, the launcher reads UTF-8)
+    while n > 0 and (name:byte(n + 1) or 0) >= 0x80 and name:byte(n + 1) < 0xC0 do n = n - 1 end
+    return name:sub(1, n)
 end
 
 local function saveCurrent(name)
