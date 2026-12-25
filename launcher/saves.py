@@ -432,7 +432,7 @@ def export(sid, out_dir=None):
     return path
 
 
-def _adopt(meta, state):
+def _adopt(meta, state, crew=None):
     """A save from elsewhere becomes a new one here; a name already taken gets " (imported)"."""
     if not isinstance(state, dict) or "storage" not in state or not isinstance(meta, dict):
         raise ValueError("not a Marauders Offline save")
@@ -445,7 +445,23 @@ def _adopt(meta, state):
     meta = dict(meta, name=name)
     _write(os.path.join(SAVES, sid, "state.json"), state)
     _write(os.path.join(SAVES, sid, "meta.json"), meta)
+    if crew is not None:  # hired crewmates and the gear moved onto them live only here
+        # The game runs crew.lua (hire.lua dofiles it), so never write someone else's bytes: keep only the data.
+        try:
+            data = _lua_load(crew.decode("utf-8-sig"))
+            if isinstance(data, dict):
+                _write_crew(sid, data)
+        except (ValueError, IndexError, TypeError, RecursionError):
+            pass  # an unreadable crew file: the save comes in without it
     return name
+
+
+def _adopt_folder(folder):
+    crew = None
+    if os.path.isfile(os.path.join(folder, SLOT_CREW)):
+        with open(os.path.join(folder, SLOT_CREW), "rb") as f:
+            crew = f.read()
+    return _adopt(_read(os.path.join(folder, "meta.json")), _read(os.path.join(folder, "state.json")), crew)
 
 
 def import_from(path):
@@ -456,7 +472,8 @@ def import_from(path):
         raise ValueError("that's this install's own saves folder")
     if os.path.isfile(path) and zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
-            return [_adopt(json.loads(z.read("meta.json")), json.loads(z.read("state.json")))]
+            crew = z.read(SLOT_CREW) if SLOT_CREW in z.namelist() else None
+            return [_adopt(json.loads(z.read("meta.json")), json.loads(z.read("state.json")), crew)]
     folders = []
     if os.path.isfile(os.path.join(path, "state.json")) and os.path.isfile(os.path.join(path, "meta.json")):
         folders = [path]
@@ -467,7 +484,7 @@ def import_from(path):
             f = os.path.join(root, d)
             if os.path.isfile(os.path.join(f, "state.json")) and os.path.isfile(os.path.join(f, "meta.json")):
                 folders.append(f)
-    return [_adopt(_read(os.path.join(f, "meta.json")), _read(os.path.join(f, "state.json"))) for f in folders]
+    return [_adopt_folder(f) for f in folders]
 
 
 def delete(sid):
