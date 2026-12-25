@@ -89,6 +89,14 @@ def build(root, game_folder, save_dir=None, crash=True, out_dir=None):
     if save_dir:
         texts["save/state.json"] = os.path.join(save_dir, "state.json")
         texts["save/meta.json"] = os.path.join(save_dir, "meta.json")
+        # #554: PLAY works on backend/state.json and the slot is only written back once the game is closed, so a report made
+        # with the game still open needs the live file too: the slot copy is from before the raids being reported.
+        try:
+            with open(os.path.join(root, "backend", "active_save.txt"), encoding="utf-8") as f:
+                if f.read().strip() == os.path.basename(save_dir):
+                    texts["save/live_state.json"] = os.path.join(root, "backend", "state.json")
+        except OSError:
+            pass
         # (#555) a save shown as DAMAGED: the copies that could explain it, whatever state they're in
         for extra in ("before-last-raid.json", "state.damaged.json", "state.json.bak", "state.json.tmp"):
             texts["save/" + extra] = os.path.join(save_dir, extra)
