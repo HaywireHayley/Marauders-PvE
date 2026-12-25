@@ -756,3 +756,12 @@ mounted one test turret of each kind on the Rustbucket and fired each one throug
   (the `?SHIP=` spawn is verified above, 2026-11-06).
 - The splash PLAY button from Lua: `SIGIS_LoginWidget_C` (Transient) `.MM_GenericSmallBtn01_1:BndEvt__Btn_Main_K2Node_ComponentBoundEvent_0_OnButtonClickedEvent__DelegateSignature()`.
   The hangar: `SIGIS_MainOverlay_C:BndEvt__SIGIS_MainOverlay_Btn_TEMP_SubBtn_Hangar_..._17_...()`.
+
+## Boarders without a ship, spawn wait, turret damage (2026-12-25)
+- updateCrew returned before Combat.updateParty when the crew's own ship was sunk or gone, so its boarders froze. The party
+  now updates first, and boarders are no longer also counted or built as station crew.
+- c.spawnWait was never reset: a wait cut short by leaving counted as used up on the next visit, and the crew could spawn
+  close by. It restarts after 5 s without a request.
+- turretdamage.update set fitted turrets back to their class's total (Nuclear 3100 to 600 where it uses a stand-in class).
+  M.fit now remembers the total for each turret.
+- Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.

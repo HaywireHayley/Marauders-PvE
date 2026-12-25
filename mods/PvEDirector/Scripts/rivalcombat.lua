@@ -542,7 +542,8 @@ local function captureShip(p, now)
     o.seen[c], c.seen[o] = math.huge, math.huge
     X.log(("[rivals] %s took the %s from its crew"):format(p.captain, o.shipName))
     if crewAlive(c) then
-        disengage(c, now, "took their ship")
+        -- (their own ship sunk or gone while the boarders were out: nothing to fly on with)
+        if shipOk(c) then disengage(c, now, "took their ship") end
     else
         c.fireAt, c.target = nil, nil
         if shipOk(c) then

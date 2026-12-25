@@ -809,6 +809,9 @@ end
 
 -- Crew brain -----------------------------------------------------------------------------------------------------
 local function updateCrew(c, now, place, playerLoc)
+    local ending = S.remaining ~= nil and S.remaining <= c.extractRemaining
+    -- Boarders first: they go on (in pods, aboard) after the ship that sent them is sunk or has left.
+    if c.party then Combat.updateParty(c.party, now, place, ending) end
     if c.state == "gone" then return end
     -- (a derelict's or wreck's interior can still be loading: your pod asked for it on the way in)
     if c.inside and not c.insideBox and valid(c.inside) and Combat.hullThere(c) then Combat.pairInterior(c) end
@@ -884,7 +887,7 @@ local function updateCrew(c, now, place, playerLoc)
         -- Most go down with the ship; now and then one or two live through it, hurt, and are aboard the wreck when you
         -- board it, among the dead (#251: wrecks were empty).
         local alive = {}
-        for _, m in ipairs(c.members) do if m.alive then alive[#alive + 1] = m end end
+        for _, m in ipairs(c.members) do if m.alive and not m.boarding then alive[#alive + 1] = m end end
         local W, kept = CFG.WRECK_SURVIVORS, {}
         if #alive > 0 and math.random() < W.chance then
             for _ = 1, math.min(#alive, math.random(1, W.most)) do
@@ -924,8 +927,6 @@ local function updateCrew(c, now, place, playerLoc)
         and dist(shipLoc, S.playerShip:K2_GetActorLocation()) < CFG.GUN_RANGE * 1.5 and Combat.inYourSights(c, shipLoc) then
         Combat.engage(c, { player = true }, now, "provoked")
     end
-    local ending = S.remaining ~= nil and S.remaining <= c.extractRemaining
-    if c.party then Combat.updateParty(c.party, now, place, ending) end
     if flying and c.state ~= "leaving" and not c.diehard and hull < c.fleeHull then
         c.fireAt = nil
         Ships.setShipEnemy(c, nil)

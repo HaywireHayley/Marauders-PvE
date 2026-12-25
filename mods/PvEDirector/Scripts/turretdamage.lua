@@ -23,22 +23,24 @@ local TOTAL = {
 }
 M.TOTAL = TOTAL
 
-local st = { done = {}, req = nil, tries = 0, nextAt = 0, nextShip = 0, nextCdo = 0 }
+local st = { own = {}, done = {}, req = nil, tries = 0, nextAt = 0, nextShip = 0, nextCdo = 0 }
 
 function M.init(ctx) log, valid = ctx.log, ctx.valid end
-function M.reset() st.nextShip = 0 end -- (the class defaults last as long as the game does; a new raid's ship is looked at again)
+function M.reset() st.nextShip, st.own = 0, {} end -- (the class defaults last as long as the game does; a new raid's ship is looked at again)
 
 local function findClass(name)
     local c = StaticFindObject(TP .. name .. "." .. name .. "_C")
     return (c and c:IsValid()) and c or nil
 end
 
--- An instance (a turret the mod fits, or one on your ship): sets its own copy.
-function M.fit(turret, className)
-    if CFG.FULL_DAMAGE == 0 then return end
-    local total = TOTAL[className]
-    if not total then return end
-    pcall(function() turret.ProjectileConfig.ExplosionDamage = total end)
+-- A turret the mod fits may stand in for a kind this build has no class for (rivals.lua TURRET_TYPES): it gets that kind's
+-- total, not its class's, and keeps it through update's passes.
+function M.fit(turret, total)
+    if CFG.FULL_DAMAGE == 0 or not total then return end
+    pcall(function()
+        st.own[turret:GetFName():ToString()] = total
+        turret.ProjectileConfig.ExplosionDamage = total
+    end)
 end
 
 -- Every tick from the rivals update (space raids); does its own throttling. ship: your ship (may be nil); others: the
@@ -104,6 +106,7 @@ function M.update(ship, others)
                                 end
                             end)
                         end
+                        total = st.own[t:GetFName():ToString()] or total
                         if t.ProjectileConfig.ExplosionDamage ~= total then
                             t.ProjectileConfig.ExplosionDamage = total
                             if log and i == 1 then log("full turret damage: your ship's " .. name .. " set to " .. total) end
