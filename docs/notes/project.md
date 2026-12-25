@@ -325,3 +325,11 @@ Stacked on the Lua hot-paths branch (PR #377). Behaviour meant to be unchanged.
   and overlap ours (boost, sky hide, god mode last helm rule, Strike interiors). shipspeed.lua and skyhide.lua are ours alone.
 - Related and still open on our side: pod flash, extinguisher damage, why the native impact TakeDamage never lands (turret damage is
   worked around on fix/ship-turrets, see NOTES there).
+
+## Stock backups and odd game paths (2026-12-25)
+- mode.ps1 / pvemode.py kept the first backup of pgos_config.ini and the intro for good, so `online` could put back files
+  from before a game update, or a modded copy. Backups are now retaken whenever the folder holds the game's own files, and
+  never from ours. With no good backup, `offline` stops, and `online` still removes the mod but says to verify in Steam.
+- Game paths with non-English letters (read as ANSI) or [brackets] (wildcards) broke the PowerShell scripts: `-LiteralPath`
+  and `-Encoding UTF8` throughout.
+- Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
