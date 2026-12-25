@@ -321,6 +321,7 @@ local function engage(e, pawn, entry)
     e.foeEntry = entry or PLAYER
     e.inCombat = true
     e.investigate = nil
+    e.blindHeld, e.blindSince = nil, nil -- the last fight's: its LOSE_TRACK clock dropped this one at once
     e.holdUntil = os.clock() + AI.reactionTime(e)
     e.ctrl:StopMovement()
     if not e.ctrl.BrainComponent:IsRunning() then
@@ -607,15 +608,16 @@ end
 -- ReloadAIWeapon plays what the game has for it), and updateBots refills the clip when the time is up.
 function M.botShot(w, owner)
     local addr = owner:GetAddress()
-    local by = raid.botByAddr
-    if not by or raid.botByAddrN ~= #raid.bots then
-        by = {}
+    local e = raid.botByAddr and raid.botByAddr[addr]
+    -- Rebuilt on a miss or a dropped entry (e.bot nil). Keyed on #raid.bots, one soldier out and one in left the
+    -- newcomer unlisted: its shots were never counted and it never stopped to reload (#413).
+    if not (e and e.bot) then
+        local by = {}
         for _, o in ipairs(raid.bots) do
             if valid(o.bot) then by[o.bot:GetAddress()] = o end
         end
-        raid.botByAddr, raid.botByAddrN = by, #raid.bots
+        raid.botByAddr, e = by, by[addr]
     end
-    local e = by[addr]
     if not (e and valid(e.ctrl)) then return end
     -- The magazine is read per gun, not once per bot (a bot that changes guns kept the first gun's clip). A break-action
     -- double (sawed-off, long double) holds 2 whatever AmmoPerClip reads: a failed read fell back to 30, so a prisoner's
