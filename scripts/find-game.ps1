@@ -8,15 +8,15 @@ function Find-Game {
     if ($steam) {
         $libs += $steam
         $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
-        if (Test-Path $vdf) {
-            foreach ($m in [regex]::Matches((Get-Content $vdf -Raw), '"path"\s+"([^"]+)"')) { $libs += $m.Groups[1].Value -replace '\\\\', '\' }
+        if (Test-Path -LiteralPath $vdf) {
+            foreach ($m in [regex]::Matches((Get-Content -LiteralPath $vdf -Raw), '"path"\s+"([^"]+)"')) { $libs += $m.Groups[1].Value -replace '\\\\', '\' }
         }
     }
     foreach ($lib in $libs | Select-Object -Unique) {
         $common = Join-Path $lib 'steamapps\common'
-        if (-not (Test-Path $common)) { continue }
-        foreach ($d in Get-ChildItem $common -Directory -ErrorAction SilentlyContinue) {
-            if (Test-Path (Join-Path $d.FullName $ExeRel)) { return $d.FullName }
+        if (-not (Test-Path -LiteralPath $common)) { continue }
+        foreach ($d in Get-ChildItem -LiteralPath $common -Directory -ErrorAction SilentlyContinue) {
+            if (Test-Path -LiteralPath (Join-Path $d.FullName $ExeRel)) { return $d.FullName }
         }
     }
     return $null

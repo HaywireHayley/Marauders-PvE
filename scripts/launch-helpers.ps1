@@ -7,7 +7,7 @@ function Start-Standin($Project, $Python, $Port = 7350, $TimeoutSec = 15, $DataD
     if (Test-StandinPort $Port) { return $null }
     $Backend = Join-Path $Project 'backend'
     $Err = Join-Path $Backend 'standin_err.log'  # the stand-in writes its startup crash here
-    Remove-Item $Err -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $Err -ErrorAction SilentlyContinue
     # No -Redirect*: with it the stand-in inherits this script's output pipe and the launcher's call never returns.
     # The path is quoted by hand: Windows PowerShell joins -ArgumentList with plain spaces, so an install folder with
     # a space in its path ran "python -I C:\My" and the stand-in never started (the likely cause of #75).
@@ -27,8 +27,8 @@ function Start-Standin($Project, $Python, $Port = 7350, $TimeoutSec = 15, $DataD
         Start-Sleep -Milliseconds 250
     }
     $why = ''
-    if (Test-Path $Err) {
-        $why = Get-Content $Err -ErrorAction SilentlyContinue | Where-Object { $_.Trim() } | Select-Object -Last 1
+    if (Test-Path -LiteralPath $Err) {
+        $why = Get-Content -LiteralPath $Err -ErrorAction SilentlyContinue | Where-Object { $_.Trim() } | Select-Object -Last 1
     }
     if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
     if ($why) { return "the offline backend stopped: $($why.Trim()) (backend\standin_err.log)" }
