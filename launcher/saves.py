@@ -375,7 +375,7 @@ def listing():
             out.append({"id": sid, **meta, **info, "stash_rows": STASH_H, "can_undo": can_undo, "damaged": True})
             continue
         out.append({"id": sid, **meta, **info, "stash_rows": stash_rows(meta),
-                    "can_undo": os.path.exists(os.path.join(folder, "before-last-raid.json"))})
+                    "can_undo": _readable(os.path.join(folder, "before-last-raid.json"))})
     return sorted(out, key=lambda s: -s.get("played", 0))
 
 
@@ -661,6 +661,8 @@ def undo_last_raid(sid):
     """Back to the moment the last raid started: for a raid that ended without an extraction you wanted."""
     folder = os.path.join(SAVES, sid)
     state = os.path.join(folder, "state.json")
+    if not _readable(os.path.join(folder, "before-last-raid.json")):  # a cut-off copy must not replace the save
+        raise ValueError("the copy from before the last raid can't be read")
     if os.path.exists(state) and not _readable(state):  # (#555) keep the broken file to work out what broke it
         _copy(state, os.path.join(folder, "state.damaged.json"))
     _copy(os.path.join(folder, "before-last-raid.json"), state)
