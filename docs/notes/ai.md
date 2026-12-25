@@ -804,3 +804,9 @@ early) until within MELEE_REACH (230), and it lets go past MELEE_LET_GO (330).
   (ServerMultiSimulateWeaponFire from guns not the player's) and 13 pauses (Easy's miss rate past 0.85). 0.6 gave
   107 shots and 206 pauses. Bots near you with MyEnemy = you, sampled each second: 1.3 of 3 on average, against 0.8.
 - Not verified: hits on the player per shot (god mode). Ship guns (GUN_* sliders) and the senses still don't use this.
+
+## Soldiers that never reload or drop a fight (#413) (2026-12-25)
+- raid.botByAddr was rebuilt only when #raid.bots changed. One soldier out and one in left the count the same, so the
+  newcomer's shots weren't counted and it never reloaded. It is now rebuilt on a miss.
+- engage() kept the last fight's blindSince, so LOSE_TRACK could end a new fight at once. Cleared on engage.
+- Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
