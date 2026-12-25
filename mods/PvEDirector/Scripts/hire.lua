@@ -327,14 +327,16 @@ function H.payWages(pc)
     D.raid = {}
     unpaid = nil
     if not D.enabled then return end
+    local took = false -- a wage came out this launch: the cash was read, so a $0 after it is real
     for _, r in ipairs(D.crew) do
         if r.bring then
             local wage = CFG.WAGE[r.level]
             local paid, cash = spend(pc, wage, r.name .. "'s wage")
             if paid then
                 D.raid[#D.raid + 1] = r.id
+                took = true
                 X.log(("crew: %s paid %s for this raid"):format(r.name, money(wage)))
-            elseif cash == nil or cash == 0 then
+            elseif cash == nil or (cash == 0 and not took) then
                 -- Your cash couldn't be read (not loaded yet on the first raid after starting the game?): they come
                 -- along unpaid rather than silently staying home (#411: crew missing on the first raid only). A
                 -- profile the game hasn't loaded yet reads $0, not nil, so $0 counts as unread too (#629: crew stopped
