@@ -15,7 +15,7 @@ local raid = {}
 
 local CFG = {
     SHOW_SECONDS = 10,
-    KEEP = 16,           -- hits remembered (all of them count in the death screen's total, #412)
+    KEEP = 16,           -- hits remembered at least; all of the last TOTAL_SECONDS are kept whatever their number (#412)
     TOTAL_SECONDS = 15,  -- the total counts hits this long before the death
     SHOT_WINDOW = 0.6,   -- s between a bot's shot and your Health dropping for that shot to count as the hit
     SHOTS_KEPT = 12,
@@ -99,7 +99,7 @@ local function hit(pawn, dmg, now)
         end
     end
     table.insert(hits, 1, h)
-    hits[CFG.KEEP + 1] = nil
+    while #hits > CFG.KEEP and now - hits[#hits].at > CFG.TOTAL_SECONDS do hits[#hits] = nil end
 end
 
 local function describe(h)
