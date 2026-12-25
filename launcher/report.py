@@ -104,7 +104,11 @@ def build(root, game_folder, save_dir=None, crash=True, out_dir=None):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for name, src in texts.items():
             if os.path.isfile(src):
-                z.writestr(name, _scrub(_tail(src), names))
+                try:
+                    text = _tail(src)
+                except OSError as e:  # (#555) locked or unreadable: say so, and still send everything else
+                    text = f"couldn't read this file: {type(e).__name__}: {e.strerror}\n"
+                z.writestr(name, _scrub(text, names))
                 included.append(name)
         cdir = _newest_crash()
         if cdir:
