@@ -60,7 +60,7 @@ end
 -- thrown out as off limits). A box with none counts as unmapped, and M.rescan() maps it again once you're aboard.
 function M.mapPlayAreas()
     local play = { boxes = {}, cells = {} }
-    for _, v in ipairs(FindAllOf("LevelStreamingVolume") or {}) do
+    for _, v in ipairs(M.findAll("LevelStreamingVolume")) do
         if valid(v) then
             local name = v:GetFName():ToString()
             for _, key in ipairs(STATIONS) do

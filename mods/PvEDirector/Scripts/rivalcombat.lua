@@ -389,11 +389,27 @@ local function disengage(c, now, why)
     c.bursts = 0
 end
 
+-- Your ship parked at a station: the game's own flags, the hull's bDocked and the interior's is_Currently_Docked. A crew
+-- can't fight or board a ship that is docked (a pod flew at one and breached it, 2026-12-10).
+local function playerDocked()
+    local ship = S.playerShip
+    if valid(ship) then
+        local ok, v = pcall(function() return ship.bDocked end)
+        if ok and v == true then return true end
+    end
+    local home = S.homeInside
+    if valid(home) then
+        local ok, v = pcall(function() return home.is_Currently_Docked end)
+        if ok and v == true then return true end
+    end
+    return false
+end
+
 -- Size up ships in sight; returns true if the crew starts a fight.
 local function lookForFights(c, shipLoc, now, hurt)
     c.seen = c.seen or {}
     local cands = {}
-    if not S.graceUntil and valid(S.playerShip) and (S.playerShip.MainHullHealth or 0) > 0 then -- (#559) spawn grace
+    if not S.graceUntil and valid(S.playerShip) and (S.playerShip.MainHullHealth or 0) > 0 and not playerDocked() then -- (#559) spawn grace; a docked ship isn't a target
         local d = dist(shipLoc, S.playerShip:K2_GetActorLocation())
         if d < CFG.SHIP_SIGHT then table.insert(cands, { key = "player", t = { player = true }, d = d }) end
     end
@@ -582,6 +598,12 @@ local function updateParty(p, now, place, ending)
     local alive = false
     for _, m in ipairs(p.members) do if m.alive then alive = true end end
     if not alive then dematerialize(p) p.parent.party = nil return end
+    if p.state == "pods" and not p.victim and playerDocked() then
+        -- You docked while their pods were on the way: no breach into a ship in a berth.
+        for _, pod in ipairs(S.pods) do if pod.crew == p then pod.boarded = true end end
+        endParty(p, "stopped: your ship docked")
+        return
+    end
     if p.state == "pods" then
         local waiting = false
         for _, pod in ipairs(S.pods) do
@@ -1224,6 +1246,41 @@ local function checkStolen()
             return
         end
     end
+    -- A ship placed in the level (the AI Fast Frigate at a breach, say) is nobody's crew, so the loop above never matched it, yet the game hands
+    -- you its hull the same way once you take its helm (2026-12-10: flew the AI Fast Frigate out, F9 saved nothing: the stand-in had no ship on
+    -- record). The backend is told the same way, once per hull, after two seconds in the seat: the ship's own id (FrigateID, what the breach
+    -- cinematic reads) and the name of that hull in HULLS. Your own ship is never one of these, and the pod and your body have no FrigateID.
+    local addr = pawn:GetAddress()
+    if S.mapShipSeen ~= addr then
+        S.mapShipSeen, S.mapShipSince, S.mapShipIs = addr, os.clock(), nil
+        local okc, cls = pcall(function() return pawn:GetClass():GetFName():ToString() end)
+        S.mapShipIs = okc and cls:find("Ship", 1, true) ~= nil
+    end
+    if S.mapShipIs and S.mapShipTaken ~= addr and valid(S.playerShip) and S.playerShip:GetAddress() ~= addr
+        and os.clock() - (S.mapShipSince or 0) >= 2 then
+        local id
+        pcall(function() id = pawn:GetFrigateID() end)
+        local row = id ~= nil and nameOf(id) or ""
+        if row:find("_Ship", 1, true) then
+            S.mapShipTaken = addr
+            local name = row:gsub("_Ship$", "")
+            for _, h in ipairs(CFG.HULLS or {}) do
+                if h.row == row then name = h.name break end
+            end
+            local f = io.open(CFG.SHIP_STOLEN_FILE, "w")
+            if f then
+                f:write(row .. "\n" .. name)
+                f:close()
+            end
+            X.log(("[rivals] you took the helm of a ship from the level: %s (%s, %s): the backend keeps it"):format(
+                name, row, pawn:GetClass():GetFName():ToString()))
+            say(S.pc, ("The %s is yours"):format(name))
+        else
+            S.mapShipTaken = addr
+            X.log(("[rivals] possessing %s: no ship id (%s), nothing recorded"):format(
+                pawn:GetClass():GetFName():ToString(), tostring(row)))
+        end
+    end
 end
 
 -- Within PROVOKE_CONE of where you're looking (the camera: your ship's guns or the turret you man aim along it). Its
@@ -1256,6 +1313,7 @@ end
 -- What rivals.lua and the later modules call
 M.aimCos, M.attackersOn, M.checkStolen, M.crewOnShip = aimCos, attackersOn, checkStolen, crewOnShip
 M.disengage, M.engage, M.fireControl, M.flyPods = disengage, engage, fireControl, flyPods
+M.playerDocked = playerDocked
 M.holdOff, M.hullThere, M.inYourSights, M.launchParty = holdOff, hullThere, inYourSights, launchParty
 M.lookForFights, M.makeInterior, M.manoeuvre = lookForFights, makeInterior, manoeuvre
 M.pairInterior, M.playerBoarding, M.rescueFromVoid = pairInterior, playerBoarding, rescueFromVoid

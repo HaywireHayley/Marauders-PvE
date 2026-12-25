@@ -50,7 +50,17 @@ assert obj["value"] == '{\r\n\t"value": "%s-GalaxyInterceptor_Ship-1-Widow maker
 assert len(key) == 8 and "ship_out" not in s.state, key
 print("F9 extract: stolen ship saved with its row and name")
 
+# A ship placed in the level (the AI Fast Frigate): the mod registers it like a taken rival, by the ship id's row and the hull's name.
+s.state = {"user": {"id": "u1"}, "storage": {"inventory": {}}, "ship_out": {"row": "FrigateFast_Ship", "name": "Light Interceptor"}}
+s.keep_ship()
+(key, obj), = s.state["storage"]["inventory"].items()
+assert obj["value"] == '{\r\n\t"value": "%s-FrigateFast_Ship-1-Light Interceptor-0!0!0!0!0",\r\n\t"equip": true\r\n}' % key, obj
+print("F9 extract: a ship from the level saved as the Light Interceptor")
+
+logged = []
+s.log = logged.append
 s.state = {"user": {"id": "u1"}, "storage": {"inventory": {}}}
 s.keep_ship()
 assert s.state["storage"]["inventory"] == {}, "no ship in play: nothing is written"
-print("F9 extract: nothing to keep")
+assert logged and "no ship on record" in logged[0], logged
+print("F9 extract: nothing to keep, and it says so")

@@ -51,13 +51,15 @@ local CFG = {
     COMMANDO = { guns = { "STG44Rifle", "STG44Rifle", "MG42Rifle", "HeavyMG42Rifle" },
         helmets = { "HeavyStahlhelmHelmet", "StahlhelmHelmet" }, chests = { "FullPanzerChest", "FullPanzerRig" },
         bags = { "CommandoBag" } },
-    ARRIVAL_SPREAD = { 5, 60 },     -- crews launch from their spawn points this many seconds after you are aboard
+    ARRIVAL_SPREAD = { 15, 150 },   -- crews launch from their spawn points this many seconds after you are aboard, spread so
+                                    -- no two go within ARRIVAL_GAP s of each other (the raid fills up over a couple of minutes)
+    ARRIVAL_GAP = 12,               -- least seconds between two crews' launches (a busy start halves it)
     -- Busy start (#459, features.lua BUSY_START): rivals come sooner and one crew comes straight for you.
-    BUSY_ARRIVAL = { 0, 15 },       -- ARRIVAL_SPREAD with a busy start
-    BUSY_SKIRMISH_FIRST = { 5, 15 },-- SKIRMISH_FIRST with a busy start
-    SPAWN_GRACE = 30,               -- (#559) seconds after a space raid starts in which no rival crew picks your ship as a
+    BUSY_ARRIVAL = { 5, 50 },       -- ARRIVAL_SPREAD with a busy start
+    BUSY_SKIRMISH_FIRST = { 30, 75 },-- SKIRMISH_FIRST with a busy start
+    SPAWN_GRACE = 60,               -- (#559) seconds after a space raid starts in which no rival crew picks your ship as a
                                     -- target and station turrets aim far wide of it (0 = off)
-    BUSY_HUNT_AFTER = 15,           -- seconds of flying your ship before one crew attacks you (a grace to get your bearings)
+    BUSY_HUNT_AFTER = 90,           -- seconds of flying your ship before one crew attacks you (after the spawn grace)
     STATIONS_PER_RAID = { 2, 4 },   -- each crew raids this many places before extracting
     DOCK_SECONDS = { 200, 450 },    -- time spent inside a station
     SIM_DEATH_PER_MIN = 0.02,       -- simulated: chance per member per minute in a station of dying there
@@ -303,8 +305,8 @@ local CFG = {
     -- leave you alone unless you hit them; the winner limps off and extracts. They never appear in your view (user,
     -- 2026-11-16): every ship starts out to the side or behind where your camera looks (SKIRMISH_BEARING off it) and
     -- more than SKIRMISH_UNSEEN deg off its line.
-    SKIRMISH_FIRST = { 20, 45 },    -- seconds of flying before the first one
-    SKIRMISH_EVERY = { 70, 150 },   -- ...and between later ones (only one at a time)
+    SKIRMISH_FIRST = { 90, 180 },   -- seconds of flying before the first one
+    SKIRMISH_EVERY = { 120, 240 },  -- ...and between later ones (only one at a time)
     SKIRMISH_AHEAD = { 14000, 26000 }, -- this far from your ship...
     SKIRMISH_BEARING = { 110, 170 },-- ...this many deg either way off where your camera looks
     SKIRMISH_SIDE = 7000,           -- up to this far to either side of that line
@@ -1006,6 +1008,11 @@ local function updateCrew(c, now, place, playerLoc)
                 tgt = Combat.targetShip(c.target)
             end
         end
+        if tgt and c.target.player and Combat.playerDocked() and not c.party then
+            tgt = nil -- you docked: nothing to shoot at or board
+            Combat.disengage(c, now, "your ship docked")
+            return
+        end
         if not tgt then
             Combat.disengage(c, now, "target gone")
             if c.ambient and (CFG.SKIRMISH_WINNERS_STAY or 0) >= 1 and Ships.shipOk(c) then
@@ -1041,6 +1048,7 @@ local function updateCrew(c, now, place, playerLoc)
             local full = c.target.player and S.playerShipMaxHull or (c.target.crew and c.target.crew.maxHull)
             local th = (tgt.MainHullHealth or 0) / math.max(1, full or tgt.MainHullHealth)
             local reachable = not c.target.crew or c.target.crew.state ~= "docked"
+            if c.target.player and Combat.playerDocked() then reachable = false end
             if reachable and (now >= c.boardAt or th < CFG.BREACH_HULL) and d < CFG.POD_RANGE then
                 c.boarded = true
                 Combat.launchParty(c, now)
@@ -1187,10 +1195,19 @@ local function updateCrew(c, now, place, playerLoc)
 end
 
 -- Body construction finishes over later updates (a rolled gun arrives a moment after the kit).
-local function finishBuilding(now)
+-- Each body takes up to ~50 ms to finish (a crew boarding Navy Outpost, 2026-12-10 11:31: "finishBuilding 190" in one update, a
+-- 207 ms frame gap), so one update works for BUILD_BUDGET seconds at most and the rest wait for the next (0.5 s later).
+local BUILD_BUDGET = 0.03
+local function finishBuilding(now, mark) -- (mark: the step timer defined further down; each stage of a body is timed on its own)
+    local t0, worked = os.clock(), 0
     for i = #S.building, 1, -1 do
+        if worked > 0 and os.clock() - t0 > BUILD_BUDGET then break end -- (jobs finished and removed below shrink the list: count them)
+        worked = worked + 1
         local job = S.building[i]
+        local stage = job.b.stage or 0
+        mark("finishBuilding:other")
         local ok, entry = pcall(Bodies.finishBody, job.b)
+        mark("finishBody:stage" .. stage) -- (2026-12-10 12:19: 117 and 142 ms in one update even in three steps: which one?)
         if not ok then
             X.log("[rivals] body failed: " .. tostring(entry))
             table.remove(S.building, i)
@@ -1673,12 +1690,13 @@ local function wreckInterior(c)
     if dead then R.setPipe(ins, 0) end
 end
 
-local function damageFxStep()
+local function damageFxStep(mark)
     local ships = {}
     for _, c in ipairs(S.crews or {}) do
         if c.ship and c.ship ~= S.playerShip then ships[#ships + 1] = c.ship end
     end
     pcall(function() require("turretdamage").update(S.playerShip, ships) end) -- full turret damage (turretdamage.lua)
+    mark("damageFx:turrets") -- (164 ms in the first update of a raid, 2026-12-10)
     S.damageSeen = S.damageSeen or {}
     S.hullSeen = S.hullSeen or {}
     pcall(shipDamageFx, S.homeInside)
@@ -1757,12 +1775,26 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
         mark("newMap:pois")
         -- Crews arrive at and leave by these; some sit on a station's roof.
         for _, station in ipairs(S.stations) do
-            local kept = {}
+            mark("newMap:entries:before") -- (2026-12-10: 4204 ms in this loop at Spaceport yet no single check took 50 ms: split the time up)
+            local kept, slowest, slowAt = {}, 0, nil
+            local heap0 = collectgarbage("count")
+            mark("newMap:entries:setup")
             for _, p in ipairs(station.entries or {}) do
+                local t = os.clock()
                 if not X.offLimits(p) then kept[#kept + 1] = p end
+                local ms = (os.clock() - t) * 1000
+                if ms > slowest then slowest, slowAt = ms, p end
+                mark("newMap:entryCheck")
             end
             if #kept > 0 then station.entries = kept end
+            if slowest >= 50 then -- (the whole loop was 5.3 s with 8 points at Fortress, 2026-12-10 12:04: which call?)
+                local okp, where = pcall(function() return ("%.0f, %.0f, %.0f"):format(slowAt.X, slowAt.Y, slowAt.Z) end)
+                X.log(("[rivals] %s: one entry check took %.0f ms (of %d points, at %s; Lua heap %.0f MB before, %.0f after: a garbage collection inside would show as a drop)"):format(
+                    tostring(station.name), slowest, #(station.entries or {}), okp and where or "?", heap0 / 1024, collectgarbage("count") / 1024))
+            end
+            mark("newMap:entries:" .. tostring(station.name)) -- (2026-12-10: the whole loop took 4.9 s with 6 entries a station)
         end
+        mark("newMap:entries")
         S.homeInside = homeInside
         if valid(homeInside) then
             local c, ext = homeInside.InSideComp:K2_GetComponentLocation(), homeInside.InSideComp:GetScaledBoxExtent()
@@ -1777,6 +1809,7 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
                 end
             end
         end
+        mark("newMap:home")
         S.shipSpawns = {}
         local slots = 0
         -- (kept for the raid: rivalcombat's freeInteriorSlot reads the same list when the first interior is made, which scanned
@@ -1790,6 +1823,7 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
                 end
             end
         end
+        mark("newMap:spawns")
         local kind = Crews.mapKind(worldName)
         S.crews = Crews.makeCrews(slots, kind)
         X.log(("[rivals] %s map, %d player slots: %d rival crews, %d ship spawn points"):format(kind, slots,
@@ -1882,9 +1916,9 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
         end
         mark("crew:" .. tostring(c.state))
     end
-    finishBuilding(now)
+    finishBuilding(now, mark)
     mark("finishBuilding")
-    if due("damageFx", 1, now) then damageFxStep() end
+    if due("damageFx", 1, now) then damageFxStep(mark) end
     mark("damageFx")
     -- after the crews (their bodies' deaths are noticed there), so the kill stat the game added is still unseen
     local okK, errK = pcall(Kills.update, pc)

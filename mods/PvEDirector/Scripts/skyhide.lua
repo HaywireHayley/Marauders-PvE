@@ -25,18 +25,37 @@ local function name(o)
     return ok and r or ""
 end
 
+local function readParts(a)
+    pcall(function()
+        a.BlueprintCreatedComponents:ForEach(function(_, v)
+            local c = v:get()
+            for _, p in ipairs(PARTS) do
+                if name(c) == p then comps[p] = c end
+            end
+        end)
+    end)
+end
+
+-- The background actors are Node_Background_NN_C (NN = 01, 02, ...). Looking each name up costs almost nothing when the native
+-- census says it has no instance; FindAllOf("Actor") built a wrapper for every actor in the world (~120 ms and ~22 MB of
+-- garbage a scan, and a 0.5 s collector step after it: hitch trace 2026-12-10 13:22). The old walk stays as the fallback for
+-- a name outside 01 to 30.
 local function find()
     comps = {}
+    local Census = require("census")
+    for nn = 1, 30 do
+        local cls = ("Node_Background_%02d_C"):format(nn)
+        if Census.any(cls) then
+            local ok, list = pcall(FindAllOf, cls)
+            for _, a in ipairs(ok and list or {}) do
+                readParts(a)
+                if next(comps) then return end
+            end
+        end
+    end
     for _, a in ipairs(FindAllOf("Actor") or {}) do
         if name(a):find("^Node_Background") then
-            pcall(function()
-                a.BlueprintCreatedComponents:ForEach(function(_, v)
-                    local c = v:get()
-                    for _, p in ipairs(PARTS) do
-                        if name(c) == p then comps[p] = c end
-                    end
-                end)
-            end)
+            readParts(a)
             if next(comps) then break end
         end
     end

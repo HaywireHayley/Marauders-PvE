@@ -750,6 +750,7 @@ def keep_ship():
     own ship as it went in, a stolen one as a new item with its row and the name you saw."""
     out = state.pop("ship_out", None)
     if not out:
+        log("F9 extract: no ship on record (none taken from the stash, none registered by the mod): nothing to keep")
         return
     inv = state["storage"].setdefault("inventory", {})
     if "item" in out:

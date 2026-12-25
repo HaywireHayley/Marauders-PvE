@@ -28,6 +28,10 @@ Every statement says where it came from:
    the stand in rewrites the item. After a relaunch it shows the saved row. (Tested)
 5. The saved item has no weapon field the stand in knows how to write. The hangar shows the stock turret of the row.
    (Not confirmed: how a hangar turret is attached to a ship item)
+6. A ship placed in the level (the AI Fast Frigate you breach, a wreck on the map) is no rival crew's, so taking its helm
+   registered nothing: no `ship_stolen.txt`, no "ship in play", and F9 saved nothing because `keep_ship` had no ship on
+   record and returned without a word. Found after a 47 minute raid on 2026-12-10 that went in on the starter Rustbucket
+   (no stash ship, so `ship_out` was empty too). (Measured, UE4SS.log and backend/server.log)
 
 ## The three ways out
 
@@ -57,13 +61,29 @@ flowchart TD
 
 | File | Written by | Means |
 | --- | --- | --- |
-| `ship_stolen.txt` | rivalcombat.lua when you take the helm | Line one: the hull's row. Line two: the name you saw. |
+| `ship_stolen.txt` | rivalcombat.lua when you take the helm of a rival's ship (`checkStolen`), or two seconds at the helm of a ship from the level | Line one: the hull's row. Line two: the name you saw. |
 | `ship_gate.txt` | The gate hooks in loadout.lua | 1 in a space gate, 0 back out of it. Only then does `settle_ship` act. |
 | `ship_keep.txt` | The Client_GetOutWithLoot hook while F9 extract is running | End the raid and keep the ship. |
 | `ship_lost.txt` | The same hook otherwise, and the death hook | The ship you took in is not coming back. |
 
 A ship item with `equip` true counts as gear: it leaves the stash at raid start (`checkout.txt`) and comes back only through
 one of the paths above. Quitting a raid or crashing puts it back with the rest of the kit (`return_unfinished_raid`).
+
+## Ships from the level
+
+`checkStolen` in rivalcombat.lua has a second part for a ship pawn you possess that is neither your own ship (`S.playerShip`) nor
+a rival's. After two seconds at its helm it reads `GetFrigateID()` (the row the breach cinematic already uses: the AI Fast
+Frigate answers `FrigateFast_Ship`, which is the Light Interceptor), takes the name from `CFG.HULLS`, writes `ship_stolen.txt`
+and logs "you took the helm of a ship from the level". From there it is the same as a taken rival: the gate rewrites the
+game's item, F9 makes a new one. A dry run with stub objects (first sight records nothing, the third second records once, your
+own ship and a walking body record nothing) and `tools/test_settle_ship.py` pass. (Not confirmed in game)
+
+Not covered by that part:
+
+- No key card is made for such a ship (`cardForShip` needs a rival's interior), so a station airlock can still refuse you.
+- `S.playerShip` stays your own ship, so the turret, navmesh and hull effects code still follows that one.
+- A ship you flew and then left still counts as taken: going back to your own ship does not clear it, the same as a rival's.
+- With a stash ship in play (`ship_out` has an item), taking a second ship replaces it, as it does for a rival.
 
 ## What the stash did through all of it
 
