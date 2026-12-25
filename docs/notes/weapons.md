@@ -443,3 +443,8 @@ Checked in game on 2026-11-25 against the raw baseline: defaults equal raw on al
   pellets bunch up (the report's guess) is still open: it needs a bot that fires a shotgun on its own.
 - Next: find a bot that rolled a shotgun naturally (Trench, Liberator), or what makes the AI fire a gun it was handed, and
   measure pellet spread and hits at 10, 30 and 60 m with god mode on.
+
+## Death screen total capped at 16 hits (2026-12-25)
+- deathscreen.lua kept 16 hits, so a shotgun or MG death showed too low a total (#412). It keeps every hit of the last
+  TOTAL_SECONDS, and at least 16.
+- Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
