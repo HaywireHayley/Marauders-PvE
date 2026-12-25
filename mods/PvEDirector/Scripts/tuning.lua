@@ -775,10 +775,16 @@ local function applyPreset(i)
     showTab(ui.tab)
 end
 
+-- A row's value as yours: a raid condition's values last the raid and are never saved, in a preset either.
+local function own(r)
+    if X.base then return X.base(r.t, r.k, r.i, get(r)) end
+    return get(r)
+end
+
 local function matchesMine(m)
     for _, r in ipairs(rows) do
         local want = stored(m.values, r) or r.default
-        if math.abs(get(r) - want) >= r.step / 2 then return false end
+        if math.abs(own(r) - want) >= r.step / 2 then return false end
     end
     return true
 end
@@ -802,7 +808,8 @@ local function saveCurrent(name)
     end
     local values = {}
     for _, r in ipairs(rows) do
-        if get(r) ~= r.default then values[r.id] = get(r) end
+        local v = own(r)
+        if v ~= r.default then values[r.id] = v end
     end
     local entry
     for _, m in ipairs(mine) do
