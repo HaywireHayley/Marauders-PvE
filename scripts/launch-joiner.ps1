@@ -31,13 +31,13 @@ if ($problem) { [Console]::Error.WriteLine("Can't start the joiner's backend: $p
 $Bridge = Join-Path $Project "bridge$N"
 New-Item -ItemType Directory -Force $Bridge | Out-Null
 # PvEBridge loads pvenet.dll (the offline redirect) only while its bridge folder holds this flag.
-Copy-Item (Join-Path $Project 'bridge\offline_backend') $Bridge -Force
+Copy-Item -LiteralPath (Join-Path $Project 'bridge\offline_backend') $Bridge -Force
 $Temp = Join-Path $Project "tmp$N"
 New-Item -ItemType Directory -Force $Temp | Out-Null
 
 $Game = 'C:\Program Files (x86)\Steam\steamapps\common\PHtest'
 $GamePath = Join-Path $Project 'config\game_path.txt'
-if (Test-Path $GamePath) { $Game = (Get-Content $GamePath -TotalCount 1).Trim() }
+if (Test-Path -LiteralPath $GamePath) { $Game = (Get-Content -LiteralPath $GamePath -TotalCount 1 -Encoding UTF8).Trim() }
 $Exe = Join-Path $Game 'RaidGame\Binaries\Win64\RaidGame-Win64-Shipping.exe'
 $env:TEMP = $Temp
 $env:TMP = $Temp
@@ -47,5 +47,5 @@ $env:PVE_STANDIN_PORT = "$Port"
 $sx, $sy = Get-ScreenSize
 $ResX, $ResY = Get-WindowedSize $sx $sy
 $ResX = [int]($ResX * 0.8); $ResY = [int]($ResY * 0.8)
-Start-Process $Exe -ArgumentList '-windowed', "-ResX=$ResX", "-ResY=$ResY", '-nosplash' -WorkingDirectory (Split-Path $Exe)
+Start-Process $Exe -ArgumentList '-windowed', "-ResX=$ResX", "-ResY=$ResY", '-nosplash' -WorkingDirectory ([WildcardPattern]::Escape((Split-Path $Exe)))
 "Started player $N ($Name). When its menu is up: scripts/bsend.sh bridge$N join"

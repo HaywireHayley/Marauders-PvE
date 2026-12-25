@@ -27,7 +27,7 @@ Say "Python:  $($reqs -join ', ') installed"
 $GamePath = Join-Path $Project 'config\game_path.txt'
 $Game = $null
 if (Test-Path $GamePath) {
-    $Game = (Get-Content $GamePath -TotalCount 1).Trim()
+    $Game = (Get-Content $GamePath -TotalCount 1 -Encoding UTF8).Trim()
     if (-not (Test-Path (Join-Path $Game $ExeRel))) { $Game = $null }
 }
 if (-not $Game) { $Game = Find-Game }

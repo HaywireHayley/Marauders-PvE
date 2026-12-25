@@ -208,12 +208,34 @@ class Folder:
     def mode(self):
         return "offline" if os.path.exists(os.path.join(self.bin, "dwmapi.dll")) else "online"
 
+    def ini_is_stock(self):
+        try:
+            with open(self.ini, encoding="utf-8", errors="replace") as f:
+                urls = [l.split("=", 1) for l in f.read().splitlines() if "=" in l]
+        except OSError:
+            return False
+        urls = [v.strip() for k, v in urls if k.strip() in ("socket_base_url", "http_base_url")]
+        return len(urls) >= 2 and not any(v.endswith("://127.0.0.1:1") for v in urls)
+
     def backups(self):
+        """A backup is only good while it matches the game: taken again whenever the folder holds the game's own files
+        (a game update changes them), never from files we changed (a new copy of the project on an offline folder)."""
         os.makedirs(BACKUP, exist_ok=True)
-        if not os.path.exists(self.ini_backup):
-            shutil.copy2(self.ini, self.ini_backup)
-        if not os.path.exists(self.intro_backup) and os.path.exists(self.intro):
-            shutil.copy2(self.intro, self.intro_backup)
+        if not self.ini_is_stock():
+            return
+        shutil.copy2(self.ini, self.ini_backup)
+        if self.mode() == "offline" or not os.path.exists(self.intro):
+            return
+        ours = []
+        for rel in (("intro", "LoadingScreen.mp4"), ("loading", "skip_intro.mp4")):
+            path = os.path.join(ROOT, "assets", *rel)
+            if os.path.exists(path):
+                with open(path, "rb") as f:
+                    ours.append(f.read())
+        with open(self.intro, "rb") as f:
+            if f.read() in ours:
+                return
+        shutil.copy2(self.intro, self.intro_backup)
 
     def offline(self):
         self.backups()
@@ -271,6 +293,7 @@ class Folder:
     def online(self):
         # UE4SS.log goes with the rest; keep it first, as the launcher does on Windows: it's the only record of why a
         # modded start failed (#161: the game sat on an error box under Proton and the log was gone after).
+        self.backups()  # an update since the last switch: restore the new files, not the old ones
         log = os.path.join(self.bin, "UE4SS.log")
         if os.path.exists(log):
             try:
