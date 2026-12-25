@@ -724,7 +724,7 @@ local function materialize(c, spots, mode, members, corpses)
     local living = 0
     for _, m in ipairs(members or c.members) do
         local dead = corpses and not m.alive and m.sankWith
-        if dead or (m.alive and not (mode == "station" and m.boarding)) then
+        if dead or (m.alive and not (m.boarding and not c.parent)) then -- (boarders are built by their party only)
             living = living + 1
             -- spread out on floor joined to the spot (a plain offset could put them the far side of a wall)
             local at = spots[(living - 1) % #spots + 1]
