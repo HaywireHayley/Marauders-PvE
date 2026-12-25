@@ -671,6 +671,18 @@ def undo_last_raid(sid):
     if os.path.exists(undo_crew):  # crewmates lost in that raid come back
         _copy(undo_crew, os.path.join(folder, SLOT_CREW))
         os.remove(undo_crew)
+        _forget_crew_raid(sid)
+
+
+def _forget_crew_raid(sid):
+    """The crew file copied at raid start lists who was paid for that raid (hire.lua D.raid): left in, the next lobby
+    counts the undone raid as survived (+1 raid, maybe a promotion)."""
+    try:
+        data = _read_crew(sid)
+        if data and data.pop("raid", None) is not None:
+            _write_crew(sid, data)
+    except (OSError, ValueError, IndexError):
+        pass  # not a file hire.lua wrote: restored as it was
 
 
 # Crew gear (#418) -----------------------------------------------------------------------------------------------------
