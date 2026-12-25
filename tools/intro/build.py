@@ -1,6 +1,6 @@
-"""Build the fan intro end to end: Sculta models -> TextureCraft paint + wear.py -> Sculta shots -> LoopCraft score -> MP4.
+"""Build the fan intro end to end: Sculta models -> paint (wear.py) -> Sculta shots -> LoopCraft score -> MP4.
 
-python tools/intro/build.py [--preview] [--work DIR] [--mux-only] [--vo DIR | --voice NAME]
+python tools/intro/build.py [--preview] [--no-paint] [--photos DIR] [--work DIR] [--mux-only] [--vo DIR | --voice NAME]
 Output: assets/intro/LoadingScreen.mp4 (1280x720, 30 fps, H.264 + AAC, 21 s), which mode.ps1 / pvemode.py copy over
 the game's startup video in offline mode. Everything in it is made here: no game files are read.
 --preview renders four stills to <work>/frames instead of the full video.
@@ -12,9 +12,12 @@ import subprocess
 import sys
 import tempfile
 
+import fetch_textures
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-SCULTA = r"E:\devtools\sculta\target\release\sculta.exe"
+# Needs a Sculta from 2026-12-25 or later: photo textures (materials.NAME.tiles) and lamp shadows.
+SCULTA = r"E:\devtools\targets\sculta-photoreal\release\sculta.exe"
 LOGO = os.path.join(ROOT, "assets", "menu", "logo.png")
 OUT = os.path.join(ROOT, "assets", "intro", "LoadingScreen.mp4")
 SECS = 21
@@ -67,26 +70,34 @@ def make_rocks(work):
                        stdout=subprocess.DEVNULL)
 
 
+def render(path, out, first, last, step=30):
+    """Frames first..last in short batches: one long run can end with "memory allocation failed". Each batch gets a second try."""
+    for a in range(first, last + 1, step):
+        cmd = (SCULTA, "shot", path, "-o", out, "--frames", f"{a}..{min(a + step - 1, last)}")
+        try:
+            run(*cmd)
+        except subprocess.CalledProcessError:
+            run(*cmd)
+
+
 def main():
     preview = "--preview" in sys.argv
     work = sys.argv[sys.argv.index("--work") + 1] if "--work" in sys.argv else os.path.join(tempfile.gettempdir(), "mpve_intro")
     os.makedirs(work, exist_ok=True)
     frames = os.path.join(work, "frames")
     if "--mux-only" not in sys.argv:  # --mux-only: reuse the rendered frames, redo music and encode
-        for name in ("ship", "tiles", "station", "extras", "plumes", "dust"):
+        for name in ("ship", "station", "extras", "plumes", "dust"):
             run(SCULTA, "eval", "--strict", "--scene", "--out", os.path.join(work, f"{name}.glb"), os.path.join(HERE, f"{name}.sculta"))
         for f in sorted(os.listdir(os.path.join(HERE, "fx"))):  # turrets, searchlight, bay strips, flash, blink
             os.makedirs(os.path.join(work, "fx"), exist_ok=True)
             run(SCULTA, "eval", "--strict", "--scene", "--out", os.path.join(work, "fx", f[:-7] + ".glb"), os.path.join(HERE, "fx", f))
         make_rocks(work)
-        for name, tex in (("ship", "tex"), ("station", "tex_station")):
-            shutil.rmtree(os.path.join(work, tex), ignore_errors=True)
-            try:  # TextureCraft's GPU bake hung; texture.py casts rays on the CPU. Flat materials if it stalls.
-                run(sys.executable, os.path.join(HERE, "texture.py"), os.path.join(work, f"{name}.glb"), os.path.join(work, tex),
-                    timeout=600)
-            except subprocess.TimeoutExpired:
-                print("texture.py timed out on", name, flush=True)
-        run(sys.executable, os.path.join(HERE, "wear.py"), os.path.join(work, "tex"), os.path.join(work, "ship.glb"), os.path.join(work, "tiles.glb"))
+        if "--no-paint" not in sys.argv:  # --no-paint: keep the painted maps already in the work folder (the slow step)
+            shutil.rmtree(os.path.join(work, "tex"), ignore_errors=True)
+            run(sys.executable, os.path.join(HERE, "wear.py"), os.path.join(work, "tex"),
+                *[os.path.join(work, g) for g in ("ship.glb", "station.glb", "fx/door_l.glb", "fx/door_r.glb")])
+        photos = sys.argv[sys.argv.index("--photos") + 1] if "--photos" in sys.argv else fetch_textures.DIR
+        shutil.copytree(photos, os.path.join(work, "photos"), dirs_exist_ok=True)  # fetch_textures.py downloads them
         frames = os.path.join(work, "frames")
         shutil.rmtree(frames, ignore_errors=True)
         os.makedirs(frames)
@@ -96,16 +107,16 @@ def main():
         json.dump(shot, open(shot_path, "w"))
         # The cold open (frames 1-COLD) is a dark pass: no sun or fill, so only the engine and its ignition light it.
         cold = dict(shot, lights=[L for L in shot["lights"] if L.get("type") == "point"],
-                    world=dict(shot["world"], ambient=[0.002, 0.002, 0.003]))
+                    world=dict(shot["world"], ambient=[0.0006, 0.0008, 0.0012]))
         cold_path = os.path.join(work, "shots_cold.json")
         json.dump(cold, open(cold_path, "w"))
         out = os.path.join(frames, "f_%04d.png")
         if preview:
             run(SCULTA, "shot", cold_path, "-o", out, "--frames", "30,58,80")
-            run(SCULTA, "shot", shot_path, "-o", out, "--frames", "120,300,340,400,440,470,500,560")
+            run(SCULTA, "shot", shot_path, "-o", out, "--frames", "120,175,215,300,365,435,500")
             return
-        run(SCULTA, "shot", cold_path, "-o", out, "--frames", f"1..{COLD}")
-        run(SCULTA, "shot", shot_path, "-o", out, "--frames", f"{COLD + 1}..{END}")
+        render(cold_path, out, 1, COLD)
+        render(shot_path, out, COLD + 1, END)
         blur_path = os.path.join(work, "shots_blur.json")
         json.dump(dict(shot, shutter=BLUR["shutter"]), open(blur_path, "w"))
         for fr in BLUR["frames"]:  # overwrite those frames with the blurred render
@@ -134,9 +145,9 @@ def main():
             f"x=(w-tw)/2:y=h*0.45:enable='gte(t,{CARD_AT})':alpha='min(1,(t-{CARD_AT})/0.3)',"
             f"drawtext=fontfile='{font}':text='Not affiliated with Small Impact Games or Team17':fontcolor=white@0.6:"
             f"fontsize=20:x=(w-tw)/2:y=h*0.45+42:enable='gte(t,{CARD_AT})':alpha='min(1,(t-{CARD_AT})/0.3)'")
-    # Film finish: a soft vignette and fine moving grain; after the slam the frame sinks toward black under the logo.
+    # The render has its own grain and vignette (shots_base.json, post). After the slam the frame sinks toward black under the logo.
     # The wide slam holds undimmed through the hum; the frame sinks under the logo, then goes black for the card.
-    vf = (f"[0:v]vignette=PI/5,noise=alls=5:allf=t,fade=t=in:st=0:d=1.2[raw];"
+    vf = (f"[0:v]fade=t=in:st=0:d=1.2[raw];"
           f"color=black:s=1280x720:r=30:d={SECS},format=rgba,colorchannelmixer=aa=0.7,fade=t=in:st={LOGO_AT}:d=0.6:alpha=1[dim];"
           f"[raw][dim]overlay=shortest=1[bg];"
           f"[1:v]scale=480:-1,format=rgba,fade=t=in:st={LOGO_AT}:d=0.5:alpha=1[logo];"

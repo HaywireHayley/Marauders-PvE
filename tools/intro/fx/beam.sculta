@@ -1,5 +1,15 @@
-# Searchlight: a lamp housing and a soft translucent beam along -X from the pivot, 120 m long.
-lamp = cyl(0.9, 1.2, segs=20, axis=x, at=(0.3, 0, 0)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+# Searchlight: a lamp housing and a soft beam (nested thin shells, so its edge fades) along -X from the pivot, 120 m long.
+lamp = cyl(0.9, 1.2, segs=20, axis=x, at=(0.3, 0, 0)) | mat("iron", color=(0.12, 0.12, 0.13), metallic=0.85, roughness=0.55)
 lens = cyl(0.75, 0.1, segs=20, axis=x, at=(-0.35, 0, 0)) | mat("lamp", color=(1, 0.95, 0.85), emissive=(1, 0.95, 0.85), emissive_strength=20)
-beam = revolve([(0, 0), (0.7, 0), (9.0, 120), (0, 120)], segs=32) | rot(0, -90, 0) | move(-0.4, 0, 0)
+beam_0 = revolve([(0, 0), (0.70, 0), (9.00, 120), (0, 120)], segs=40) | rot(0, -90, 0) | move(-0.4, 0, 0)
+  | mat("beam", color=(0, 0, 0), emissive=(1, 0.92, 0.75), emissive_strength=1.5, double_sided=true)
+beam_1 = revolve([(0, 0), (0.60, 0), (7.74, 120), (0, 120)], segs=40) | rot(0, -90, 0) | move(-0.4, 0, 0)
+  | mat("beam", color=(0, 0, 0), emissive=(1, 0.92, 0.75), emissive_strength=1.5, double_sided=true)
+beam_2 = revolve([(0, 0), (0.50, 0), (6.48, 120), (0, 120)], segs=40) | rot(0, -90, 0) | move(-0.4, 0, 0)
+  | mat("beam", color=(0, 0, 0), emissive=(1, 0.92, 0.75), emissive_strength=1.5, double_sided=true)
+beam_3 = revolve([(0, 0), (0.41, 0), (5.22, 120), (0, 120)], segs=40) | rot(0, -90, 0) | move(-0.4, 0, 0)
+  | mat("beam", color=(0, 0, 0), emissive=(1, 0.92, 0.75), emissive_strength=1.5, double_sided=true)
+beam_4 = revolve([(0, 0), (0.31, 0), (3.96, 120), (0, 120)], segs=40) | rot(0, -90, 0) | move(-0.4, 0, 0)
+  | mat("beam", color=(0, 0, 0), emissive=(1, 0.92, 0.75), emissive_strength=1.5, double_sided=true)
+beam_5 = revolve([(0, 0), (0.21, 0), (2.70, 120), (0, 120)], segs=40) | rot(0, -90, 0) | move(-0.4, 0, 0)
   | mat("beam", color=(0, 0, 0), emissive=(1, 0.92, 0.75), emissive_strength=1.5, double_sided=true)

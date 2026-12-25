@@ -1,2 +1,2 @@
 # Cold open: the ignition flash, a hot ball that sits in the engine drum for a few frames.
-flash = sphere(2.2, segs=24, rings=12) | mat("flash", color=(0, 0, 0), emissive=(1.0, 0.7, 0.4), emissive_strength=40)
+flash = sphere(1.15, segs=24, rings=12) | mat("flash", color=(0, 0, 0), emissive=(1.0, 0.7, 0.4), emissive_strength=40)

@@ -1,5 +1,5 @@
 # A small pirate skiff on its way out: station traffic in the chase and dock shots.
-body = box(3.2, 1.6, 0.9) | bevel(vertical, 0.3) | mat("hull_rust", color=(0.40, 0.20, 0.14), metallic=0.5, roughness=0.75)
-wings = box(1.6, 4.0, 0.15, at=(-0.6, 0, 0)) | mat("gunmetal", color=(0.18, 0.18, 0.2), metallic=0.9, roughness=0.3)
+body = box(3.2, 1.6, 0.9) | bevel(vertical, 0.3) | mat("crate", color=(0.17, 0.12, 0.09), metallic=0.5, roughness=0.75)
+wings = box(1.6, 4.0, 0.15, at=(-0.6, 0, 0)) | mat("iron", color=(0.12, 0.12, 0.13), metallic=0.85, roughness=0.55)
 jet = cyl(0.35, 0.1, axis=x, at=(-1.65, 0, 0)) | mat("thruster", color=(1, 0.5, 0.2), emissive=(0.4, 0.8, 1.0), emissive_strength=12)
 light = sphere(0.12, segs=8, rings=4, at=(0.4, 2.0, 0)) | mat("go_light", color=(0.2, 1, 0.3), emissive=(0.15, 1, 0.25), emissive_strength=10)
