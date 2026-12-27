@@ -12,6 +12,7 @@ Much of what was learned lives in issue threads. These pages pull it together, s
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Open bugs and investigations, what is already known about each, and the next step. |
 | [DECISIONS.md](DECISIONS.md) | Choices made in issue threads and why, rejected options, the co-op/server options, the wishlist. |
 | [GRAPHICS.md](GRAPHICS.md) | DX12, upscaling (TAAU, sharpen), OptiScaler, ReShade, Special K: what was tested and what to tell players. |
+| [RELEASING.md](RELEASING.md) | The release steps, the updater checks, and what to tell players whose update button fails. |
 | [LINUX.md](LINUX.md) | Linux, Steam Deck and Proton: how it starts, the UE4SS fix, what's verified, collecting logs. |
 | [notes/](notes/README.md) | The research log, one file per system: every finding with its reasoning, measurements and dead ends (it used to be NOTES.md). |
 

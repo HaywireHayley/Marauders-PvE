@@ -15,8 +15,10 @@ import json
 import os
 import re
 import shutil
+import ssl
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -61,21 +63,69 @@ def _sha(asset):
     return digest[7:].lower() if digest.startswith("sha256:") else None
 
 
+def _more_roots():
+    """An SSL context with the root certificates pip carries added to the system's, or None if pip has none."""
+    try:
+        from pip._vendor import certifi
+        context = ssl.create_default_context()
+        context.load_verify_locations(certifi.where())
+        return context
+    except Exception:
+        return None
+
+
+def _open(req, timeout):
+    """urlopen, tried again with pip's root certificates when this PC's can't verify the server. Python on Windows only
+    sees the roots Windows has already fetched, so when GitHub moved its API to another certificate authority
+    (2026-12-26) PCs without that root couldn't check or download. The certificate is always verified."""
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.URLError as e:
+        context = _more_roots() if isinstance(e.reason, ssl.SSLCertVerificationError) else None
+        if not context:
+            raise
+        return urllib.request.urlopen(req, timeout=timeout, context=context)
+
+
+def why(e):
+    """What went wrong with a request, in words for the player."""
+    reason = getattr(e, "reason", e)
+    if isinstance(e, urllib.error.HTTPError):
+        if e.code in (403, 429):
+            return "GitHub is limiting requests from this internet address (common on a VPN). Try again in an hour"
+        return f"GitHub answered with error {e.code}"
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return ("this PC couldn't verify GitHub's certificate. Check the PC's date and time, and any antivirus that scans "
+                f"web traffic ({reason.verify_message})")
+    if isinstance(reason, TimeoutError):
+        return "GitHub took too long to answer"
+    return f"couldn't reach GitHub ({str(reason) or type(reason).__name__})"
+
+
+last_error = None  # why the last latest() gave None, for the launcher, the installer and `check`
+
+
 def latest(url=LATEST_URL, timeout=TIMEOUT):
     """The newest release as {tag, page, zip_url, size, sha256, deps}, or None for anything that goes wrong (offline,
-    rate-limited, no zip on it). deps: part name ("female-2of6") -> {url, size, sha256}."""
+    rate-limited, no zip on it), with the reason in last_error. deps: part name ("female-2of6") -> {url, size, sha256}."""
+    global last_error
+    last_error = None
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "MaraudersOffline-launcher",
                                                    "Accept": "application/vnd.github+json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _open(req, timeout) as r:
             rel = json.load(r)
-        asset = next(a for a in rel.get("assets", []) if ASSET.match(a.get("name", "")))
+        asset = next((a for a in rel.get("assets", []) if ASSET.match(a.get("name", ""))), None)
+        if not asset:
+            last_error = "the newest release has no download yet. Try again in a few minutes"
+            return None
         deps = {m.group(1): {"url": a["browser_download_url"], "size": a.get("size") or 0, "sha256": _sha(a)}
                 for a in rel.get("assets", []) for m in [DEP_ASSET.match(a.get("name", ""))] if m}
         return {"tag": rel["tag_name"], "page": rel.get("html_url") or RELEASES_PAGE,
                 "zip_url": asset["browser_download_url"], "size": asset.get("size") or 0,
                 "sha256": _sha(asset), "deps": deps}
-    except Exception:
+    except Exception as e:
+        last_error = why(e)
         return None
 
 
@@ -111,7 +161,7 @@ def fetch(url, sha256, dest_dir, count=None):
     path = os.path.join(dest_dir, os.path.basename(url))
     h = hashlib.sha256()
     req = urllib.request.Request(url, headers={"User-Agent": "MaraudersOffline-launcher"})
-    with urllib.request.urlopen(req, timeout=30) as r, open(path, "wb") as f:
+    with _open(req, 30) as r, open(path, "wb") as f:
         while chunk := r.read(1 << 16):
             f.write(chunk)
             h.update(chunk)
@@ -260,6 +310,8 @@ if __name__ == "__main__":
         rel = latest()
         print("installed:", installed(), "| latest:", rel and rel["tag"], "| behind:", bool(newer(rel, installed())),
               "| stale dependencies:", stale_deps(installed_deps()) or "none")
+        if not rel:
+            sys.exit(f"can't check: {last_error}")
     elif sys.argv[1:2] == ["install"]:
         if len(sys.argv) > 3 and sha256_file(sys.argv[2]) != sys.argv[3].lower():
             sys.exit("checksum mismatch")
