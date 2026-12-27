@@ -2,6 +2,21 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 26 Dec 2026, build 70 (`public-test-20261226.70`)
+
+The update button works again. **If your launcher says CAN'T CHECK, it can't update itself to this one.** One step by hand,
+once: close the launcher, download `MaraudersOffline-20261226.70.zip` below, and unzip it over the folder that contains your
+MaraudersOffline folder, replacing files. Your saves are kept; a few launcher boxes (minimap, borderless window, female
+character) go back to their defaults. If the orange **!** is there, just use it as usual.
+
+### Fixes
+
+- **CAN'T CHECK (PR #720):** GitHub changed its security certificate on 26 December, and on some PCs Python doesn't know the
+  new one yet, so the launcher couldn't look for builds or download them. It now brings its own up to date list of
+  certificates, for updates and for the installer. Thanks PinnaD and groundzeroday for the reports.
+- **The launcher says why (PR #720):** when a check fails, hold the mouse over the button to see the reason (no connection,
+  GitHub's request limit on a shared or VPN address, or a certificate problem).
+
 ## Public test, 25 Dec 2026, build 69 (`public-test-20261225.69`)
 
 A new look for the fan-made intro, and a batch of fixes for saves, crews, soldiers and rival crews. On build 1 of 17 Nov or

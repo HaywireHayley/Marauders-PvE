@@ -23,7 +23,7 @@ import update  # noqa: E402  (launcher/update.py)
 def main():
     rel = update.latest(timeout=20)
     if not rel:
-        print("Couldn't reach GitHub for the latest build (offline, or GitHub is rate-limiting this address).")
+        print(f"Couldn't get the latest build: {update.last_error}.")
         print("Try again in a few minutes, or download the zips by hand from " + update.RELEASES_PAGE)
         return 1
     parts = sorted((rel.get("deps") or {}).keys())

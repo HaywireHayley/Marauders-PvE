@@ -283,3 +283,19 @@ so a recovered save fell back to 15 rows (reported: 20 -> 15, build 45).
 - The report zip adds `save/live_state.json` when the game is still open (#554: the slot copy is from before the raid), and
   a locked file becomes a line of text instead of ending the report (#555). Neither explains the lost ship or the bad save.
 - Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
+
+## CAN'T CHECK on build 69: GitHub changed certificate authority (2026-12-26)
+- Report (Discord, two players): the button says CAN'T CHECK, checking is on, nothing blocked. One had build 65 with
+  `version.txt` corrected, then unzipped 69 over it: the same.
+- `api.github.com` got a new certificate dated 26 Dec 00:16 UTC, from Let's Encrypt (roots ISRG X1/X2). `github.com` itself is
+  still Sectigo, so the website opens as usual. `release-assets.githubusercontent.com` (the downloads) is Let's Encrypt too.
+- Python on Windows trusts only the roots already in the Windows store. Windows adds a root the first time one of its own
+  programs needs it, but not for Python, so a PC that never needed ISRG's fails with CERTIFICATE_VERIFY_FAILED. `latest()`
+  turned every error into None, so nobody could tell.
+- Reproduced with the published build 69 by hiding the ISRG roots from Python (3.13 and 3.14). **Not confirmed on a
+  player's PC**: a VPN's shared rate limit looks the same from the outside. The command in docs/RELEASING.md tells them apart.
+- Changes: after a certificate error `update._open()` tries again with the system's roots plus the list inside pip (the
+  installer needs pip for Pillow, so it's there); the certificate is still verified. It covers the check, the downloads and
+  the installer zip. `update.last_error` says what failed: hover text on the button, the installer, `update.py check`.
+- It doesn't help build 69 and older: the failing code is the one on the player's disk. They update by hand once.
+- `tools/release/check_updater.py` runs shipped updaters with no Windows roots at all, before and after publishing.

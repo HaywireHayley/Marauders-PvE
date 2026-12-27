@@ -362,6 +362,7 @@ class Window(unittest.TestCase):
                 self.app.update_button.event_generate("<Button-1>")
                 settle(self.app, 0.5)
                 self.assertEqual((self.app.update_button.cget("text"), self.app.update_button.enabled), (text, lit))
+                self.assertEqual(bool(self.app.cant_check), text == "CAN'T CHECK")  # the hover text says why
             grab(self.app, "update_lit.png")
             self.app.recheck_update()  # one is known already: doesn't ask again (answers is empty)
             settle(self.app, 0.3)

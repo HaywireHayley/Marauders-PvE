@@ -7,6 +7,7 @@ Start with [README.md](README.md) ("For developers": how it works, folder map, s
 | --- | --- | --- |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Open bugs and investigations, what's known, the next step | Before working on a bug. Update it when you learn something or fix one. |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | What was decided in issue threads and why, rejected options | Before proposing a feature. Add a row when a thread settles something. |
+| [docs/RELEASING.md](docs/RELEASING.md) | The release steps, and what to do when players report UP TO DATE or CAN'T CHECK | **Before building or publishing a release, or answering an update-button report.** Follow it in order; add any new failure to its table. |
 | [docs/notes/](docs/notes/README.md) | The research log, one file per system (raids, ai, rivals, space, crew, weapons, performance, crashes...) | Before changing a system, read its file. After, add a dated section at its end: the issue number, what was verified and what wasn't. |
 | [docs/internals/](docs/README.md) | Reference pages: call chains, number tables, engine layout, [UE4SS_GOTCHAS.md](docs/internals/UE4SS_GOTCHAS.md), [PERFORMANCE.md](docs/internals/PERFORMANCE.md) | Before probing the engine. Write one when a finding needs a table or diagram. |
 
@@ -44,6 +45,8 @@ Most sessions don't read the issue tracker: when an issue thread settles somethi
 - Python: `python -m py_compile <files>` and `python -m ruff check .` (`ruff.toml`: real mistakes, not layout; CI runs it). Launcher changes: `python launcher/test_ui.py [screenshot folder]` (Windows;
   temporary saves, every dialog, keyboard, 150 % scaling). Background threads in the launcher call `self.ui(fn)`,
   never Tk directly. Linux tooling: `python3 scripts/test_pvemode.py`.
+- Updater (`launcher/update.py`, `tools/release/`): `python launcher/test_update.py`, and `check_updater.py --local` on a build.
+  Its errors must reach the player as words: a bare None hid the cause of two outages.
 - In game is the real test. Use a throwaway save (the launcher's new-save dialog, "lots of gear" for a cheat save),
   never the user's main save. The game copies `mods/` at launch, so Lua changes need a relaunch.
 

@@ -674,6 +674,7 @@ class App(tk.Tk):
         # Shown top right only when a newer build is out (check_update)
         # Always shown, so players know the launcher updates itself: greyed out with why (checking, up to date, off, a
         # dev checkout), orange with "!" when a newer build is out (show_update).
+        self.cant_check = None  # why the last check failed, for the button's hover text
         self.update_badge = tk.Frame(self, bg=INK)
         self.update_mark = tk.Label(self.update_badge, text="!", bg=ORANGE, fg=INK, font=font(14, "Bold"), width=2)
         self.update_mark.pack(side="left", fill="y")
@@ -681,7 +682,8 @@ class App(tk.Tk):
         self.update_button.pack(side="left")
         self.update_button.bind("<Enter>", lambda e: None if self.update_button.enabled else self.say(
             "Updates: the launcher installs new builds itself and keeps your saves. When one is out this button lights "
-            "up. " + ("Checking is off (PVE SETTINGS)." if not self.update_check_var.get() else "Click to check again.")))
+            "up. " + ("Checking is off (PVE SETTINGS)." if not self.update_check_var.get() else "Click to check again.")
+            if not self.cant_check else f"Can't check for updates: {self.cant_check}. Click to check again."))
         self.update_button.bind("<Button-1>", lambda e: self.click_update())  # greyed out too: checks again
         self.update_badge.place(relx=1.0, x=-36, y=40, anchor="ne")
 
@@ -1943,16 +1945,20 @@ class App(tk.Tk):
             self.show_update(None, "UPDATES OFF")
             return
         self.checking = True
+        self.cant_check = None
         self.show_update(None, "CHECKING...")
 
         def work():
             latest = update.latest()
+            error = None if latest else update.last_error  # read now: the repair below asks GitHub again
             rel = update.newer(latest, current)
             # a version.txt that can't be compared isn't "up to date"
             known = latest and (update.build_key(current) or update.build_number(current))
 
             def show():
                 self.checking = False
+                if not known:
+                    self.cant_check = error or f"version.txt says {current}, which isn't a build this launcher knows"
                 self.show_update(rel, "UP TO DATE" if known else "CAN'T CHECK")
             self.ui(show)
             if rel or not repair:
