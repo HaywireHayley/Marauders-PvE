@@ -711,3 +711,8 @@ host), a joiner on another PC (the scripts assume both copies on one machine), N
   up JOIN_GIVE_UP (20) s after the join, and logs why.
 - Tested: join to 10.255.255.1:7777 (no host), "join cancelled" 23 s later, the lobby's tabs were added 1 s after and the
   stand-in saw the menu's account calls. Not tested: a join that connects slowly but within 20 s (a real host far away).
+
+## CO-OP box: the steps where people read them (#727, 2026-12-31)
+- Discord's co-op questions came down to different builds, no shared network, and joining before the host was in the raid.
+  docs/COOP.md had all three; the box had only the last, in one line. It now opens with the build and network rule, lists
+  the host's three steps, and has a GUIDE button (docs/COOP.md on GitHub). Checked with launcher/test_ui.py, not with players.
