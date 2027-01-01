@@ -8,6 +8,10 @@
 --   RENDER_SCALE 0 = the game's own resolution scale (its Settings slider); 50-100 = r.ScreenPercentage, which then
 --                overrides that slider (console values outrank the game's settings until the game restarts).
 --   MOTION_BLUR  1 = the game's, 0 = r.MotionBlurQuality 0.
+--   UNLIMITED_FPS 1 = t.MaxFPS 0. The game's Settings stop at 144 and it writes its cap back at start and whenever video
+--                settings are applied, so this one is checked against the live value and sent again. The engine's own frame
+--                rate smoothing (on, up to 120, and counted only while t.MaxFPS is 0) goes off with it, or the cap would
+--                just move from 144 to 120. From Zer0ardiance's fork.
 -- Tested in game (2026-12-05, Space_Alpha, 1600x900): at 67 % the game's spatial upscale left speckles on thin
 -- highlights; TAAU at 67 % was clean; sharpen 0.8 visibly crisped native 100 %.
 -- Values are compared once a second and only changes are sent. A setting turned back to the game's own gets the value
@@ -29,7 +33,33 @@ local function wanted()
         ["r.Tonemapper.Sharpen"] = (tonumber(Features.SHARPEN) or 0) > 0 and clamp(tonumber(Features.SHARPEN), 0, 2) or false,
         ["r.ScreenPercentage"] = scale > 0 and clamp(scale, 50, 100) or false,
         ["r.MotionBlurQuality"] = (tonumber(Features.MOTION_BLUR) or 1) < 1 and 0 or false,
+        ["t.MaxFPS"] = (tonumber(Features.UNLIMITED_FPS) or 0) >= 1 and 0 or false,
     }
+end
+
+-- The engine's frame rate smoothing, off while there is to be no cap; ours: we turned it off, and it was on.
+local smooth = { looked = false, engine = nil, ours = false }
+local function smoothing(off, log)
+    if not off and not smooth.ours then return end
+    if not smooth.looked then -- (the search goes through every object: once. The engine lives as long as the game)
+        smooth.looked = true
+        smooth.engine = FindFirstOf("GameEngine")
+        if not (smooth.engine and smooth.engine:IsValid()) then
+            smooth.engine = nil
+            log("upscale: no engine found, frame rate smoothing left as it is")
+        end
+    end
+    local e = smooth.engine
+    if not e then return end
+    if off and e.bSmoothFrameRate == true then
+        e.bSmoothFrameRate = false
+        smooth.ours = true
+        log("upscale: frame rate smoothing off")
+    elseif not off then
+        e.bSmoothFrameRate = true
+        smooth.ours = false
+        log("upscale: frame rate smoothing on (the game's own again)")
+    end
 end
 
 -- ctx: whatever the director's tick runs on (a controller, or the lobby's widget); log: main's log.
@@ -42,9 +72,15 @@ function M.tick(ctx, log)
     if not (k and k:IsValid() and gs and gs:IsValid()) then return end
     local pc = gs:GetPlayerController(ctx, 0) -- the local player's, as the console command's world context
     if not (pc and pc:IsValid()) then return end
-    for name, v in pairs(wanted()) do
+    local want = wanted()
+    local okS, errS = pcall(smoothing, want["t.MaxFPS"] == 0, log)
+    if not okS then smooth.looked, smooth.engine = true, nil log("upscale: frame rate smoothing: " .. tostring(errS)) end
+    for name, v in pairs(want) do
         local target = v
         if v == false then target = orig[name] end -- back to the game's own (nil: never changed)
+        if name == "t.MaxFPS" and v ~= false and set[name] == target and k:GetConsoleVariableFloatValue(name) ~= target then
+            set[name] = nil -- the game put its own cap back
+        end
         if target ~= nil and set[name] ~= target then
             if orig[name] == nil then
                 local ok, cur = pcall(function() return k:GetConsoleVariableFloatValue(name) end)
