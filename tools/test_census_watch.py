@@ -22,10 +22,14 @@ function mk(name, cls, parent)
     o.GetFName = function() return named(name) end
     o.GetClass = function() return { GetFName = function() return named(cls) end } end
     o.IsLocalController = function() return o.local_ ~= false end
+    -- made of this class or a parent listed by spawn(); a recycled object is something else
+    o.IsA = function(_, c) if o.recycled then return false end for _, k in ipairs(o.of or {}) do if k == c.cls then return true end end return cls == c.cls end
     return o
 end
 -- an object that exists: it is in the world list of its class and every parent class listed
+function StaticFindObject(path) return { alive = true, cls = path:match("%.([%w_]+)$") } end
 function spawn(o, ...)
+    o.of = { ... }
     for _, c in ipairs({ ... }) do WORLD[c] = WORLD[c] or {} table.insert(WORLD[c], o) end
     for _, c in ipairs({ ... }) do for _, f in ipairs(HOOKS[c] or {}) do f(o) end end
 end
@@ -141,4 +145,24 @@ assert lua.eval('r2 == mainpc2 and c2 == mainpc2 and m2 == nil'), "the new contr
 assert lua.eval('SCANS.PlayerController') == scans, "no scan for the controllers in a new world"
 assert lua.eval('FIRSTS.MainPlayerController_C') is None and lua.eval('FIRSTS.MenuPlayerController_C') is None
 print("airlock swap: your new controller found from the hook's list (no FindAllOf, no FindFirstOf)")
+
+# --- memory given to something else: the address is valid again, but it's a mesh now (the second raid never loaded, 2026-12-31) ---
+for hook in (True, False): # the hook's list, and the kept list of a class it isn't trusted for
+    lua = new()
+    lua.execute("""
+a1 = mk("Contract_1", "SIGISContractActor") spawn(a1, "SIGISContractActor")
+a2 = mk("Contract_2", "SIGISContractActor") spawn(a2, "SIGISContractActor")
+if ... then Census.all("SIGISContractActor") RAID.world = "B"
+else
+    ghost = mk("Ghost", "SIGISContractActor") WORLD.SIGISContractActor[3] = ghost -- (the hook missed it: not trusted)
+    Census.all("SIGISContractActor")
+end
+a1.recycled = true
+L = Census.all("SIGISContractActor")
+LEFT = {} for _, o in ipairs(L) do LEFT[#LEFT + 1] = o.name end
+""", hook)
+    assert bool(lua.eval('Census.trusted("SIGISContractActor")')) is hook, logs(lua)
+    left = list(lua.eval('LEFT').values())
+    assert "Contract_1" not in left and "Contract_2" in left, left
+print("recycled memory: an object whose address now holds something else is dropped from both lists")
 print("all passed")
