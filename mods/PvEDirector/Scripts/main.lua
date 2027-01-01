@@ -360,6 +360,7 @@ local update, Rivals -- forward
 
 local raid -- forward: per-raid state (below)
 local resetRaid, patchFriendsRefresh -- forward (below; onTick calls them)
+local FastLoad -- forward: the loading budgets (required below)
 local Quit, GameSettings, InvKeys, LobbyLabel, InvQol, InvSync -- forward: menu helpers onTick polls (required below)
 local CrewLobby, Hire, Crew, PveMapPick, PveGuild, Conditions, Minefield, Civilians, Missions -- forward (required below)
 -- onTick's own state: the world it last saw (whether it's the main menu, since when) and the lobby's friends stub retries
@@ -409,6 +410,21 @@ _G.PVE_GC = gc
 -- (inside a do block: only profiler is needed outside)
 local profiler
 do
+-- Who asked for a slow lookup: the first stack frame outside the lookup helpers (census, cache, player) and the wrappers here.
+-- Only worked out for a lookup that took 20 ms or more, so it costs nothing in the normal case.
+local HELPER_FILES = { "census.lua", "cache.lua", "player.lua" }
+local function callerOf()
+    if not (debug and debug.getinfo) then return "?" end
+    for level = 3, 10 do
+        local ok, info = pcall(debug.getinfo, level, "Sl")
+        if not (ok and info) then break end
+        local src = info.short_src or ""
+        local helper = false
+        for _, h in ipairs(HELPER_FILES) do if src:find(h, 1, true) then helper = true end end
+        if not helper then return (src:match("([^/\\]+)$") or src) .. ":" .. tostring(info.currentline) end
+    end
+    return "?"
+end
 local function profiled(tick)
     local scans, slow, frames, flushed = {}, {}, 0, os.clock()
     local reals = {}
@@ -418,9 +434,16 @@ local function profiled(tick)
         _G[name] = function(cls)
             local t = os.clock()
             local out = real(cls)
+            local ms = (os.clock() - t) * 1000
             local key = name .. " " .. tostring(cls)
             scans[key] = scans[key] or { n = 0, ms = 0 }
-            scans[key].n, scans[key].ms = scans[key].n + 1, scans[key].ms + (os.clock() - t) * 1000
+            scans[key].n, scans[key].ms = scans[key].n + 1, scans[key].ms + ms
+            if ms >= 20 then
+                local who = callerOf()
+                local c = scans[key].who or {}
+                scans[key].who = c
+                c[who] = (c[who] or 0) + 1
+            end
             return out
         end
     end
@@ -461,7 +484,12 @@ local function profiled(tick)
                 f:write(("%s frames %d, director over 5/10/25/50 ms: %d %d %d %d; frame gaps over 33/50/100/200 ms: %d %d %d %d, worst %.0f\n")
                     :format(os.date("%H:%M:%S"), frames, slow[5] or 0, slow[10] or 0, slow[25] or 0, slow[50] or 0,
                     gaps[33] or 0, gaps[50] or 0, gaps[100] or 0, gaps[200] or 0, worst))
-                for k, v in pairs(scans) do f:write(("  %s x%d %.0f ms\n"):format(k, v.n, v.ms)) end
+                for k, v in pairs(scans) do
+                    local who = {}
+                    for w, n in pairs(v.who or {}) do who[#who + 1] = ("%s x%d"):format(w, n) end
+                    table.sort(who)
+                    f:write(("  %s x%d %.0f ms%s\n"):format(k, v.n, v.ms, #who > 0 and (" [asked by " .. table.concat(who, ", ") .. "]") or ""))
+                end
                 f:write(("  SetSkeletalMesh hook calls %d\n"):format(Female.hookCalls or 0))
                 local P = _G.PVE_PROF
                 f:write(("  lua heap %.0f-%.0f KB, %d collections; turret swing hook calls %d; sections ms:"):format(
@@ -593,12 +621,33 @@ end
 end
 
 -- pcall that adds its time to the profiler's per-section totals (bridge/profile_on)
+-- A frame whose update ran 30 ms or more says where: the sections inside it that took the time, and how much was in none of
+-- them (at most one line in 5 s). The profile only had the worst update of a 10 s window, with no way to tell what it was (2026-12-10).
+local SLOW_UPDATE = 30
+local updateFrame, sectionDepth, lastSlowLog = nil, 0, -math.huge
 local function ppcall(name, fn, ...)
     local P = _G.PVE_PROF
     if not P then return pcall(fn, ...) end
     local t, m = os.clock(), collectgarbage("count")
+    if name == "update" then updateFrame = { sum = 0, list = {} } end
+    sectionDepth = sectionDepth + 1
     local ok, err = pcall(fn, ...)
+    sectionDepth = sectionDepth - 1
     local ms = (os.clock() - t) * 1000
+    if name == "update" then
+        local f = updateFrame
+        updateFrame = nil
+        if f and ms >= SLOW_UPDATE and t - lastSlowLog >= 5 then
+            lastSlowLog = t
+            table.sort(f.list, function(a, b) return a[2] > b[2] end)
+            local parts = {}
+            for i = 1, math.min(4, #f.list) do parts[#parts + 1] = ("%s %.0f"):format(f.list[i][1], f.list[i][2]) end
+            log(("slow update %.0f ms: %s | in no section %.0f"):format(ms, #parts > 0 and table.concat(parts, ", ") or "none over 3 ms", ms - f.sum))
+        end
+    elseif updateFrame and sectionDepth == 1 then -- a section the update ran itself (not one inside another)
+        updateFrame.sum = updateFrame.sum + ms
+        if ms >= 3 then updateFrame.list[#updateFrame.list + 1] = { name, ms } end
+    end
     P[name] = (P[name] or 0) + ms
     if ms > (P[name .. "Max"] or 0) then P[name .. "Max"] = ms end
     local kb = collectgarbage("count") - m -- allocated (a negative delta = the collector freed more than we made: skipped)
@@ -885,6 +934,9 @@ local function onTick(ctx)
             end
         end
     end
+    -- Testing (profiler on): tools/t_hitch_trace.lua leaves its count hook in _G.PVE_TICKHOOK; a Lua hook belongs to one coroutine,
+    -- so it is set again each tick (a tick can run on another one: the first run stopped filing after the menu).
+    if _G.PVE_PROF and _G.PVE_TICKHOOK then debug.sethook(_G.PVE_TICKHOOK, "", 200) end
     if now - lastUpdate >= CFG.UPDATE_SECONDS then
         lastUpdate = now
         -- The player controller comes from the ticker (the controller itself in raids, its world's player 0 in the
@@ -945,7 +997,7 @@ local function queryFilter() return lib("/Script/NavigationSystem.NavigationQuer
 -- failed); the registered one is the map's RecastNavMesh-Common.
 local function navMesh()
     if raid.space and not raid.navRegistered then
-        for _, n in ipairs(FindAllOf("RecastNavMesh") or {}) do
+        for _, n in ipairs(require("census").refresh("RecastNavMesh")) do
             if valid(n) and n:GetFName():ToString():find("Common", 1, true) then
                 raid.navMesh, raid.navRegistered = n, true
             end
@@ -1185,7 +1237,10 @@ InvKeys.init({ log = log, valid = valid,
     pc = function() local pc = Hire.lastPc() return valid(pc) and pc:GetClass():GetFName():ToString() == "MainPlayerController_C" and pc or nil end,
     modMenuOpen = function() return Hire.isOpen() or Tuning.isOpen() or Debug.isOpen() end })
 InvSync = require("invsync") -- stale cells in the inventory grids (invsync.lua)
-InvSync.init({ log = log, valid = valid })
+InvSync.init({ log = log, valid = valid,
+    loading = function() return raid ~= nil and raid.veiledAt ~= nil and not raid.revealed end }) -- (the raid's loading screen is up)
+FastLoad = require("fastload") -- the engine's loading time budgets, raised behind the raid loading screen (fastload.lua)
+FastLoad.init({ log = log })
 Quit = require("quit")
 Quit.init({ log = log, valid = valid, pc = function() return Hire.lastPc() end,
     inRaid = function() local pc = Hire.lastPc() return valid(pc) and pc:GetClass():GetFName():ToString() == "MainPlayerController_C" end })
@@ -1220,7 +1275,7 @@ require("nodeodds").init({ log = log, project = PROJECT, conditions = Conditions
 Civilians = require("civilians")
 Civilians.init({ log = log, valid = valid, lib = lib, dist = dist, navLib = navLib, navMesh = navMesh,
     queryFilter = queryFilter, offLimits = PlayAreas.offLimits, arm = Bots.arm, voice = Voice, female = Female,
-    rivals = Rivals })
+    rivals = Rivals, fullTick = Bots.fullTick })
 Civilians.setRaid(raid)
 Rivals.onStation = Civilians.station
 Missions = require("missions")
@@ -1276,6 +1331,7 @@ update = function(pc)
     pcall(require("hints").update, pc, worldName:find("/Maps/MainMenu", 1, true) ~= nil,
         space or worldName:find("/Maps/Raids/", 1, true) ~= nil, space) -- first-use hints (hints.lua, #389)
     Launch.update(pc) -- an offline search that's over: the match (launch.lua)
+    pcall(FastLoad.tick, pc, space and not raid.revealed) -- loading budgets stay raised only behind the raid's loading screen
     -- Space maps (where matchmaking puts you, in your ship) get the loadout and extraction; their fights are ship
     -- AI, so no navmesh or soldiers there.
     if not (space or worldName:find("/Maps/Raids/", 1, true)) then return end
@@ -1397,7 +1453,7 @@ update = function(pc)
             local ok, err = pcall(Missions.update, pc, raid.world, raid.target)
             if not ok then log("missions: " .. tostring(err)) end
             pcall(Minefield.update, pc)
-            local okc, errc = pcall(Civilians.update, pc) -- (#81)
+            local okc, errc = ppcall("civilians", Civilians.update, pc) -- (#81)
             if not okc then log("civilians: " .. tostring(errc)) end
             Space.update(pc, worldName)
         elseif raid.revealed and valid(raid.target) and not valid(world.AuthorityGameMode) then
@@ -1423,9 +1479,9 @@ update = function(pc)
     end
     if raid.donor then Loadout.finishGiveGun(pc) end
     Loadout.keepGunLoaded()
-    local okc, errc = pcall(Crew.update, pc, raid.world)
+    local okc, errc = ppcall("crew", Crew.update, pc, raid.world)
     if not okc then log("crew: " .. tostring(errc)) end
-    local okm, errm = pcall(Missions.update, pc, raid.world, pawn)
+    local okm, errm = ppcall("missions", Missions.update, pc, raid.world, pawn)
     if not okm then log("missions: " .. tostring(errm)) end
     -- A gun that breaks only plays its broken effect (BrokenWeaponEvent) from OnRep_WeaponHasBroken, a replication
     -- callback nothing calls offline; call it once when the held gun's bBroke turns on.
@@ -1436,7 +1492,8 @@ update = function(pc)
         if broke and raid.brokeGun ~= held:GetAddress() then pcall(function() held:OnRep_WeaponHasBroken(false) end) end
         raid.brokeGun = broke and held:GetAddress() or nil
     end
-    Bots.updateBots(pc)
+    local okBots, errBots = ppcall("bots", Bots.updateBots, pc) -- (named for the profiler: the soldiers' own update was in no section)
+    if not okBots then error(errBots, 0) end
 end
 
 -- Gunfire effects -----------------------------------------------------------------------------------

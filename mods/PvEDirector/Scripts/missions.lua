@@ -49,6 +49,7 @@ local hint -- { host, text, slot, shown }: the "Hold F to inspect" line (per wor
 -- station's actors replaced, or an old world's still listed), and the first IsValid on it, when you walked up to it,
 -- read freed memory and crashed the game (user, 2026-11-16: out of a pod at the Mini Mine; AV in UE4SS's IsValid).
 -- Each entry holds the actor's object path; live() looks it up by name, which never touches a stale pointer.
+local LIVE_EVERY, LIVE_BUDGET = 5, 0.004 -- (actors(): seconds between looks at one entry, seconds of looking per call)
 local function live(c)
     if not c or not c.path then return nil end
     local o = StaticFindObject(c.path)
@@ -58,7 +59,7 @@ end
 
 local function scan()
     local list = {}
-    for _, a in ipairs(FindAllOf("SIGISContractActor") or {}) do
+    for _, a in ipairs(require("census").refresh("SIGISContractActor")) do
         if valid(a) then
             local tags = {}
             pcall(function() a.Tags:ForEach(function(_, e) tags[#tags + 1] = e:get():ToString() end) end)
@@ -369,8 +370,18 @@ function M.actors()
     if #S.destroy == 0 then return S.list end
     local r = {}
     for _, c in ipairs(S.list) do r[#r + 1] = c end
+    -- Each target is looked up by name (live()), ~1 ms apiece: with a hundred mines and turrets that was 115 to 130 ms in one
+    -- update (hitch trace 2026-12-10, minimap survey). Now a few at a time: an entry is looked up again only when its last look is
+    -- LIVE_EVERY seconds old, and a call stops looking after LIVE_BUDGET seconds; the others keep their last answer (a new entry
+    -- counts as there). A destroyed one drops out a few calls later.
+    local now, t0 = os.clock(), os.clock()
     for _, c in ipairs(S.destroy) do
-        if not S.fired[c.full] and live(c) then r[#r + 1] = c end
+        if not S.fired[c.full] then
+            if (not c.lookAt or now - c.lookAt >= LIVE_EVERY) and os.clock() - t0 < LIVE_BUDGET then
+                c.lookAt, c.here = now, live(c) ~= nil
+            end
+            if c.here ~= false then r[#r + 1] = c end
+        end
     end
     return r
 end
