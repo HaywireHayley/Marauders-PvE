@@ -89,7 +89,7 @@ TREES = [  # (from, to, skip): whole folders, minus names matching skip
     # The art, minus the female outfits' sources and stills nothing loads.
     # (intro/ ships: the fan intro from tools/intro, all our own art, licensed music credited in CREDITS.md)
     ("assets", "assets", r"^src$|^ingame_sample\.png$|^list\.txt$|^hangar_vanquisher\.png$|^splash_check\.png$"
-               r"|^ahtu-.*\.png$|\.floors$"),  # (Ahtu's full-size sources and the plan scans' floor dumps: tools input only)
+               r"|^ahtu-.*\.png$|^ahtu-full$|\.floors$"),  # (Ahtu's full-size sources and the plan scans' floor dumps: tools input only; ahtu-full: the newer floor maps, not ours to publish)
     # Cover points the bots recorded on each map (cover.lua reads and appends to these), so players start with them.
     ("cover", "cover", r"^$"),
 ]

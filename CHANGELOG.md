@@ -2,6 +2,43 @@
 
 Public test builds are on [GitHub Releases](https://github.com/HaywireHayley/Marauders-PvE/releases).
 
+## Public test, 31 Dec 2026, build 71 (`public-test-20261231.71`)
+
+Happy New Year! Faster, smoother raids, your own ship with its own guns, and a first look at Zer0ardiance's new map. Build 70's
+update button installs this one for you, keeping your saves. **If yours says CAN'T CHECK** (builds up to 69), update by hand
+once: close the launcher, download `MaraudersOffline-20261231.71.zip` below, and unzip it over the folder that contains your
+MaraudersOffline folder, replacing files.
+
+### New, switched off until you turn them on
+
+These are new and need more people to try them. Find them in the game under F10 > Features, and tell us how they do.
+
+- **A new map (PR #746):** Zer0ardiance's minimap and full-screen map, with room names, locked doors, your crew and the way to
+  your next task. M opens it, N hides it, B picks the next task. Turn on **New map (test)** and restart the game. It can freeze
+  for about a second the first time it maps a place. The floor drawings are Ahtu's. Thanks Zer0ardiance and Ahtu.
+- **Join from the lobby (PR #745):** turn on **Co-op: wait for the host (test)** and JOIN keeps trying for 15 minutes, so you can
+  press it while your friend is still in their lobby. Not tried with two PCs yet.
+- **No frame rate cap (PR #737):** past the game's own 144 fps. Thanks Zer0ardiance.
+- **Crash while closing the game (PR #736):** a possible fix, to try if yours crashes on the way out. Thanks Zer0ardiance.
+
+### Changes
+
+- **Raids load faster and run smoother (PR #695):** far fewer hitches, and distant soldiers no longer move in steps. Thanks sp0rrk.
+- **Calmer raid starts (PR #695):** rival crews launch spread out instead of all at once, they leave your ship alone for the first
+  60 seconds, and the first fights between ships come later. The old pace is a few settings away in F10.
+- **New recruits (PR #739):** a **NEW RECRUITS** button on the HIRE tab swaps everyone for hire, for $250. Thanks PinnaD.
+- **Co-op box (PR #740):** the launcher now spells out the order to join in, the build you both need and the network to share.
+  Thanks Skif the Rat, groundzeroday and SilverWolf.
+
+### Fixes
+
+- **Your own ship, your own guns (PR #738):** an Interceptor or Heavy could fly as another ship, or without its torpedo launcher
+  or triple turret. Thanks PinnaD.
+- **Raid summary (PR #747):** it could go missing after a raid. It's now on the game's "You escaped" screen, or in our own panel
+  when you leave early.
+- **Ships and airlocks (PR #695):** rival crews no longer attack you while you're docked, airlocks no longer shut on you, and a
+  ship you take that came with the level is kept.
+
 ## Public test, 26 Dec 2026, build 70 (`public-test-20261226.70`)
 
 The update button works again. **If your launcher says CAN'T CHECK, it can't update itself to this one.** One step by hand,
