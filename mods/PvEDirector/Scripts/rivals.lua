@@ -94,20 +94,20 @@ local CFG = {
         { name = "Raider Dreadnought", row = "RaiderDreadnought_Ship", pawn = "Ship_CapitalShipFrigate01_Pawn", mesh = "06_CapitalShip/Meshes/RaiderDreadnoughtCapitalShip01_SkelMesh", inside = "Capital/FrigateInside_RaiderDreadnought", turrets = { "Howitzer", "Flak" }, weight = 0.4 },
         { name = "Marauder Dreadnought", row = "MarauderDreadnought_Ship", pawn = "Ship_CapitalShipFrigate01_Pawn", mesh = "06_CapitalShip/Meshes/MarauderCapitalShip01_SkelMesh", inside = "Capital/FrigateInside_CapitalMarauder", turrets = { "Triple", "Nuclear" }, weight = 0.4 },
     },
-    -- Turret types -> the turret classes the game ships (Ships_Extras/Turrets). Types with no class in this build
-    -- (flak, triple, howitzer, nuclear, dual rockets) use the closest one. range: how far a crew fires it; spread: deg;
+    -- Turret types -> the turret classes the game ships (Ships_Extras/Turrets). cls: what rival crews mount, the closest
+    -- one for flak, triple, howitzer, nuclear and dual rockets; own: that kind's real class, on your ship (#721). range: how far a crew fires it; spread: deg;
     -- speed: the projectile's (its ProjectileMovement InitialSpeed), for leading moving targets.
     TURRET_TYPES = {
         Singular = { cls = "InGame_Turret_SingleTurret01", damage = 65, range = 7000, spread = 1.5, speed = 15500 },
         Dual25mm = { cls = "InGame_Turret_Dual25mm01", damage = 70, range = 7000, spread = 2.0, speed = 18500 },
-        Flak = { cls = "InGame_Turret_Dual25mm01", damage = 85, range = 6000, spread = 3.0, speed = 18500 },
+        Flak = { cls = "InGame_Turret_Dual25mm01", own = "InGame_Turret_FlakCannon01", damage = 85, range = 6000, spread = 3.0, speed = 18500 },
         ["75mm"] = { cls = "InGame_75mm_Turret01", damage = 170, range = 8500, spread = 1.0, speed = 10000 },
-        Triple = { cls = "InGame_75mm_Turret01", damage = 155, range = 8500, spread = 1.5, speed = 10000 },
-        Howitzer = { cls = "InGame_75mm_Turret01", damage = 225, range = 9500, spread = 1.0, speed = 10000 },
+        Triple = { cls = "InGame_75mm_Turret01", own = "InGame_Turret_TrippleTurret01", damage = 155, range = 8500, spread = 1.5, speed = 10000 },
+        Howitzer = { cls = "InGame_75mm_Turret01", own = "InGame_Turret_Howitzer01", damage = 225, range = 9500, spread = 1.0, speed = 10000 },
         RocketArtillery = { cls = "InGame_Turret_RocketArtillery01", damage = 85, range = 8000, spread = 3.0, speed = 17500 },
-        DualRockets = { cls = "InGame_Turret_RocketArtillery01", damage = 235, range = 7500, spread = 2.5, speed = 17500 },
+        DualRockets = { cls = "InGame_Turret_RocketArtillery01", own = "InGame_Turret_DualRocket01", damage = 235, range = 7500, spread = 2.5, speed = 17500 },
         Torpedo = { cls = "InGame_Turret_TorpedoLauncher", damage = 600, range = 9000, spread = 1.0, speed = 3500 },
-        Nuclear = { cls = "InGame_Turret_TorpedoLauncher", damage = 3100, range = 9000, spread = 0.5, speed = 3500 },
+        Nuclear = { cls = "InGame_Turret_TorpedoLauncher", own = "InGame_Turret_NuclearLauncher", damage = 3100, range = 9000, spread = 0.5, speed = 3500 },
     },
     -- Your gunner on a stationary turret (RaidSubNodeActor_Turret): fires from as far as those turrets fire at you
     -- (their FireDistance, 13500), not the hull guns' ship-to-ship ranges above, so you can snipe them back (#47).
@@ -1844,7 +1844,7 @@ function R.update(pc, worldKey, worldName, foot, homeInside)
     pcall(function() S.watchers[#S.watchers + 1] = pc.PlayerCameraManager:GetCameraLocation() end)
     -- Seconds left in the raid (the space gate timer): crews head out near the end.
     pcall(function() S.remaining = pc:GetWorld().GameState.RemainingTime end)
-    if S.armPending or (valid(S.playerShip) and not valid(S.playerShip.CurrentWeapon)) then
+    if S.armPending or Ships.ownPending() or (valid(S.playerShip) and not valid(S.playerShip.CurrentWeapon)) then
         local ok, err = pcall(Ships.armShips, pc, now)
         if not ok then X.log("[rivals] arming: " .. tostring(err)) end
     end
@@ -1950,6 +1950,7 @@ local function designForRow(row)
 end
 
 function R.shipOption(row)
+    Ships.planOwn(nil) -- a plan left by a raid you quit while it loaded: its hull is gone
     local design = designForRow(row)
     if not design then
         if row then X.log("[rivals] no design for your ship " .. row) end
@@ -1958,14 +1959,20 @@ function R.shipOption(row)
     return "?SHIP=" .. (design.stand or row)
 end
 
-function R.ownHull(pc, inside, row)
+-- False when a piece isn't there yet (#721: a Star Interceptor flew as the starter hull after one early try): the caller
+-- tries again, and with `last` the log says what was missing.
+function R.ownHull(pc, inside, row, last)
     local design = designForRow(row)
-    if not (design and design.stand) then return end
+    if not (design and design.stand) then return true end
     local old = inside.SpaceshipToPairTo
     local cls, tree = loadClass("/Game/Blueprints/Ships/" .. design.pawn), lib(CFG.SHIP_TREE)
+    if not valid(tree) then pcall(LoadAsset, CFG.SHIP_TREE) tree = lib(CFG.SHIP_TREE) end
     if not (valid(old) and cls and valid(tree)) then
-        X.log("[rivals] couldn't fit your " .. design.name .. "'s hull")
-        return
+        if last then
+            X.log(("[rivals] couldn't fit your %s's hull (missing:%s%s%s)"):format(design.name, valid(old) and "" or " the ship it replaces",
+                cls and "" or " its class", valid(tree) and "" or " the AI tree"))
+        end
+        return false
     end
     local at, rot = old:K2_GetActorLocation(), old:K2_GetActorRotation()
     local ctrl = old.Controller
@@ -1977,7 +1984,7 @@ function R.ownHull(pc, inside, row)
     local hull = helper():SpawnAIFromClass(pc, cls, tree, at, rot, true, pc)
     if not valid(hull) then
         X.log("[rivals] your " .. design.name .. "'s hull failed to spawn")
-        return
+        return true -- (the old one is gone: nothing left to try again on)
     end
     pcall(function() hull.Controller.BrainComponent:StopLogic("yours") end)
     hull.Controller:StopMovement()
@@ -1988,7 +1995,9 @@ function R.ownHull(pc, inside, row)
     if valid(mesh) then pcall(function() hull.Mesh:SetSkeletalMesh(mesh, true) end) end
     inside.SpaceshipToPairTo = hull
     hull.MyShipInside = inside
+    Ships.planOwn(hull, design.turrets, design.name)
     X.log("[rivals] your " .. design.name .. "'s hull is fitted")
+    return true
 end
 
 -- Testing: the nearest flying crew's interior starts loading, as if your pod had come near.
@@ -2101,7 +2110,7 @@ function R.shipTurrets(ship, spreadScale)
                 local cls = t:GetClass():GetFName():ToString()
                 local tt = CFG.TURRET_TYPES.Singular
                 for _, k in pairs(CFG.TURRET_TYPES) do
-                    if cls:find(k.cls, 1, true) then tt = k break end
+                    if cls:find(k.own or k.cls, 1, true) then tt = k break end
                 end
                 local socks = {}
                 t.FiringSockets:ForEach(function(_, s) socks[#socks + 1] = s:get():ToString() end)

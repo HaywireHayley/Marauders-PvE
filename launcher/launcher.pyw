@@ -58,6 +58,7 @@ UPDATE_RECHECK = 60 * 60 * 1000  # ms: a launcher left open looks again this oft
 COOP_HOST = os.path.join(ROOT, "config", "coop_host.txt")  # "on": your raids are listen servers (launch.lua, #201)
 COOP_JOIN = os.path.join(ROOT, "config", "coop_join.txt")  # host[:port] to join once at the menu; the mod deletes it
 COOP_LAST = os.path.join(ROOT, "config", "coop_last.txt")  # the last address joined, to fill the box next time
+COOP_GUIDE = "https://github.com/HaywireHayley/Marauders-PvE/blob/master/docs/COOP.md"
 GAME_PATH = os.path.join(ROOT, "config", "game_path.txt")  # written by the installer; scripts/mode.ps1 has the same default
 
 
@@ -929,12 +930,18 @@ class App(tk.Tk):
         def toggle_host():
             self.write_setting(COOP_HOST, "on\n" if host_var.get() else "off\n")
 
+        def note(text, color=MUTED, **pack):
+            tk.Label(d.body, text=text, bg=PANEL, fg=color, font=font(11), anchor="w", justify="left",
+                     wraplength=wrap(400)).pack(fill="x", **pack)
+
+        # The two things nearly every co-op question on Discord came down to (#727).
+        note("Everyone needs the same build (bottom right of the launcher). Not in the same house? Get on one ZeroTier "
+             "or Hamachi network first: the guide below shows how.", TEXT, pady=(0, 10))
         check(d.body, "Host: friends can join my raids", host_var, command=toggle_host, anchor="w").pack(fill="x")
         addrs = self.local_addresses()
-        tk.Label(d.body, text=("Your addresses: " + ", ".join(addrs)) if addrs else "No network address found.",
-                 bg=PANEL, fg=MUTED, font=font(11), anchor="w", justify="left", wraplength=wrap(400)).pack(fill="x", pady=(4, 0))
-        tk.Label(d.body, text="Friends join on UDP port 7777. Start a raid as usual; they can join once you're in it.",
-                 bg=PANEL, fg=MUTED, font=font(11), anchor="w", justify="left", wraplength=wrap(400)).pack(fill="x")
+        note(("Your addresses: " + ", ".join(addrs)) if addrs else "No network address found.", pady=(4, 0))
+        note("1. Tick the box, press PLAY and START RAID.\n2. Let the game through Windows Firewall, Private and Public.\n"
+             "3. Once you're aboard your ship, tell your friend to join. Joining the lobby doesn't work.")
         tk.Frame(d.body, bg=LINE, height=1).pack(fill="x", pady=(14, 10))
         tk.Label(d.body, text="Join a friend's raid (their address, from their CO-OP box)", bg=PANEL, fg=TEXT,
                  font=font(12), anchor="w").pack(fill="x")
@@ -959,6 +966,7 @@ class App(tk.Tk):
 
         r = d.row()
         Button(r, "Close", d.destroy, size=11, pad=(14, 6)).pack(side="left", padx=(0, 8))
+        Button(r, "GUIDE", lambda: webbrowser.open(COOP_GUIDE), size=11, pad=(14, 6)).pack(side="left", padx=(0, 8))
         Button(r, "JOIN", join, "main", 11, (14, 6)).pack(side="left")
         box.bind("<Return>", lambda e: join())
         d.show()

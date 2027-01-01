@@ -167,8 +167,8 @@ end
 -- Everything runs on the game thread, polled from blueprint functions the game calls every frame
 -- (ExecuteInGameThread never fires in this game: UE4SS can't hook its ProcessEvent). Commands used to be
 -- read on the LoopAsync thread and queued for the game thread; both threads share this Lua state, and
--- after one game-thread job the LoopAsync thread blocked for good while the game ran on. So the async
--- thread now only registers the hooks and then ends, and nothing in this mod runs on it after that.
+-- after one game-thread job the LoopAsync thread blocked for good while the game ran on. So a
+-- thread does no more than place the hooks and end (hookwhen.lua), and nothing in this mod runs on it after that.
 -- bridge/heartbeat.txt is rewritten every few seconds while commands are being polled.
 local lastPoll, lastBeat = -1, -1
 
@@ -208,20 +208,6 @@ local TICKERS = {
     "/Game/Blueprints/Player/MainPlayerController.MainPlayerController_C:ReceiveTick",
     "/Game/Blueprints/MainMenu/MM_CoreMissions.MM_CoreMissions_C:ReceiveTick",
 }
-local hooked = {}
-LoopAsync(1000, function()
-    local all = true
-    for _, fn in ipairs(TICKERS) do
-        if not hooked[fn] then
-            if StaticFindObject(fn):IsValid() and pcall(RegisterHook, fn, onTick) then
-                hooked[fn] = true
-                print("[PvEBridge] game-thread hook on " .. fn .. "\n")
-            else
-                all = false
-            end
-        end
-    end
-    return all -- true ends the loop
-end)
+require("hookwhen")(TICKERS, onTick)
 
 reply("PvEBridge loaded")

@@ -971,21 +971,10 @@ local TICKERS = {
     "/Game/Blueprints/Player/MainPlayerController.MainPlayerController_C:ReceiveTick",
     "/Game/Blueprints/MainMenu/MM_CoreMissions.MM_CoreMissions_C:ReceiveTick",
 }
--- The LoopAsync thread shares this mod's Lua state with the game thread, so it only registers the hooks and then
--- ends (returning true): a game freeze while a raid map loaded, with this loop still running every second, looked
--- like the two threads waiting on each other (the bridge hung the same way; see NOTES.md).
-local hooked = {}
+-- hookwhen.lua places these once their classes are loaded, and runs nothing after that: a thread still looping while a
+-- raid map loaded looked like a deadlock with the game thread (NOTES.md).
 onTick = profiler(onTick)
-LoopAsync(1000, function()
-    local all = true
-    for _, fn in ipairs(TICKERS) do
-        if not hooked[fn] then
-            if StaticFindObject(fn):IsValid() and pcall(RegisterHook, fn, onTick) then hooked[fn] = true
-            else all = false end
-        end
-    end
-    return all
-end)
+require("hookwhen")(TICKERS, onTick)
 
 -- ---------------------------------------------------------------------------------------------------
 local function lib(path) return StaticFindObject(path) end

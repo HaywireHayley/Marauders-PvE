@@ -1,0 +1,7 @@
+[package]
+name = "test-dir"
+version = "0.1.0"
+edition = "2021"
+description = "Temporary folders for tests, removed when the test ends"
+
+[dependencies]

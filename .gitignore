@@ -51,6 +51,9 @@ config/fan_intro.txt
 config/update_check.txt
 config/minimize_while_playing.txt
 config/minimap.txt
+# the new map (native/pvemap): what it remembers and its settings
+config/last_tasks.txt
+config/map_*.txt
 config/stash_rows.txt
 config/crew_meshes.lua
 *.log
@@ -88,3 +91,5 @@ config/coop_join.txt
 config/coop_last.txt
 config/my_raid_conditions.txt
 config/xp_levels.txt
+# The newer floor maps (Zer0ardiance, drawn over Ahtu's): kept out until their makers say they can be published
+assets/minimap/ahtu-full/

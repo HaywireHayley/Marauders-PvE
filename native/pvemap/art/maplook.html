@@ -1,0 +1,495 @@
+<!doctype html><meta charset="utf-8">
+<!-- The map's frame art, one piece a page: maplook.html#<look>/<piece>. Drawn at twice the size into
+     assets/maplook/<look>/<piece>.png by `cargo test -p pve-mod draw_art -- --ignored` (needs chromium).
+     Sizes are the map's own UI units; `pad` round a piece is room for its shadow. -->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{background:transparent;overflow:hidden}
+#p{position:absolute}i{position:absolute;display:block}svg{position:absolute;left:0;top:0;overflow:visible}</style>
+<div id="p"></div>
+<script>
+const [look, piece] = location.hash.slice(1).split('/');
+const box = (w, h, pad, css, inner = '') => {
+  document.getElementById('p').style.cssText = `left:${pad}px;top:${pad}px;width:${w}px;height:${h}px;${css}`;
+  document.getElementById('p').innerHTML = inner;
+};
+const at = (x, y, w, h, css) => `<i style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${css}"></i>`;
+const rivets = (w, h, c) => [[7, 13], [w - 14, 13], [7, h - 14], [w - 14, h - 14]].map(([x, y]) =>
+  at(x, y, 7, 7, `border-radius:50%;background:${c};box-shadow:inset 0 -2px 0 #2b1f1b`)).join('');
+const svg = (w, h, body) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
+const grid = (w, h, c, step) => { let l = ''; for (let x = w / 2 % step; x < w; x += step) l += at(x, 0, 1, h, 'background:' + c);
+  for (let y = h / 2 % step; y < h; y += step) l += at(0, y, w, 1, 'background:' + c); return l; };
+const C = {
+  hull: {me: '#ffffff', goal: '#ff8a24', crew: '#7fbf8f', lit: '#ff8a24'},
+  chart: {me: '#1d4f7a', goal: '#a3271c', crew: '#2f6b3b', lit: '#a3271c'},
+  scope: {me: '#f0e2b6', goal: '#ffb347', crew: '#7ac7ff', lit: '#8fe0b0'}}[look];
+// The full view's own drawings, brought over from assets/minimap/ahtu-full/opus-deliver/proper/art.js. In a function of
+// their own: their short names (P, F, S, X, G, svg, lamp) are not this page's
+const full = (() => {
+const P={hull:{ink:'#ece3d3',dim:'#b0a196',rim:'#c9b8a4',plate:'#2a211e',plate2:'#4d3d36',edge:'#140f0d',loot:'#ece3d3',door:'#ff9a5c',body:'#e2685a',place:'#9fd6ae',goal:'#ff8a24',me:'#ffffff',crew:'#7fbf8f'},
+chart:{ink:'#221c14',dim:'#3f3626',rim:'#221c14',plate:'#efe6cb',plate2:'#efe6cb',edge:'#6d6248',loot:'#221c14',door:'#8c2016',body:'#8c2016',place:'#1d4f7a',goal:'#a3271c',me:'#1d4f7a',crew:'#2f6b3b'},
+scope:{ink:'#f0e2b6',dim:'#c9c2a8',rim:'#b08f56',plate:'#0d1f19',plate2:'#1d4234',edge:'#070d0a',loot:'#a6f0c6',door:'#ffb347',body:'#ff8d78',place:'#f0e2b6',goal:'#ffb347',me:'#f0e2b6',crew:'#7ac7ff'}};
+const F=(d)=>`<path d="${d}" fill="currentColor"/>`,S=(d,w=1.5)=>`<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`,X=(d)=>`<path d="${d}" fill="var(--b)"/>`;
+// 16 x 16, one colour and the marker's own ground cut out of it
+const G={
+ ammo:F('M3 6.2C3 4 4 2.6 4.6 2c.6.6 1.6 2 1.6 4.2V13H3zM6.9 6.2c0-2.2 1-3.6 1.6-4.2.6.6 1.6 2 1.6 4.2V13H6.9zM10.8 6.2c0-2.2 1-3.6 1.6-4.2.6.6 1.6 2 1.6 4.2V13h-3.2z')+X('M3 10.6h11v1H3z'),
+ briefcase:F('M5.5 4V2.6h5V4H14v9.4H2V4zM6.8 4h2.4v-.2H6.8z')+X('M2 7.8h4.6v1H2zM9.4 7.8H14v1H9.4zM7.2 7.2h1.6v2.2H7.2z'),
+ body:F('M3.6 5.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM6 5.6l5 .5 3.4-1.7.7 1.3-3.4 2 3.2 1.9-.8 1.3-4-1.9L6 9.3l-1.3 3-1.4-.5 1.5-3.6z'),
+ depot_crate:F('M2 3h12v10.4H2z')+X('M3.4 4.4h9.2v.9H3.4zM3.4 11h9.2v.9H3.4zM4 6.3l1-.7 7 4.6-1 .7z'),
+ depot_terminal:F('M2 2.6h12v8H9.4v1.6h2v1.4H4.6v-1.4h2v-1.6H2z')+X('M3.4 4h9.2v5.2H3.4z')+S('M5 5.4l1.6 1.2L5 7.8M8 8h2.4',1),
+ forklift:S('M12.6 2v10h2',1.6)+F('M2 6h2l1-3h4.4l1.6 5v3.4H2z')+X('M6 4.4h2.4l.9 3H5.2z')+F('M4.2 14a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4zM9 14a1.7 1.7 0 1 1 0-3.4A1.7 1.7 0 0 1 9 14z'),
+ gate_control:F('M3 11h10v2.6H3zM5.4 11a2.6 2.6 0 0 1 5.2 0z')+S('M8 9.6l3.4-6',1.7)+F('M11.8 1.4a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4z'),
+ hidden_stash:F('M5.6 2h4.8L9.3 4.6c2.6 1 4.2 3.7 4.2 6.2 0 2-1.4 3-3.2 3H5.7c-1.8 0-3.2-1-3.2-3 0-2.5 1.6-5.2 4.2-6.2z')+X('M7.5 6.3h1v.9c.9.1 1.5.6 1.6 1.4H9c-.1-.4-.5-.6-1-.6s-.9.2-.9.6c0 .4.3.5 1.1.7 1.2.3 2 .6 2 1.7 0 .8-.7 1.4-1.7 1.5v.9h-1v-.9c-1-.1-1.7-.7-1.7-1.6h1.1c.1.5.5.7 1.1.7s1-.2 1-.6-.4-.6-1.2-.8c-1.1-.2-1.8-.6-1.8-1.6 0-.8.6-1.3 1.5-1.4z'),
+ industrial:F('M1.4 4h13.2v8H1.4z')+X('M3 5.3h.9v5.4H3zM5 5.3h.9v5.4H5zM10.1 5.3h.9v5.4h-.9zM12.1 5.3h.9v5.4h-.9zM6.9 6.8h2.2v3H6.9z')+F('M7.5 7.6h1v1.4h-1z'),
+ locked_door:F('M4 7V5.2a4 4 0 0 1 8 0V7h1.2v7H2.8V7zM5.7 7h4.6V5.3a2.3 2.3 0 0 0-4.6 0z')+X('M8 8.9a1.2 1.2 0 0 1 .6 2.2v1.3H7.4v-1.3A1.2 1.2 0 0 1 8 8.9z'),
+ safe:F('M2 2h12v10.8h-1.4V14h-2v-1.2H5.4V14h-2v-1.2H2z')+X('M3.4 3.4h9.2v8H3.4z')+S('M8 5a2.4 2.4 0 1 1 0 4.8A2.4 2.4 0 0 1 8 5zM8 4.3v1.6M8 8.9v1.6M4.9 7.4h1.6M9.5 7.4h1.6',1.1),
+ locker:F('M4 1.6h8v12.8H4z')+X('M5.6 3.4h4.8v.8H5.6zM5.6 5h4.8v.8H5.6zM9.4 8h1v2.2h-1z'),
+ medical_bag:F('M5.4 4V2.4h5.2V4H14v9.4H2V4zM6.7 4h2.6v-.4H6.7z')+X('M7.1 5.7h1.8v2h2v1.8h-2v2H7.1v-2h-2V7.7h2z'),
+ metal_trunk:F('M2 7.2C2 4.6 3 3.2 4.6 3.2h6.8C13 3.2 14 4.6 14 7.2v5.8H2z')+X('M2 7.3h4.7v.9H2zM9.3 7.3H14v.9H9.3zM7.2 6.7h1.6v2.5H7.2z'),
+ motor_oil:F('M4 4.6h3.4L9 2.4h3v2.2l1 1.4v8H3V6z')+X('M8 7c1.1 1.5 1.8 2.5 1.8 3.5a1.8 1.8 0 0 1-3.6 0C6.2 9.5 6.9 8.5 8 7z'),
+ pressure_suit:F('M8 1.4a2.5 2.5 0 0 1 2.3 3.5l3 1.7-.9 4.2-1.5-.3V14.6H8.7v-3H7.3v3H5.1v-4.1l-1.5.3-.9-4.2 3-1.7A2.5 2.5 0 0 1 8 1.4z')+X('M6.7 3.2h2.6v1.3H6.7z'),
+ pistol:F('M1.6 4.4h12.8v3H9.2l-.6 1.5H6.9L5.6 13H2.5l1.5-5.6H1.6z')+X('M10.2 5.3h2.9v.6h-2.9z'),
+ rare_loot:F('M8 1.2l2 4.4 4.8.5-3.6 3.2 1 4.7L8 11.6 3.8 14l1-4.7L1.2 6.1 6 5.6z'),
+ tool_box:F('M5 5V3h6v2h3.4v3.5H1.6V5zM6.5 5h3v-.6h-3zM1.6 9.3h5v1.3h2.8V9.3h5V13.2H1.6z'),
+ vending:F('M3 1.6h10v12.8H3z')+X('M4.4 3h4.8v6.6H4.4zM10.4 3.4h1.2v2h-1.2zM4.4 11h5v1.8h-5z')+F('M5 3.8h1v1.3H5zM7 3.8h1v1.3H7zM5 6.4h1v1.3H5zM7 6.4h1v1.3H7z'),
+ slots:F('M1.6 3h11v10.6h-11z')+X('M2.9 5h2.3v4.6H2.9zM6 5h2.3v4.6H6zM9.1 5h2.3v4.6H9.1z')+S('M13.2 8V4.6',1.4)+F('M13.3 2.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z'),
+ security_key:F('M5 3.6a3.6 3.6 0 0 1 3.5 2.9h6v2.2h-1.2v2h-2v-2H8.5A3.6 3.6 0 1 1 5 3.6z')+X('M4.7 5.9a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z'),
+ switch:F('M3 2h10v12H3z')+X('M4.3 3.3h7.4v9.4H4.3z')+F('M6.3 7.4h3.4V11H6.3z')+S('M8 8V4.8',1.8),
+ metal_detector:S('M3 14V2.4h10V14',2)+S('M6 6.4h4M6 9h4',1.2),
+ spawn:F('M8 1l1.5 3.4L13 3l-1.4 3.5L15 8l-3.4 1.5L13 13l-3.5-1.4L8 15l-1.5-3.4L3 13l1.4-3.5L1 8l3.4-1.5L3 3l3.5 1.4z')+X('M8 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4z'),
+ dock:S('M2.6 14V6.4L6 2.6h4l3.4 3.8V14',1.7)+F('M5 7.6h2.5V14H5zM8.5 7.6H11V14H8.5z'),
+ pod:F('M8 1.2c2.5 1.6 3.6 4 3.6 6.6 0 1.5-.3 2.7-.7 3.7H5.1c-.4-1-.7-2.2-.7-3.7 0-2.6 1.1-5 3.6-6.6zM5.7 12.5h4.6l-.8 2.3h-3z')+X('M8 5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z'),
+ depot:F('M8 1.6L14.6 5v1.5H1.4V5zM2.6 7.5h10.8V14H2.6z')+X('M4.6 9h6.8v1H4.6zM4.6 11h6.8v1H4.6z'),
+ vault:F('M2 2h12v12H2z')+X('M8 3.6a4.4 4.4 0 1 1 0 8.8 4.4 4.4 0 0 1 0-8.8z')+S('M8 5v6M5 8h6M5.900 5.900l4.200 4.200M10.100 5.900l-4.200 4.200',1.200)+F('M8 6.500a1.500 1.500 0 1 1 0 3 1.500 1.500 0 0 1 0-3z'),
+ canister:F('M5.400 1.600h5.200v2h1.200v9.200a1.600 1.600 0 0 1-1.600 1.600H5.800a1.600 1.600 0 0 1-1.600-1.600V3.600h1.200z')+X('M4.200 5.400h7.600v.9H4.200zM4.200 11.600h7.600v.9H4.200zM8 6.900l2 3.700H6z'),
+ rooms:F('M2 2h12v12H2z')+X('M3.500 3.500h4v3.800h-4zM8.900 3.500h3.600v9H8.900zM3.500 8.700h4v3.800h-4z'),
+ grid:S('M2 5.500h12M2 10.500h12M5.500 2v12M10.500 2v12',1.400),
+ unsure:S('M5.200 5.600a2.900 2.900 0 1 1 4.500 2.300C8.500 8.700 8 9.200 8 10.300',2)+F('M8 11.700a1.200 1.200 0 1 1 0 2.400 1.200 1.200 0 0 1 0-2.400z'),
+ spot:F('M4 1.6h1.5V14.4H4zM6.2 2.2H13L11 5.2l2 3H6.2z'),
+ engine:F('M6 1.4h4v2H9v1.4l3.400 2.200 1-1L15 7.600l-1.600 1.600-1-1-.900 .900V14.600h-7V9.100l-.900-.900-1 1L1 7.600 2.600 6l1 1L7 4.800V3.400H6z')+X('M8 8.400a2 2 0 1 1 0 4 2 2 0 0 1 0-4z'),
+ extinguisher:F('M7 3.200h2v1.300a2.800 2.800 0 0 1 2 2.700v7.200H5V7.200a2.800 2.800 0 0 1 2-2.700z')+S('M7 3.600C4.500 3.400 3 4.600 2.800 7.400M6.400 2.200h5.400',1.300)+X('M6.400 8h3.200v3.400H6.400z'),
+ periscope:F('M5 1.600h6.600v3H8.800v5.800h3v4H4.200v-4h2V4.600H5z')+X('M9.400 2.500h1.300v1.200H9.400zM5.500 11.700h5v1.300h-5z'),
+ pilot:S('M8 3.400a4.600 4.600 0 1 1 0 9.200 4.600 4.600 0 0 1 0-9.200zM8 .9v14.200M.9 8h14.200M3 3l10 10M13 3L3 13',1.200)+F('M8 6.200a1.800 1.800 0 1 1 0 3.600 1.800 1.800 0 0 1 0-3.600z'),
+ salvage_lever:F('M2 2h12v12H2z')+X('M4 4h1.600v8.400H4zM10.400 4H12v8.400h-1.600z')+X('M5.600 4.600h4.800v2.200H5.600z'),
+ turret:F('M3.400 4h6v1h5.400v1.800H9.400V8H7.800v1.800h1.700v1.400h2.400v2.400H4.100v-2.400h1.700V9.800H5V8H3.400z'),
+ stairs:F('M2 13.6v-3h3v-3h3v-3h3v-3h3v12z'),
+};
+const cat=k=>['locked_door','switch','gate_control','metal_detector'].includes(k)?'door':k==='body'||k==='spawn'?'body':['dock','pod','depot','vault','stairs','rooms','grid','unsure','engine','pilot','periscope','turret','extinguisher','salvage_lever'].includes(k)?'place':k==='spot'?'goal':'loot';
+const svg=(w,h,b)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`;
+let uid=0;
+function marker(look,k){const c=P[look],col=c[cat(k)],id='m'+uid++,s=28;
+ const ground={hull:c.plate,chart:c.plate,scope:c.plate}[look];
+ const base={hull:`<defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#5a4840"/><stop offset=".5" stop-color="#342925"/><stop offset="1" stop-color="#241c19"/></linearGradient></defs><rect x="2" y="3" width="24" height="24" rx="5" fill="#000" fill-opacity=".45"/><rect x="2" y="1.5" width="24" height="24" rx="5" fill="url(#${id})" stroke="${c.edge}" stroke-width="1.4"/><rect x="3.6" y="3.1" width="20.8" height="20.8" rx="3.8" fill="none" stroke="${col}" stroke-opacity=".75" stroke-width="1"/>`,
+ chart:`<circle cx="14" cy="14.8" r="12" fill="#221c14" fill-opacity=".28"/><circle cx="14" cy="13.5" r="11.7" fill="${c.plate}" stroke="${col}" stroke-width="1.7"/><circle cx="14" cy="13.5" r="9.8" fill="none" stroke="${col}" stroke-width=".6"/>`,
+ scope:`<defs><radialGradient id="${id}" cx=".4" cy=".3"><stop stop-color="#2c5e4b"/><stop offset=".7" stop-color="#0f2a21"/><stop offset="1" stop-color="#07130f"/></radialGradient></defs><circle cx="14" cy="14.5" r="12.5" fill="#000" fill-opacity=".5"/><circle cx="14" cy="13.5" r="11.5" fill="url(#${id})" stroke="#b08f56" stroke-width="2"/><circle cx="14" cy="13.5" r="12.6" fill="none" stroke="#2a2014" stroke-width=".8"/><path d="M6.5 9.5A9 9 0 0 1 14 4.8" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1.3" stroke-linecap="round"/>`}[look];
+ const cut={hull:'#332825',chart:c.plate,scope:'#123026'}[look];
+ const glow=look==='scope'?` style="filter:drop-shadow(0 0 1.6px ${col})"`:'';
+ return svg(s,s,base+`<g transform="translate(6.4 5.9) scale(.95)" color="${col}" style="--b:${cut}"><g${glow}>${G[k]}</g></g>`);}
+function lamp(look,lit){const c={hull:'#6dff8e',chart:'#a3271c',scope:'#ffb347'}[look];return svg(14,14,`<circle cx="7" cy="7" r="4.2" fill="#0b0807"/>${lit?`<circle cx="7" cy="7" r="6.5" fill="${c}" fill-opacity=".28"/>`:''}<circle cx="7" cy="7" r="3" fill="${lit?c:look==='chart'?'#5a3a30':'#23342a'}"/><circle cx="6" cy="6" r=".9" fill="#fff" fill-opacity="${lit?.9:.35}"/>`);}
+function rose(look){const c=P[look],s=104,m=52;let b='';
+ const star=(r,w,a,f1,f2)=>{const t=`rotate(${a} ${m} ${m})`;return `<g transform="${t}"><path d="M${m} ${m-r}L${m} ${m}L${m-w} ${m-w}z" fill="${f1}"/><path d="M${m} ${m-r}L${m} ${m}L${m+w} ${m-w}z" fill="${f2}"/></g>`};
+ const col={hull:['#ece3d3','#8b7a70','#ff8a24','#a34a08'],chart:['#efe6cb','#221c14','#c9402f','#7a1f14'],scope:['#cfeedd','#3f7a62','#ffb347','#9a6212']}[look];
+ for(let a=0;a<360;a+=10)b+=`<path d="M${m} ${a%30?9:7}V13" transform="rotate(${a} ${m} ${m})" stroke="${look==='chart'?'#221c14':c.rim}" stroke-width="${a%30?.8:1.5}"/>`;
+ for(const a of[45,135,225,315])b+=star(22,4.5,a,col[0],col[1]);for(const a of[90,180,270])b+=star(32,6.5,a,col[0],col[1]);b+=star(34,6.5,0,col[2],col[3]);
+ if(look==='chart')b=`<g stroke="#221c14" stroke-width=".5">${b}</g>`;
+ return svg(s,s,b+`<circle cx="${m}" cy="${m}" r="2.6" fill="${look==='chart'?'#221c14':c.rim}"/>`);}
+function dial(look){const id='d'+uid++,s=104,m=52;return svg(s,s,{hull:`<defs><radialGradient id="${id}"><stop offset=".6" stop-color="#1c1513"/><stop offset="1" stop-color="#0f0b0a"/></radialGradient></defs><circle cx="${m}" cy="${m+1}" r="50" fill="#000" fill-opacity=".5"/><circle cx="${m}" cy="${m}" r="48" fill="url(#${id})" fill-opacity=".94" stroke="#5a4840" stroke-width="4"/><circle cx="${m}" cy="${m}" r="50.3" fill="none" stroke="#120d0b" stroke-width="1.2"/>`,
+ chart:`<circle cx="${m}" cy="${m}" r="49" fill="#efe6cb" fill-opacity=".88" stroke="#221c14" stroke-width="1.6"/><circle cx="${m}" cy="${m}" r="46.5" fill="none" stroke="#221c14" stroke-width=".7"/><circle cx="${m}" cy="${m}" r="38.5" fill="none" stroke="#221c14" stroke-width=".7"/>`,
+ scope:`<defs><linearGradient id="${id}" x2=".5" y2="1"><stop stop-color="#d0ab6a"/><stop offset=".5" stop-color="#6b5533"/><stop offset="1" stop-color="#33270f"/></linearGradient></defs><circle cx="${m}" cy="${m+1}" r="50.5" fill="#000" fill-opacity=".5"/><circle cx="${m}" cy="${m}" r="47.5" fill="#0a1a14" fill-opacity=".95" stroke="url(#${id})" stroke-width="6"/><path d="M17 38A38 38 0 0 1 52 13" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="5" stroke-linecap="round"/>`}[look]);}
+// a kill and a dropped item, rimmed so they are seen on walls and floors alike
+const kill=l=>{const c=P[l],h=l==='chart'?'#f3ead2':'#0b0807';return `<g fill="none" stroke-linecap="round"><path d="M4.500 4.500l9 9m0-9l-9 9" stroke="${h}" stroke-width="5.400"/><path d="M4.500 4.500l9 9m0-9l-9 9" stroke="${c.ink}" stroke-width="2.600"/></g>`};
+const drop=l=>{const c=P[l],h=l==='chart'?'#f3ead2':'#0b0807',b='M3.500 7h11v8.500h-11z',k='M6.300 7V5.600a2.700 2.700 0 0 1 5.400 0V7';return `<g stroke-linejoin="round"><path d="${b}${k}" fill="none" stroke="${h}" stroke-width="4"/><path d="${b}" fill="${c.goal}"/><path d="${k}" fill="none" stroke="${c.goal}" stroke-width="1.800"/></g>`};
+// the scope's job list: the line all the jobs hang on, and the light on it where the followed one is
+const wire=()=>`<defs><linearGradient id="wr"><stop offset="0" stop-color="#3a2d1a"/><stop offset=".45" stop-color="#b08f56"/><stop offset="1" stop-color="#4a3a20"/></linearGradient></defs><rect x="11.5" y="0" width="3" height="64" fill="url(#wr)"/>`;
+const wireLit=()=>`<defs><linearGradient id="wl" x2="0" y2="1"><stop stop-color="#8fe0b0" stop-opacity="0"/><stop offset=".5" stop-color="#c9ffe0"/><stop offset="1" stop-color="#8fe0b0" stop-opacity="0"/></linearGradient><radialGradient id="wg"><stop stop-color="#8fe0b0" stop-opacity=".75"/><stop offset=".35" stop-color="#8fe0b0" stop-opacity=".28"/><stop offset="1" stop-color="#8fe0b0" stop-opacity="0"/></radialGradient></defs><rect x="11.8" y="2" width="2.4" height="60" fill="url(#wl)"/><ellipse cx="13" cy="32" rx="13" ry="20" fill="url(#wg)"/><circle cx="13" cy="32" r="6.6" fill="#0a1d16" stroke="#b08f56" stroke-width="1.6"/><circle cx="13" cy="32" r="4.4" fill="#8fe0b0"/><circle cx="13" cy="32" r="2.6" fill="#eafff2"/>`;
+// a layer switch, 38 x 20: on, off, each with a hover. Hull a steel tab over a lamp, chart an inked box with a red tick, scope a brass slot of phosphor
+function sw(look,state=''){const on=!state.startsWith('off'),hot=state.endsWith('hover'),id='w'+uid++;
+ if(look==='chart')return svg(38,20,`<rect x="10" y="2" width="16" height="16" fill="${hot?'#fffaf0':'#f3ead2'}" stroke="#221c14" stroke-width="${hot?2.200:1.600}"/>${on?'<path d="M12.500 9.500l4.200 5.300L28 1.800" fill="none" stroke="#a3271c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>':''}`);
+ const hull=look==='hull',lit=hull?'#6dff8e':'#8fe0b0',r=hull?4:10,x=on?20:2;
+ return svg(38,20,`<defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${hull?'#cdbbae':'#e2c388'}"/><stop offset=".5" stop-color="${hull?'#7d6b61':'#a07f46'}"/><stop offset="1" stop-color="${hull?'#44362f':'#4a3a20'}"/></linearGradient></defs>
+ <rect x="1" y="1" width="36" height="18" rx="${r}" fill="${on?hull?'#0f3a1c':'#17483a':'#0b0807'}" stroke="${hot?P[look].goal:hull?'#120d0b':'#6b5533'}" stroke-width="${hot?2:1.500}"/>
+ ${on?`<rect x="5" y="7" width="12" height="6" rx="${hull?1.500:3}" fill="${lit}"/><rect x="3" y="4.500" width="16" height="11" rx="4" fill="${lit}" fill-opacity=".22"/>`:`<rect x="21" y="7" width="12" height="6" rx="${hull?1.500:3}" fill="#2b2523"/>`}
+ <rect x="${x}" y="2.500" width="16" height="15" rx="${hull?2.500:7.500}" fill="url(#${id})" stroke="#0b0807"/>${hull?`<path d="M${x+5.500} 6v8M${x+8} 6v8M${x+10.500} 6v8" stroke="#2b221e" stroke-opacity=".8"/>`:`<circle cx="${x+8}" cy="10" r="3" fill="#33270f" fill-opacity=".7"/>`}`);}
+// over an item's icon: a dashed ring and a query for a guess, a small globe for a spot that only a web page gives. 34 x 34, the icon in the middle
+const badge=(look,g)=>{const c=P[look],h=look==='chart'?'#f3ead2':'#0b0807';return `<circle cx="27" cy="7" r="6" fill="${c.goal}" stroke="${h}" stroke-width="1.400"/><g fill="none" stroke="${look==='chart'?'#fffaf0':'#1d1006'}" stroke-width="1.500" stroke-linecap="round">${g}</g>`};
+const ring=look=>`<circle cx="17" cy="17" r="15" fill="none" stroke="${look==='chart'?'#f3ead2':'#0b0807'}" stroke-width="4" stroke-opacity=".8"/><circle cx="17" cy="17" r="15" fill="none" stroke="${P[look].goal}" stroke-width="2" stroke-dasharray="4.700 4.725"/>`;
+const guess=look=>ring(look)+badge(look,'<path d="M25 5.700a2 2 0 1 1 2.900 1.800q-.9.4-.9 1.300M27 10.300v.1"/>');
+const web=look=>badge(look,'<circle cx="27" cy="7" r="3.500" stroke-width="1.100"/><path d="M23.500 7h7M27 3.500q-2.400 3.500 0 7q2.400-3.500 0-7" stroke-width="1"/>');
+// the words beside the pointer: w x 60
+const tipbox=(look,w)=>svg(w,60,look==='chart'?`<rect x="1" y="1" width="${w-2}" height="58" fill="#f3ead2" stroke="#221c14" stroke-width="1.600"/><path d="M5 5h${w-10}v50h-${w-10}z" fill="none" stroke="#221c14" stroke-width=".7"/>`:`<rect x="1" y="1" width="${w-2}" height="58" rx="${look==='scope'?12:3}" fill="${look==='scope'?'#0d1f19':'#1c1512'}" stroke="${look==='scope'?'#b08f56':'#7a655b'}" stroke-width="1.600"/>`);
+// a dash of the route, lying along it: 11 long over a line that stands out 1.5 round it
+const dash=l=>`<g fill="none" stroke-linecap="round"><path d="M3.25 4h7.5" stroke="${l==='chart'?'#f3ead2':'#0b0807'}" stroke-opacity=".75" stroke-width="6.5"/><path d="M3.1 4h7.8" stroke="${P[l].goal}" stroke-width="3.2"/></g>`;
+const pieces={};
+const add=(name,w,h,drawing)=>pieces[name]=()=>box(w,h,0,'',drawing());
+for(const k in G)add('icon_'+k,28,28,()=>marker(look,k));
+for(const[name,state]of[['on',''],['on_hover','hover'],['off','off'],['off_hover','off_hover']])add('switch_'+name,38,20,()=>sw(look,state));
+add('lamp_on',14,14,()=>lamp(look,1));add('lamp_off',14,14,()=>lamp(look,0));
+add('rose',104,104,()=>rose(look));add('dial',104,104,()=>dial(look));
+add('unsure',34,34,()=>svg(34,34,guess(look)));add('web',34,34,()=>svg(34,34,web(look)));
+add('kill',18,18,()=>svg(18,18,kill(look)));add('drop',18,18,()=>svg(18,18,drop(look)));
+add('wire',26,64,()=>svg(26,64,look==='scope'?wire():''));add('wire_lit',26,64,()=>svg(26,64,look==='scope'?wireLit():''));
+add('dash',14,8,()=>svg(14,8,dash(look)));
+// nine-sliced as `card`: 15 of each edge of the 60 x 60 stay as they are. The words beside the pointer
+add('tip',60,60,()=>tipbox(look,60));
+// New pieces for level switching, the job cards' hover, the minimal small map and the minimal crew health.
+// Same style as art.js and meant to stand after it: uses its P, svg and uid. more(look, piece, state) gives an SVG. Sizes in UI units.
+const halo_={hull:'#0b0807',chart:'#17110b',scope:'#06100c'};
+// the level panel's plate, w x h; drawn 60 x 60 and nine-sliced, 15 of each edge kept. The materials of `board`
+function lift(look,w=60,h=60){const id='l'+uid++;return svg(w,h,{
+ hull:`<defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#463731"/><stop offset="1" stop-color="#261d1a"/></linearGradient></defs><rect x="1" y="1" width="${w-2}" height="${h-2}" rx="6" fill="url(#${id})" stroke="#120d0b" stroke-width="2"/><rect x="3" y="3" width="${w-6}" height="${h-6}" rx="4.5" fill="none" stroke="#7a655b" stroke-opacity=".55"/>`+[[8.5,8.5],[w-8.5,8.5],[8.5,h-8.5],[w-8.5,h-8.5]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.6" fill="#8b7a70" stroke="#120d0b"/><path d="M${x-1.5} ${y-.9}l3 1.8" stroke="#2b221e"/>`).join(''),
+ chart:`<rect x="1" y="1" width="${w-2}" height="${h-2}" fill="#e6dbba" stroke="#221c14" stroke-width="2"/><rect x="5" y="5" width="${w-10}" height="${h-10}" fill="none" stroke="#221c14" stroke-width=".8"/>`,
+ scope:`<defs><linearGradient id="${id}" x2=".2" y2="1"><stop stop-color="#7d6338"/><stop offset=".5" stop-color="#54421f"/><stop offset="1" stop-color="#33270f"/></linearGradient></defs><rect x="1" y="1" width="${w-2}" height="${h-2}" rx="14" fill="url(#${id})" stroke="#1d160c" stroke-width="2"/><rect x="4" y="4" width="${w-8}" height="${h-8}" rx="11" fill="none" stroke="#d8b878" stroke-opacity=".4"/>`}[look]);}
+// a key of that panel. '' at rest, hover, down (held), on (the floor shown). Raised keys have a lit top edge and a foot; down and on sit 1.5 lower
+function levelKey(look,state='',w=56,h=36){const id='k'+uid++,on=state==='on',hot=state==='hover',low=on||state==='down',y=low?3:1.5,kh=h-5,r={hull:4,chart:0,scope:10}[look];
+ if(look==='chart')return svg(w,h,`${low?'':`<rect x="3.5" y="4.500" width="${w-5}" height="${kh}" fill="#221c14" fill-opacity=".55"/>`}<rect x="1.500" y="${y}" width="${w-5}" height="${kh}" fill="${on?'#221c14':state==='down'?'#cfc29f':hot?'#fffaf0':'#f3ead2'}" stroke="#221c14" stroke-width="${hot?2.400:1.500}"/>`);
+ const c=look==='hull'?{a:hot?'#8a7468':low?'#33281f':'#66544b',b:hot?'#5a4840':low?'#2a201b':'#3a2d28',on:['#ffa24d','#f07a14'],edge:hot?'#ff8a24':'#120d0b'}:{a:hot?'#3f8a6c':low?'#0f2b21':'#24594a',b:hot?'#1d5242':low?'#0b2019':'#0f2e24',on:['#a9efc6','#6cc795'],edge:hot?'#ffb347':'#1d160c'};
+ const[t,b]=on?c.on:[c.a,c.b];
+ return svg(w,h,`<defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${t}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect x="1" y="1" width="${w-2}" height="${h-1.500}" rx="${r+1}" fill="#0b0807"/><rect x="2.500" y="${y+.500}" width="${w-5}" height="${kh}" rx="${r}" fill="url(#${id})" stroke="${c.edge}" stroke-width="${hot?1.800:1}"/>${low?'':`<path d="M${r+3} ${y+2.200}H${w-r-3}" stroke="#fff" stroke-opacity=".26" stroke-width="1.200" stroke-linecap="round"/>`}`);}
+// "the floor shown is not yours": 396 x 56, its words are set over it. The look's own way of marking off a stretch: caution bars, red hatching, an amber lamp strip
+function stray(look,state=''){const id='s'+uid++,w=396,h=56,hot=state==='hover',down=state==='down',g=P[look].goal;
+ const bg={hull:hot?'#33251c':down?'#120d0b':'#1c1512',chart:hot?'#fffaf0':down?'#dccfa9':'#f3ead2',scope:hot?'#17382c':down?'#081410':'#0d1f19'}[look],r={hull:3,chart:0,scope:12}[look];
+ const bars=look==='scope'?`<rect x="2" y="2" width="12" height="${h-4}" fill="#2b1c08"/>`+[0,1,2,3,4].map(i=>`<rect x="5" y="${6+i*9.200}" width="6" height="6.500" rx="2" fill="${g}"/>`).join(''):`<rect x="2" y="2" width="12" height="${h-4}" fill="${look==='hull'?'#160f0c':'#f3ead2'}"/>`+[...Array(8)].map((_,i)=>`<path d="M2 ${i*10-6}l12-12v${look==='hull'?6:3.500}l-12 12z" fill="${g}"/>`).join('');
+ return svg(w,h,`<defs><clipPath id="${id}"><rect x="1" y="1" width="${w-2}" height="${h-2}" rx="${r}"/></clipPath></defs><g clip-path="url(#${id})"><rect width="${w}" height="${h}" fill="${bg}"/>${bars}<path d="M14.500 0v${h}" stroke="${g}" stroke-opacity=".6"/></g><rect x="1" y="1" width="${w-2}" height="${h-2}" rx="${r}" fill="none" stroke="${g}" stroke-width="${hot?2.600:1.800}"/>`);}
+// the little pager at the map's lower right: 204 x 44, its screen at 8,8 (172 x 28), a slotted earpiece beside it. Nothing on it is a button
+function pager(look){const id='g'+uid++,w=204,h=44,c={hull:'#120d0b',chart:'#221c14',scope:'#1d160c'}[look],slots=[16,20,24,28].map(y=>`<path d="M187 ${y}h8" stroke="${c}" stroke-width="1.600" stroke-linecap="round"/>`).join('');
+ if(look==='chart')return svg(w,h,`<rect x="1" y="1" width="${w-2}" height="${h-2}" fill="#e6dbba" stroke="${c}" stroke-width="2"/><rect x="8" y="8" width="172" height="28" fill="#f6efda" stroke="${c}" stroke-width="1.200"/><path d="M82 13v18" stroke="${c}" stroke-opacity=".5"/>${slots}`);
+ const hull=look==='hull';let l='';for(let y=11;y<35;y+=3)l+=`<path d="M10 ${y}h168" stroke="#000" stroke-opacity=".22"/>`;
+ return svg(w,h,`<defs><linearGradient id="${id}" x2="${hull?0:.2}" y2="1">${hull?'<stop stop-color="#463731"/><stop offset="1" stop-color="#261d1a"/>':'<stop stop-color="#7d6338"/><stop offset=".5" stop-color="#54421f"/><stop offset="1" stop-color="#33270f"/>'}</linearGradient></defs><rect x="1" y="1" width="${w-2}" height="${h-2}" rx="${hull?6:14}" fill="url(#${id})" stroke="${c}" stroke-width="2"/><rect x="3" y="3" width="${w-6}" height="${h-6}" rx="${hull?4.500:12}" fill="none" stroke="${hull?'#7a655b':'#d8b878'}" stroke-opacity="${hull?.55:.4}"/><rect x="8" y="8" width="172" height="28" rx="${hull?3:8}" fill="${hull?'#06180d':'#0a1d16'}" stroke="#050705" stroke-width="2"/>${l}<path d="M15 12h120" stroke="#fff" stroke-opacity=".1" stroke-width="3" stroke-linecap="round"/>${slots}`);}
+// a job card pointed at and held: 60 x 60, nine-sliced as `card`. The followed card has neither
+function cardOver(look,state){const d=state==='down';return svg(60,60,{
+ hull:`<rect width="60" height="60" fill="${d?'#0d0908':'#211915'}"/><rect width="4" height="60" fill="${d?'#7a655b':'#a08674'}"/><path d="M4 .5H59.500V59.500H4" fill="none" stroke="#7a655b" stroke-opacity="${d?.5:.9}"/>`,
+ chart:`<rect width="60" height="59" fill="${d?'#a89b76':'#e3d9bc'}" fill-opacity="${d?.75:.4}"/><path d="M0 58.500H60" stroke="#221c14" stroke-width="2"/>`,
+ scope:`<rect x=".75" y=".75" width="58.500" height="58.500" rx="6" fill="${d?'#07130f':'#17382c'}" fill-opacity="${d?.9:.45}" stroke="#b08f56" stroke-opacity="${d?.55:.85}" stroke-width="1.200"/>`}[look]);}
+// where the followed job's light would come to stand, 26 x 26: an empty red diamond, a ring half awake. The hull shows its unlit lamp (tube_off and so on) instead
+const ledHover=look=>svg(26,26,look==='chart'?'<path d="M13 7.500l5.500 5.500-5.500 5.500L7.500 13z" fill="none" stroke="#a3271c" stroke-width="1.600"/>':look==='scope'?'<circle cx="13" cy="13" r="8.500" fill="#8fe0b0" fill-opacity=".16"/><circle cx="13" cy="13" r="5.200" fill="#0a1d16" stroke="#d8b878" stroke-width="1.600"/><circle cx="13" cy="13" r="2.200" fill="#8fe0b0" fill-opacity=".7"/>':'');
+// the minimal small map, 240 x 240: a faint tint that carries the marks where there is no floor, and the least edge that says the plan is cut there
+const miniShade=look=>svg(240,240,look==='scope'?'<circle cx="120" cy="120" r="118" fill="#06100c" fill-opacity=".62"/>':`<rect width="240" height="240" fill="${look==='hull'?'#0f0b0a':'#cfc4a2'}" fill-opacity="${look==='hull'?.62:.55}"/>`);
+const miniEdge=look=>{const L=s=>`M1.500 ${s}V1.500H${s}M${240-s} 1.500H238.500V${s}M238.500 ${240-s}V238.500H${240-s}M${s} 238.500H1.500V${240-s}`;return svg(240,240,look==='hull'?`<path d="${L(18)}" fill="none" stroke="#0b0807" stroke-opacity=".8" stroke-width="3"/><path d="${L(17.500)}" fill="none" stroke="#ece3d3" stroke-width="1.600"/>`:look==='chart'?'<rect x="1.500" y="1.500" width="237" height="237" fill="none" stroke="#f3ead2" stroke-opacity=".8" stroke-width="3"/><rect x="1.500" y="1.500" width="237" height="237" fill="none" stroke="#221c14" stroke-width="1.200"/>':'<circle cx="120" cy="120" r="118" fill="none" stroke="#1d160c" stroke-width="4"/><circle cx="120" cy="120" r="118" fill="none" stroke="#b08f56" stroke-width="1.800"/>');};
+// beside the followed objective in the minimal style, 14 x 14: the target's own diamond, rimmed for any background
+const taskOn=look=>svg(14,14,`<path d="M7 1.500L12.500 7 7 12.500 1.500 7z" fill="${look==='chart'?'#ff6a50':P[look].goal}" stroke="${halo_[look]}" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/>`);
+// The heart trace: height over the line at x, straight between the points; each repeats at its last x, and 192 is a whole number of every one
+const WAVE={ok:[[0,0],[10,0],[14,3],[18,0],[22,0],[24,-2],[27,17],[30,-7],[33,0],[40,0],[45,4],[50,0],[64,0]],
+ hurt:[[0,0],[7,0],[10,2],[13,0],[16,0],[18,-1],[20.500,11],[23,-5],[25.500,0],[31,0],[35,3],[39,0],[48,0]],
+ crit:[[0,0],[3,0],[5,-1],[7.500,9],[10,-5],[12.500,1],[16,0],[20,0],[22,-1],[24.500,7],[27,-4],[29.500,1],[33,0],[48,0]],
+ flat:[[0,0],[64,0]]};
+const PULSE={hull:{ok:'#9be8ae',hurt:'#ffd24a',crit:'#ff5a45',flat:'#ff5a45'},chart:{ok:'#93d48c',hurt:'#f2b83a',crit:'#ff6a50',flat:'#ff6a50'},scope:{ok:'#8fe0b0',hurt:'#ffd66b',crit:'#ff7a62',flat:'#ff7a62'}};
+// 334 x 30, the line at y 21; its own dark (chart: paper) rim, so it needs no plate behind it
+const pulse=(look,state)=>{const w=WAVE[state],len=w[w.length-1][0];let p=[];for(let o=-len;o<334+len;o+=len)for(const[x,u]of w)p.push(`${+(o+x).toFixed(2)} ${21-u}`);const d='M'+p.join('L');return svg(334,30,`<g fill="none" stroke-linejoin="round"><path d="${d}" stroke="${halo_[look]}" stroke-opacity=".85" stroke-width="5.500"/><path d="${d}" stroke="${PULSE[look][state]}" stroke-width="${state==='flat'?3:2}"/></g>`);};
+const more=(look,piece,state)=>({lift:()=>lift(look),level:()=>levelKey(look,state),follow:()=>levelKey(look,state==='on'?'down':state,84,34),stray:()=>stray(look,state),pager:()=>pager(look),card:()=>cardOver(look,state),led_hover:()=>ledHover(look),mini_shade:()=>miniShade(look),mini_edge:()=>miniEdge(look),task_on:()=>taskOn(look),pulse:()=>pulse(look,state)})[piece]();
+// name, width, height, and what draws it. The names are the files' names, for ART in maplook.rs
+const MORE=[['lift',60,60,'lift'],['level',56,36,'level',''],['level_hover',56,36,'level','hover'],['level_down',56,36,'level','down'],['level_on',56,36,'level','on'],
+ ['follow',84,34,'follow',''],['follow_hover',84,34,'follow','hover'],['follow_down',84,34,'follow','down'],
+ ['pager',204,44,'pager'],['stray',396,56,'stray',''],['stray_hover',396,56,'stray','hover'],['stray_down',396,56,'stray','down'],
+ ['card_hover',60,60,'card','hover'],['card_down',60,60,'card','down'],['led_hover',26,26,'led_hover'],['mini_shade',240,240,'mini_shade'],['mini_edge',240,240,'mini_edge'],['task_on',14,14,'task_on'],
+ ...['ok','hurt','crit','flat'].map(s=>['pulse_'+s,334,30,'pulse',s])];
+// into maplook.html: paste all of the above before `return pieces;`, then
+//   for(const[name,w,h,piece,state]of MORE)add(name,w,h,()=>more(look,piece,state));
+for(const[name,w,h,piece,state]of MORE)add(name,w,h,()=>more(look,piece,state));
+for(const[name,w,h,piece,state]of MORE)add(name,w,h,()=>more(look,piece,state));
+return pieces;
+})();
+const draw = {
+  ...full,
+  // nine-sliced: 40 of each edge of the 160 x 160 picture stay as they are
+  panel: () => box(120, 120, 20, {
+    hull: 'background:rgba(28,23,22,.95);border:2px solid #46332e;box-shadow:0 8px 20px #000b',
+    chart: 'background:#b9ad8c;border:1px solid #6d6248;box-shadow:0 9px 20px #000c,inset 0 0 26px #6d624855',
+    scope: 'background:rgba(16,16,13,.95);border:2px solid #6b5533;border-radius:18px;box-shadow:0 8px 20px #000b'}[look],
+    look === 'hull' ? rivets(116, 116, '#6d5248') : ''),
+  screen: () => box(120, 120, 20, {
+    hull: 'background:rgba(28,23,22,.96);border:2px solid #46332e;box-shadow:0 8px 20px #000b',
+    chart: 'background:#b9ad8c;border:1px solid #6d6248;box-shadow:0 9px 20px #000c,inset 0 0 26px #6d624855',
+    scope: 'background:rgba(11,19,16,.97);border:12px solid #6b5533;border-radius:20px;box-shadow:0 0 0 3px #1d160c,0 12px 18px #000c,inset 0 0 0 3px #1d160c'}[look]),
+  // behind the small map
+  glass: () => box(300, 300, 0, {hull: 'background:#141010', chart: 'background:#b9ad8c',
+    scope: 'border-radius:50%;background:radial-gradient(#10201a 55%,#060b09)'}[look] + ';overflow:hidden',
+    grid(300, 300, {hull: '#46332e66', chart: '#221c1426', scope: '#8fe0b026'}[look], 40)),
+  // the scope's ring, free of any plate: clear inside 142 and outside 158
+  bezel: () => box(316, 316, 8, '', svg(316, 316, `<defs><linearGradient id="b" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#b08f56"/><stop offset=".45" stop-color="#6b5533"/><stop offset="1" stop-color="#3a2d1a"/></linearGradient></defs>
+    <circle cx="158" cy="158" r="150" fill="none" stroke="url(#b)" stroke-width="15" style="filter:drop-shadow(0 6px 6px #000c)"/>
+    <circle cx="158" cy="158" r="157" fill="none" stroke="#1d160c" stroke-width="2"/>
+    <circle cx="158" cy="158" r="143" fill="none" stroke="#1d160c" stroke-width="3"/>
+    <circle cx="158" cy="158" r="135" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="12"/>
+    ${[...Array(36)].map((_, i) => `<line x1="158" y1="10" x2="158" y2="${i % 9 ? 13 : 15}" stroke="#2a2014" stroke-width="2" transform="rotate(${i * 10} 158 158)"/>`).join('')}
+    <path d="M151 3h14l-7 12z" fill="#f0e2b6" stroke="#1d160c"/>`)),
+  // behind the title and the key, nine-sliced as `card`: a recess in the hull's plate, a ruled box on the chart, an engraved brass plate by the scope
+  key: () => box(60, 60, 0, {
+    hull: 'background:#141010;border:1px solid #46332e;box-shadow:inset 0 2px 5px #000a',
+    chart: 'border:2px solid #221c14;background:#e3d9bc66',
+    scope: 'background:#10100d;border:1px solid #6b5533;border-radius:10px;box-shadow:inset 0 0 0 2px #0b1310,inset 0 0 0 3px #6b553366'}[look],
+    look === 'chart' ? at(2, 2, 52, 52, 'border:1px solid #221c1499') : ''),
+  card: () => card(false),
+  card_on: () => card(true),
+  cone: () => box(140, 140, 0, '', svg(140, 140, `<defs><radialGradient id="g" cx="70" cy="70" r="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="${C.me}" stop-opacity=".5"/><stop offset="1" stop-color="${C.me}" stop-opacity="0"/></radialGradient></defs>
+    <path d="M70 70L35 9.4A70 70 0 0 1 105 9.4z" fill="url(#g)"/>`)),
+  // a lit lamp with its glow round it: a dot on the route
+  way: () => box(16, 16, 0, `border-radius:50%;background:radial-gradient(${C.goal} 30%,${C.goal}55 45%,${C.goal}00 72%)`),
+  // beside the job followed: the scope's green lamp, the chart's red diamond
+  led: () => box(26, 26, 0, '', {
+    scope: lamp('#eafff2'),
+    chart: at(9, 9, 8, 8, `background:${C.lit};transform:rotate(45deg)`),
+    hull: ''}[look]),
+  // the hull plate's: a lit neon bargraph tube (an IN-13) down the followed card's bar. The light it throws, the clip and
+  // the clear glass with its sealed-off tip, the dark mesh anode, the glow round the cathode wire cut into cells by the
+  // mesh, the white ceramic spacer, the metal foot, then the glow's haze and the glass's reflections over all of it
+  tube: () => box(26, 58, 0, '', look !== 'hull' ? '' : svg(26, 58, `<defs>
+      <linearGradient id="mesh"><stop offset="0" stop-color="#2a0e06"/><stop offset=".22" stop-color="#8a2a08"/><stop offset=".5" stop-color="#ff6a14"/><stop offset=".78" stop-color="#8a2a08"/><stop offset="1" stop-color="#2a0e06"/></linearGradient>
+      <linearGradient id="foot"><stop offset="0" stop-color="#17100d"/><stop offset=".28" stop-color="#b39a86"/><stop offset=".45" stop-color="#6b5548"/><stop offset=".8" stop-color="#2a1d18"/><stop offset="1" stop-color="#5a3a28"/></linearGradient>
+      <filter id="air" filterUnits="userSpaceOnUse" x="0" y="0" width="26" height="58"><feGaussianBlur stdDeviation="2.7 3.4"/></filter>
+      <filter id="haze" filterUnits="userSpaceOnUse" x="0" y="0" width="26" height="58"><feGaussianBlur stdDeviation="1.6 1.2"/></filter>
+    </defs>
+    <rect x="6" y="8" width="14" height="44" rx="5" fill="#ff7a1c" filter="url(#air)"/>
+    <rect x="9.5" y="0" width="7" height="4.5" rx=".8" fill="url(#foot)"/>
+    <path d="M13 1C13.4 2.2 13.9 2.7 15 3.2 17.3 4.1 18.5 5.8 18.5 8.3V52h-11V8.3C7.5 5.8 8.7 4.1 11 3.2 12.1 2.7 12.6 2.2 13 1z" fill="#1d0f09" fill-opacity=".9" stroke="#f0b88c" stroke-opacity=".55" stroke-width=".6"/>
+    <rect x="9" y="10" width="8" height="41" fill="url(#mesh)"/>
+    <rect x="11" y="11" width="4" height="39" fill="#ff7a1c" filter="url(#haze)"/>
+    ${[...Array(13)].map((_, i) => `<path d="M9 ${13.75 + i * 3}h8" stroke="#3a1206" stroke-opacity=".75" stroke-width=".7"/><rect x="10.5" y="${11 + i * 3}" width="5" height="2.4" rx=".6" fill="#ff9a3c"/><rect x="11.5" y="${11 + i * 3}" width="3" height="2.4" rx=".5" fill="#fff6e4"/>`).join('')}
+    <rect x="11" y="11" width="4" height="39" fill="#ff8a24" fill-opacity=".55" filter="url(#haze)" style="mix-blend-mode:screen"/>
+    <path d="M13 4.5V8" stroke="#a08674"/>
+    <rect x="9" y="7.5" width="8" height="2.5" rx=".8" fill="#ecd8c4"/><rect x="9" y="9.2" width="8" height=".8" fill="#e0742c"/>
+    <path d="M8.75 8V50" stroke="#fff" stroke-opacity=".6" stroke-width=".8" stroke-linecap="round"/>
+    <path d="M17.6 10V50" stroke="#ffb27a" stroke-opacity=".5" stroke-width=".6" stroke-linecap="round"/>
+    <path d="M9.2 6.4C9.6 5.3 10.4 4.7 11.4 4.4" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width=".8" stroke-linecap="round"/>
+    <rect x="7" y="51" width="12" height="7" rx="1" fill="url(#foot)"/><path d="M7.4 51.4h11.2" stroke="#ffa04e" stroke-opacity=".9" stroke-width=".8"/><path d="M7 54.6h12" stroke="#0d0806" stroke-opacity=".7" stroke-width=".7"/>`)),
+  // the same tube with no current in it: the clear glass and its tip, the bare mesh, the dull cathode wire behind it, the
+  // spacer and the foot, with only the room's cold light on them
+  tube_off: () => box(26, 58, 0, '', look !== 'hull' ? '' : svg(26, 58, `<defs>
+      <linearGradient id="mesh"><stop offset="0" stop-color="#14100f"/><stop offset=".22" stop-color="#3a322f"/><stop offset=".5" stop-color="#574c47"/><stop offset=".78" stop-color="#352d2a"/><stop offset="1" stop-color="#120e0d"/></linearGradient>
+      <linearGradient id="foot"><stop offset="0" stop-color="#121010"/><stop offset=".28" stop-color="#8d8580"/><stop offset=".45" stop-color="#524b48"/><stop offset=".8" stop-color="#1f1b1a"/><stop offset="1" stop-color="#35302e"/></linearGradient>
+    </defs>
+    <rect x="9.5" y="0" width="7" height="4.5" rx=".8" fill="url(#foot)"/>
+    <path d="M13 1C13.4 2.2 13.9 2.7 15 3.2 17.3 4.1 18.5 5.8 18.5 8.3V52h-11V8.3C7.5 5.8 8.7 4.1 11 3.2 12.1 2.7 12.6 2.2 13 1z" fill="#151211" fill-opacity=".9" stroke="#a39a95" stroke-opacity=".5" stroke-width=".6"/>
+    <rect x="9" y="10" width="8" height="41" fill="url(#mesh)"/>
+    ${[...Array(13)].map((_, i) => `<path d="M9 ${13.75 + i * 3}h8" stroke="#0c0908" stroke-opacity=".75" stroke-width=".7"/><rect x="10.5" y="${11 + i * 3}" width="5" height="2.4" rx=".6" fill="#2b2422"/><rect x="11.5" y="${11 + i * 3}" width="3" height="2.4" rx=".5" fill="#5c4e46"/>`).join('')}
+    <path d="M13 4.5V8" stroke="#77706c"/>
+    <rect x="9" y="7.5" width="8" height="2.5" rx=".8" fill="#a9a29c"/><rect x="9" y="9.2" width="8" height=".8" fill="#5e5753"/>
+    <path d="M8.75 8V50" stroke="#e6ecf0" stroke-opacity=".5" stroke-width=".8" stroke-linecap="round"/>
+    <path d="M17.6 10V50" stroke="#aab2b6" stroke-opacity=".3" stroke-width=".6" stroke-linecap="round"/>
+    <path d="M9.2 6.4C9.6 5.3 10.4 4.7 11.4 4.4" fill="none" stroke="#e6ecf0" stroke-opacity=".65" stroke-width=".8" stroke-linecap="round"/>
+    <rect x="7" y="51" width="12" height="7" rx="1" fill="url(#foot)"/><path d="M7.4 51.4h11.2" stroke="#8a827d" stroke-opacity=".6" stroke-width=".8"/><path d="M7 54.6h12" stroke="#0a0808" stroke-opacity=".7" stroke-width=".7"/>`)),
+  // the hull plate's: a lit cold cathode tube down the followed card's bar. The light it throws, the clear sleeve, the thin
+  // lamp inside with its even glow dying off at the dark ends where the electrodes sit, the rubber caps and the lead
+  cathode: () => box(26, 58, 0, '', look !== 'hull' ? '' : svg(26, 58, `<defs>
+      <linearGradient id="lamp"><stop offset="0" stop-color="#e8560a"/><stop offset=".18" stop-color="#ff9a3a"/><stop offset=".34" stop-color="#fff4e0"/><stop offset=".66" stop-color="#fff4e0"/><stop offset=".82" stop-color="#ff9a3a"/><stop offset="1" stop-color="#e8560a"/></linearGradient>
+      <linearGradient id="ends" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120805"/><stop offset=".06" stop-color="#3a1206" stop-opacity=".95"/><stop offset=".12" stop-color="#d9480a" stop-opacity=".6"/><stop offset=".18" stop-color="#ff8a24" stop-opacity="0"/><stop offset=".82" stop-color="#ff8a24" stop-opacity="0"/><stop offset=".88" stop-color="#d9480a" stop-opacity=".6"/><stop offset=".94" stop-color="#3a1206" stop-opacity=".95"/><stop offset="1" stop-color="#120805"/></linearGradient>
+      <linearGradient id="sleeve"><stop offset="0" stop-color="#ffb070" stop-opacity=".75"/><stop offset=".14" stop-color="#7a2c0a" stop-opacity=".55"/><stop offset=".5" stop-color="#ff7a1c" stop-opacity=".6"/><stop offset=".86" stop-color="#7a2c0a" stop-opacity=".55"/><stop offset="1" stop-color="#ffa05a" stop-opacity=".6"/></linearGradient>
+      <linearGradient id="rubber"><stop offset="0" stop-color="#060505"/><stop offset=".24" stop-color="#746a65"/><stop offset=".42" stop-color="#2b2624"/><stop offset=".8" stop-color="#0c0a0a"/><stop offset="1" stop-color="#3a2418"/></linearGradient>
+      <filter id="air" filterUnits="userSpaceOnUse" x="0" y="0" width="26" height="58"><feGaussianBlur stdDeviation="3.1 3.4"/></filter>
+      <filter id="haze" filterUnits="userSpaceOnUse" x="0" y="0" width="26" height="58"><feGaussianBlur stdDeviation="1.5 2"/></filter>
+    </defs>
+    <rect x="6.5" y="9" width="13" height="40" rx="6" fill="#ff7414" filter="url(#air)"/>
+    <rect x="8.5" y="5" width="9" height="48" fill="#160b07" fill-opacity=".85"/><rect x="8.5" y="5" width="9" height="48" fill="url(#sleeve)"/>
+    <rect x="10.3" y="6" width="5.4" height="46" fill="url(#lamp)"/><rect x="10.3" y="6" width="5.4" height="46" fill="url(#ends)"/>
+    <path d="M13 6v4M13 52v-4" stroke="#c9b4a4" stroke-width="1.7"/><path d="M12.6 6v4M12.6 52v-4" stroke="#fff" stroke-opacity=".7" stroke-width=".5"/>
+    <rect x="10.4" y="12" width="5.2" height="34" rx="2.6" fill="#ff8a24" fill-opacity=".85" filter="url(#haze)" style="mix-blend-mode:screen"/>
+    <path d="M9.5 7V51" stroke="#fff" stroke-opacity=".5" stroke-width=".6"/>
+    <rect x="10.4" y="0" width="5.2" height="2.4" fill="#0b0909"/><path d="M12.2 0v2" stroke="#6a605c" stroke-width=".7"/>
+    <rect x="7.4" y="1.4" width="11.2" height="5.4" rx="1.3" fill="url(#rubber)"/><rect x="7.4" y="51.2" width="11.2" height="6.8" rx="1.3" fill="url(#rubber)"/>
+    <path d="M8 6.6h10M8 51.4h10" stroke="#ff9a48" stroke-opacity=".9" stroke-width=".7"/>
+    <path d="M7.6 4h10.8M7.6 54.8h10.8" stroke="#000" stroke-opacity=".6" stroke-width=".7"/>`)),
+  // the same cold cathode, not lit: the lamp's white powder coat gone grey in its clear sleeve, bare electrodes at the ends
+  cathode_off: () => box(26, 58, 0, '', look !== 'hull' ? '' : svg(26, 58, `<defs>
+      <linearGradient id="lamp"><stop offset="0" stop-color="#4b4644"/><stop offset=".3" stop-color="#8c8079"/><stop offset=".5" stop-color="#73685f"/><stop offset="1" stop-color="#3b3634"/></linearGradient>
+      <linearGradient id="ends" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e0c0b"/><stop offset=".06" stop-color="#1c1817" stop-opacity=".95"/><stop offset=".12" stop-color="#3a3431" stop-opacity=".6"/><stop offset=".18" stop-color="#5a524e" stop-opacity="0"/><stop offset=".82" stop-color="#5a524e" stop-opacity="0"/><stop offset=".88" stop-color="#3a3431" stop-opacity=".6"/><stop offset=".94" stop-color="#1c1817" stop-opacity=".95"/><stop offset="1" stop-color="#0e0c0b"/></linearGradient>
+      <linearGradient id="sleeve"><stop offset="0" stop-color="#b9c0c4" stop-opacity=".6"/><stop offset=".14" stop-color="#2c2827" stop-opacity=".55"/><stop offset=".5" stop-color="#3a3533" stop-opacity=".6"/><stop offset=".86" stop-color="#2c2827" stop-opacity=".55"/><stop offset="1" stop-color="#9aa2a6" stop-opacity=".45"/></linearGradient>
+      <linearGradient id="rubber"><stop offset="0" stop-color="#060505"/><stop offset=".24" stop-color="#5c5856"/><stop offset=".42" stop-color="#262322"/><stop offset=".8" stop-color="#0c0a0a"/><stop offset="1" stop-color="#1c1918"/></linearGradient>
+    </defs>
+    <rect x="8.5" y="5" width="9" height="48" fill="#110e0d" fill-opacity=".85"/><rect x="8.5" y="5" width="9" height="48" fill="url(#sleeve)"/>
+    <rect x="10.3" y="6" width="5.4" height="46" fill="url(#lamp)"/><rect x="10.3" y="6" width="5.4" height="46" fill="url(#ends)"/>
+    <path d="M13 6v4M13 52v-4" stroke="#857d78" stroke-width="1.7"/><path d="M12.6 6v4M12.6 52v-4" stroke="#fff" stroke-opacity=".5" stroke-width=".5"/>
+    <path d="M9.5 7V51" stroke="#e6ecf0" stroke-opacity=".45" stroke-width=".6"/>
+    <rect x="10.4" y="0" width="5.2" height="2.4" fill="#0b0909"/><path d="M12.2 0v2" stroke="#55504d" stroke-width=".7"/>
+    <rect x="7.4" y="1.4" width="11.2" height="5.4" rx="1.3" fill="url(#rubber)"/><rect x="7.4" y="51.2" width="11.2" height="6.8" rx="1.3" fill="url(#rubber)"/>
+    <path d="M8 6.6h10M8 51.4h10" stroke="#6d6764" stroke-opacity=".6" stroke-width=".7"/>
+    <path d="M7.6 4h10.8M7.6 54.8h10.8" stroke="#000" stroke-opacity=".6" stroke-width=".7"/>`)),
+  // the hull plate's: a caged bulkhead alarm lamp on its rod over the followed card's bar. The light it throws, the iron
+  // housing with its lugs, the ribbed red lens burning white round the bulb, the cage, then the glass's reflection
+  bulkhead: () => box(26, 58, 0, '', look !== 'hull' ? '' : svg(26, 58, `<defs>
+      <radialGradient id="glass" gradientUnits="userSpaceOnUse" cx="13" cy="26" r="22" gradientTransform="translate(13 26) scale(.62 1) translate(-13 -26)">
+      <stop offset="0" stop-color="#fffbe8"/><stop offset=".16" stop-color="#ffd25a"/><stop offset=".34" stop-color="#ff6a12"/><stop offset=".62" stop-color="#e3180a"/><stop offset="1" stop-color="#5c0402"/></radialGradient>
+      <linearGradient id="iron"><stop offset="0" stop-color="#1b0b09"/><stop offset=".35" stop-color="#8d3a2c"/><stop offset="1" stop-color="#2a0c08"/></linearGradient>
+      <clipPath id="lens"><rect x="5" y="12" width="16" height="33" rx="8"/></clipPath>
+      <filter id="air" filterUnits="userSpaceOnUse" x="0" y="0" width="26" height="58"><feGaussianBlur stdDeviation="2.8 4"/></filter>
+    </defs>
+    <rect x="12" y="0" width="2" height="58" fill="#120908"/>
+    <ellipse cx="13" cy="28.5" rx="10" ry="19" fill="#ff2a08" opacity=".9" filter="url(#air)"/>
+    <rect x="1.8" y="24" width="3.4" height="9" rx="1" fill="url(#iron)"/><rect x="20.8" y="24" width="3.4" height="9" rx="1" fill="url(#iron)"/>
+    <rect x="3.6" y="10.6" width="18.8" height="35.8" rx="9.4" fill="url(#iron)"/>
+    <rect x="5" y="12" width="16" height="33" rx="8" fill="url(#glass)"/>
+    <g clip-path="url(#lens)">
+      <path d="M6.5 12v33M8.5 12v33M10.5 12v33M12.5 12v33M14.5 12v33M16.5 12v33M18.5 12v33" stroke="#4a0200" stroke-opacity=".3" stroke-width=".6"/>
+      <path d="M7.3 12v33M9.3 12v33M11.3 12v33M13.3 12v33M15.3 12v33M17.3 12v33M19.3 12v33" stroke="#ffd0a0" stroke-opacity=".28" stroke-width=".5"/>
+      <ellipse cx="13" cy="26" rx="2.6" ry="4" fill="#fffdf2" style="filter:blur(1px)"/>
+      <path d="M9.7 10v37M16.3 10v37M3 19.5h20M3 28.5h20M3 37.5h20" stroke="#2a0503" stroke-width="1.1" fill="none"/>
+      <path d="M10.4 12v33M17 12v33M4 20.2h18M4 29.2h18M4 38.2h18" stroke="#ff8a60" stroke-opacity=".45" stroke-width=".4" fill="none"/>
+    </g>
+    <rect x="5" y="12" width="16" height="33" rx="8" fill="none" stroke="#2a0705" stroke-width="1.2"/>
+    <path d="M6.8 36V20C7.2 16.5 9 14.3 11 13.5" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8" stroke-linecap="round"/>
+    <circle cx="3.5" cy="28.5" r=".8" fill="#c98a78"/><circle cx="22.5" cy="28.5" r=".8" fill="#c98a78"/>
+    <rect x="10.5" y="7.5" width="5" height="3.6" rx="1" fill="url(#iron)"/>`)),
+  // the same bulkhead lamp, not lit: dull iron and a dark red lens
+  bulkhead_off: () => box(26, 58, 0, '', look !== 'hull' ? '' : svg(26, 58, `<defs>
+      <radialGradient id="glass" gradientUnits="userSpaceOnUse" cx="13" cy="26" r="22" gradientTransform="translate(13 26) scale(.62 1) translate(-13 -26)">
+      <stop offset="0" stop-color="#7a3a30"/><stop offset=".16" stop-color="#6a2820"/><stop offset=".34" stop-color="#561a14"/><stop offset=".62" stop-color="#3e100c"/><stop offset="1" stop-color="#1c0605"/></radialGradient>
+      <linearGradient id="iron"><stop offset="0" stop-color="#141110"/><stop offset=".35" stop-color="#5a504c"/><stop offset="1" stop-color="#1c1817"/></linearGradient>
+      <clipPath id="lens"><rect x="5" y="12" width="16" height="33" rx="8"/></clipPath>
+    </defs>
+    <rect x="12" y="0" width="2" height="58" fill="#120908"/>
+    <rect x="1.8" y="24" width="3.4" height="9" rx="1" fill="url(#iron)"/><rect x="20.8" y="24" width="3.4" height="9" rx="1" fill="url(#iron)"/>
+    <rect x="3.6" y="10.6" width="18.8" height="35.8" rx="9.4" fill="url(#iron)"/>
+    <rect x="5" y="12" width="16" height="33" rx="8" fill="url(#glass)"/>
+    <g clip-path="url(#lens)">
+      <path d="M6.5 12v33M8.5 12v33M10.5 12v33M12.5 12v33M14.5 12v33M16.5 12v33M18.5 12v33" stroke="#140302" stroke-opacity=".3" stroke-width=".6"/>
+      <path d="M7.3 12v33M9.3 12v33M11.3 12v33M13.3 12v33M15.3 12v33M17.3 12v33M19.3 12v33" stroke="#c08078" stroke-opacity=".28" stroke-width=".5"/>
+      <path d="M9.7 10v37M16.3 10v37M3 19.5h20M3 28.5h20M3 37.5h20" stroke="#120d0c" stroke-width="1.1" fill="none"/>
+      <path d="M10.4 12v33M17 12v33M4 20.2h18M4 29.2h18M4 38.2h18" stroke="#8a807c" stroke-opacity=".45" stroke-width=".4" fill="none"/>
+    </g>
+    <rect x="5" y="12" width="16" height="33" rx="8" fill="none" stroke="#120d0c" stroke-width="1.2"/>
+    <path d="M6.8 36V20C7.2 16.5 9 14.3 11 13.5" fill="none" stroke="#e6ecf0" stroke-opacity=".45" stroke-width=".8" stroke-linecap="round"/>
+    <circle cx="3.5" cy="28.5" r=".8" fill="#857c78"/><circle cx="22.5" cy="28.5" r=".8" fill="#857c78"/>
+    <rect x="10.5" y="7.5" width="5" height="3.6" rx="1" fill="url(#iron)"/>`)),
+  // the hull plate's: a red alarm beacon standing in a wire cage over the followed card's bar, seen a little from above. The
+  // light it throws, the flange and its black collar, the back of the cage, the ribbed glass burning white round the bulb,
+  // then the front of the cage: dark against the glass, lit red where it stands clear of it, gathered in a ring on top
+  beacon: () => box(26, 58, 0, '', look !== 'hull' ? '' : svg(26, 58, `<defs>
+      <linearGradient id="red"><stop offset="0" stop-color="#8c0a04"/><stop offset=".16" stop-color="#e81e08"/><stop offset=".5" stop-color="#ff5a1c"/><stop offset=".84" stop-color="#e81e08"/><stop offset="1" stop-color="#7a0803"/></linearGradient>
+      <radialGradient id="bulb" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(13 26) scale(8 15)"><stop offset="0" stop-color="#fffdf2"/><stop offset=".36" stop-color="#fff4c4"/><stop offset=".56" stop-color="#ffb648" stop-opacity=".9"/><stop offset="1" stop-color="#ff4a10" stop-opacity="0"/></radialGradient>
+      <linearGradient id="lit" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="50"><stop offset="0" stop-color="#e06a50"/><stop offset=".5" stop-color="#ffa88c"/><stop offset="1" stop-color="#c0482f"/></linearGradient>
+      <linearGradient id="iron"><stop offset="0" stop-color="#2a0e0a"/><stop offset=".3" stop-color="#a04a38"/><stop offset=".55" stop-color="#5a2219"/><stop offset="1" stop-color="#1c0906"/></linearGradient>
+      <clipPath id="jar"><path d="M6.8 44V15C6.8 9.4 9 7 13 7s6.2 2.4 6.2 8V44q-6.2 2.6-12.4 0z"/></clipPath>
+      <filter id="air" filterUnits="userSpaceOnUse" x="0" y="0" width="26" height="58"><feGaussianBlur stdDeviation="2.5 3.6"/></filter>
+    </defs>
+    <rect x="10.6" y="0" width="4.8" height="58" fill="#1a0d0a"/>
+    <rect x="4.4" y="8" width="17.2" height="38" rx="8" fill="#ff2a08" filter="url(#air)"/>
+    <path d="M3 50.4v3.4c0 2.3 4.4 4 10 4s10-1.7 10-4v-3.400z" fill="url(#iron)"/>
+    <ellipse cx="13" cy="50.4" rx="10" ry="3.3" fill="#a03826"/><ellipse cx="13" cy="50.1" rx="8.8" ry="2.6" fill="#3a0e09"/>
+    <path d="M6.6 43v6.600c0 1.2 2.8 2 6.4 2s6.4-.8 6.4-2V43z" fill="#120606"/>
+    <path d="M4.4 15a8.6 2.4 0 0 1 17.2 0M4.4 35a8.6 2.4 0 0 1 17.2 0" fill="none" stroke="#c03a24" stroke-width=".9"/>
+    <g clip-path="url(#jar)">
+      <rect x="6" y="6" width="14" height="41" fill="url(#red)"/>
+      ${[...Array(18)].map((_, i) => `<path d="M6 ${8.6 + i * 2.1}q7 2.4 14 0" fill="none" stroke="#7a0600" stroke-opacity=".45" stroke-width=".7"/>`).join('')}
+      <rect x="6" y="6" width="14" height="41" fill="url(#bulb)"/>
+      <path d="M8 41V16C8 12.5 9 10.2 10.8 9" fill="none" stroke="#ffe0d0" stroke-opacity=".7" stroke-width=".6"/>
+    </g>
+    <g fill="none" stroke-linecap="round">
+      <path d="M9.9 3.700C5.6 5 4.4 9 4.4 14V50M16.1 3.700C20.4 5 21.6 9 21.6 14V50" stroke="#3a0b06" stroke-width="1.7"/>
+      <path d="M9.7 3.500C5.3 4.9 4.2 9 4.2 14V50M16.3 3.500C20.7 4.9 21.8 9 21.8 14V50" stroke="url(#lit)" stroke-width="1"/>
+      <path d="M11.3 5C9.9 8 9.7 11 9.7 15V52M14.7 5C16.1 8 16.3 11 16.3 15V52M4.4 15a8.6 2.4 0 0 0 17.2 0M4.4 35a8.6 2.4 0 0 0 17.2 0" stroke="#250604" stroke-width="1.2"/>
+      <path d="M5.4 16.900q7.6 2.5 15.2 0M5.4 36.900q7.6 2.5 15.2 0" stroke="#ff8a60" stroke-opacity=".7" stroke-width=".4"/>
+    </g>
+    <ellipse cx="13" cy="3.3" rx="4" ry="2.1" fill="#ff6a34"/><ellipse cx="13" cy="3.3" rx="3.7" ry="1.9" fill="none" stroke="#3a0b06" stroke-width="1.6"/>
+    <path d="M9 2.500C9.8 1.1 11.3.8 13 .8s3.2.3 4 1.7" fill="none" stroke="#ffa48c" stroke-width=".7" stroke-linecap="round"/>
+    <circle cx="5.5" cy="51.3" r=".8" fill="#ffa48c"/><circle cx="20.5" cy="51.3" r=".8" fill="#c8604c"/>`)),
+  // the same beacon, not lit: a bare wire cage round dark red glass, the dead bulb just showing through it
+  beacon_off: () => box(26, 58, 0, '', look !== 'hull' ? '' : svg(26, 58, `<defs>
+      <linearGradient id="red"><stop offset="0" stop-color="#1e0605"/><stop offset=".16" stop-color="#46120e"/><stop offset=".5" stop-color="#5e1d17"/><stop offset=".84" stop-color="#46120e"/><stop offset="1" stop-color="#180504"/></linearGradient>
+      <radialGradient id="bulb" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(13 26) scale(8 15)"><stop offset="0" stop-color="#6e3a32"/><stop offset=".36" stop-color="#64302a"/><stop offset=".56" stop-color="#642820" stop-opacity=".5"/><stop offset="1" stop-color="#4a1510" stop-opacity="0"/></radialGradient>
+      <linearGradient id="lit" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="50"><stop offset="0" stop-color="#8e8682"/><stop offset=".5" stop-color="#a39b96"/><stop offset="1" stop-color="#6c6561"/></linearGradient>
+      <linearGradient id="iron"><stop offset="0" stop-color="#161312"/><stop offset=".3" stop-color="#6a615d"/><stop offset=".55" stop-color="#3a3431"/><stop offset="1" stop-color="#141110"/></linearGradient>
+      <clipPath id="jar"><path d="M6.8 44V15C6.8 9.4 9 7 13 7s6.2 2.4 6.2 8V44q-6.2 2.6-12.4 0z"/></clipPath>
+    </defs>
+    <rect x="10.6" y="0" width="4.8" height="58" fill="#120f0e"/>
+    <path d="M3 50.4v3.4c0 2.3 4.4 4 10 4s10-1.7 10-4v-3.400z" fill="url(#iron)"/>
+    <ellipse cx="13" cy="50.4" rx="10" ry="3.3" fill="#544c49"/><ellipse cx="13" cy="50.1" rx="8.8" ry="2.6" fill="#1a1615"/>
+    <path d="M6.6 43v6.600c0 1.2 2.8 2 6.4 2s6.4-.8 6.4-2V43z" fill="#0d0b0b"/>
+    <path d="M4.4 15a8.6 2.4 0 0 1 17.2 0M4.4 35a8.6 2.4 0 0 1 17.2 0" fill="none" stroke="#5a5350" stroke-width=".9"/>
+    <g clip-path="url(#jar)">
+      <rect x="6" y="6" width="14" height="41" fill="url(#red)"/>
+      ${[...Array(18)].map((_, i) => `<path d="M6 ${8.6 + i * 2.1}q7 2.4 14 0" fill="none" stroke="#120302" stroke-opacity=".45" stroke-width=".7"/>`).join('')}
+      <rect x="6" y="6" width="14" height="41" fill="url(#bulb)"/>
+      <path d="M8 41V16C8 12.5 9 10.2 10.8 9" fill="none" stroke="#e6ecf0" stroke-opacity=".7" stroke-width=".6"/>
+    </g>
+    <g fill="none" stroke-linecap="round">
+      <path d="M9.9 3.700C5.6 5 4.4 9 4.4 14V50M16.1 3.700C20.4 5 21.6 9 21.6 14V50" stroke="#161211" stroke-width="1.7"/>
+      <path d="M9.7 3.500C5.3 4.9 4.2 9 4.2 14V50M16.3 3.500C20.7 4.9 21.8 9 21.8 14V50" stroke="url(#lit)" stroke-width="1"/>
+      <path d="M11.3 5C9.9 8 9.7 11 9.7 15V52M14.7 5C16.1 8 16.3 11 16.3 15V52M4.4 15a8.6 2.4 0 0 0 17.2 0M4.4 35a8.6 2.4 0 0 0 17.2 0" stroke="#1b1716" stroke-width="1.2"/>
+      <path d="M5.4 16.900q7.6 2.5 15.2 0M5.4 36.900q7.6 2.5 15.2 0" stroke="#8a827e" stroke-opacity=".7" stroke-width=".4"/>
+    </g>
+    <ellipse cx="13" cy="3.3" rx="4" ry="2.1" fill="#2c0d0a"/><ellipse cx="13" cy="3.3" rx="3.7" ry="1.9" fill="none" stroke="#161211" stroke-width="1.6"/>
+    <path d="M9 2.500C9.8 1.1 11.3.8 13 .8s3.2.3 4 1.7" fill="none" stroke="#989089" stroke-width=".7" stroke-linecap="round"/>
+    <circle cx="5.5" cy="51.3" r=".8" fill="#989089"/><circle cx="20.5" cy="51.3" r=".8" fill="#6c6561"/>`)),
+  // the other jobs': only the scope has a lamp for each
+  led_off: () => box(26, 26, 0, '', look === 'scope'
+    ? at(8, 8, 10, 10, 'border-radius:50%;background:#10100d;border:1.5px solid #8a6e44') : ''),
+  // opens out from the target and fades
+  ping: () => box(48, 48, 0, '', at(5, 5, 38, 38, `border-radius:50%;border:2px solid ${C.goal};box-shadow:0 0 6px ${C.goal},inset 0 0 6px ${C.goal}`)),
+  // turns round the scope
+  sweep: () => box(286, 286, 0, `border-radius:50%;background:conic-gradient(from 0deg,transparent 0 280deg,${C.lit}0a 310deg,${C.lit}38 359deg,${C.lit}88 360deg)`),
+  goal: () => box(36, 36, 0, 'filter:drop-shadow(0 0 4px ' + C.goal + ')', svg(36, 36, `<circle cx="18" cy="18" r="15" fill="${C.goal}" fill-opacity=".16" stroke="${C.goal}" stroke-width="2.5"/>
+    <path d="M18 9l9 9-9 9-9-9z" fill="${C.goal}" stroke="#000" stroke-opacity=".6"/>`)),
+  me: () => box(26, 26, 0, '', svg(26, 26, `<path d="M13 1L22 23 13 18 4 23z" fill="${C.me}" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>`)),
+  crew: () => box(13, 13, 0, `border-radius:50%;background:${C.crew};border:1.5px solid #000`),
+  // behind the chart's distance, the scope's buttons later
+  // ---- crew monitor: a crewmate's heartbeat on a small screen ----
+  // a crewmate's plate with its screen dark: 154 x 74, the window in it 142 x 42 at 6,6, the words' row under it
+  vital: () => box(154, 74, 8, {
+    hull: 'background:rgba(28,23,22,.95);border:2px solid #46332e;box-shadow:0 4px 8px #000b',
+    chart: 'background:#cfc4a3;border:1px solid #6d6248;box-shadow:0 4px 8px #000b',
+    scope: 'background:linear-gradient(160deg,#7d6540,#5a4729 40%,#3a2d1a);border:1px solid #1d160c;border-radius:14px;box-shadow:0 4px 8px #000b'}[look],
+    // the border is inside the box: what is placed in it starts inside the border
+    ({hull: at(2, 2, 146, 46, 'background:#0b0808;border:2px solid #46332e'),
+      chart: at(4, 4, 144, 44, 'background:#a59a78;border:1px solid #221c14'),
+      scope: at(3, 3, 146, 46, 'border-radius:12px;background:#050806;border:2px solid #1d160c')
+        + at(5, 50, 142, 19, 'border-radius:9px;background:#10100d')}[look])),
+  // the light behind it: laid over the dark window, and the only part that flickers with the trace
+  vital_lit: () => box(142, 42, 0, {
+    hull: 'background:radial-gradient(ellipse at 60% 50%,#2c211c,#171110 80%)',
+    chart: 'background:radial-gradient(ellipse at 60% 50%,#f1e8cd,#ddd2b2 85%)',
+    scope: 'border-radius:10px;background:radial-gradient(ellipse at 60% 50%,#1b3f31,#0c1c16 85%)'}[look] + ';overflow:hidden',
+    look === 'chart' ? '' : grid(142, 42, {hull: '#b0a19622', scope: '#8fe0b026'}[look], 14)),
+  // 334 long: the window's 142 and the 192 after which every trace repeats
+  beat_ok: () => beat('ok'),
+  beat_hurt: () => beat('hurt'),
+  beat_crit: () => beat('crit'),
+  beat_flat: () => beat('flat'),
+  // where the trace is being drawn: the tube's hot spot, the chart's pen
+  beam: () => box(14, 14, 0, '', look === 'chart'
+    ? svg(14, 14, '<path d="M7 7L14 3.500V10.500z" fill="#3f3626"/><circle cx="7" cy="7" r="2" fill="#221c14"/>')
+    : at(0, 0, 14, 14, 'border-radius:50%;background:radial-gradient(#fff 16%,#ffffff66 30%,#fff0 70%)')),
+  // over the trace: it dies away to the left, and the glass has its shade and its shine
+  vital_glass: () => box(142, 42, 0, {
+    hull: 'background:linear-gradient(90deg,#171110e6,#17111000 55%);box-shadow:inset 0 0 7px #000c',
+    chart: 'background:linear-gradient(90deg,#8f856888,#8f856800 14%);box-shadow:inset 0 2px 4px #6d624877',
+    scope: 'border-radius:10px;background:linear-gradient(90deg,#0c1c16e6,#0c1c1600 55%);box-shadow:inset 0 0 9px #000d'}[look] + ';overflow:hidden',
+    look === 'chart' ? '' : at(0, 0, 142, 42, 'background:repeating-linear-gradient(0deg,#0000 0 2px,#0000002e 2px 3px)')
+      + at(4, 2, 134, 9, 'border-radius:6px;background:linear-gradient(#ffffff1c,#fff0)')),
+  btn: () => box(60, 34, 0, {hull: 'background:#141010;border:2px solid #46332e', chart: 'border:2px solid #221c14',
+    scope: 'border:2px solid #6b5533;border-radius:17px;background:#10100d'}[look]),
+  btn_on: () => box(60, 34, 0, {hull: 'background:#ff8a24', chart: 'background:#221c14',
+    scope: 'background:#8fe0b0;border-radius:17px'}[look]),
+};
+function lamp(shine) {
+  return at(0, 0, 26, 26, `border-radius:50%;background:radial-gradient(${C.lit}66 20%,${C.lit}00 70%)`)
+    + at(8, 8, 10, 10, `border-radius:50%;background:radial-gradient(circle at 40% 35%,${shine},${C.lit} 55%);box-shadow:0 0 7px 2px ${C.lit}`);
+}
+function card(on) {
+  const css = {
+    hull: on ? 'background:#2a1c14;border-left:4px solid #ff8a24' : 'background:#141010;border-left:4px solid #46332e',
+    chart: 'border-bottom:1px solid #221c1466' + (on ? ';background:#e3d9bc88' : ''),
+    scope: on ? 'background:#17382c99;border-radius:6px' : ''}[look];
+  box(60, 60, 0, css);
+}
+// One beat of each trace: how far along, how far up from the line at 26. The mod has the same numbers (its hot spot rides
+// on them): change both. Each repeats at its last point, and 192 is a whole number of all of them.
+const BEATS = {
+  ok: [[0, 0], [6, 0], [9, 3], [12, 0], [15, 0], [16.5, -3], [19, 17], [21.5, -7], [23, 0], [28, 0], [33, 5], [36, 4.5], [40, 0], [64, 0]],
+  hurt: [[0, 0], [5, 0], [8, 2], [10, 0], [12, 0], [13, -2], [15.5, 11], [18, -5], [19.5, 0], [23, 0], [27, 3], [31, 0], [48, 0]],
+  crit: [[0, 0], [3, 0], [5, 7], [7.5, -5], [9, 1], [14, -1], [22, 0], [25, 0], [27, 9], [30, -7], [32, 0], [36, 2], [40, -1], [48, 0]],
+  flat: [[0, 0], [64, 0]]};
+const TRACES = {
+  hull: {ok: '#9be8ae', hurt: '#ffd24a', crit: '#ff5a45', flat: '#ff5a45'},
+  chart: {ok: '#2f6b3b', hurt: '#7a4600', crit: '#a3271c', flat: '#a3271c'},
+  scope: {ok: '#8fe0b0', hurt: '#ffd66b', crit: '#ff7a62', flat: '#ff7a62'}}[look];
+function beat(state) {
+  const wave = BEATS[state], long = wave[wave.length - 1][0], c = TRACES[state];
+  let line = '';
+  for (let from = -long; from < 334 + long; from += long) line += wave.map(([x, up]) => `${from + x},${26 - up}`).join(' ') + ' ';
+  const path = (width, more) => `<polyline points="${line}" fill="none" stroke="${c}" stroke-width="${width}" stroke-linejoin="round" ${more}/>`;
+  // the chart's squares are on its paper, so they run with the trace
+  const ruled = look !== 'chart' ? '' : [...Array(42)].map((_, i) => at(i * 8, 0, 1, 42, `background:#a3271c${i % 4 ? '1c' : '3a'}`)).join('')
+    + [2, 10, 18, 26, 34].map(y => at(0, y, 334, 1, 'background:#a3271c1c')).join('');
+  box(334, 42, 0, 'overflow:hidden', ruled + svg(334, 42, look === 'chart' ? path(1.7, '')
+    : path(6, 'stroke-opacity=".16"') + path(3.4, 'stroke-opacity=".3"') + path(1.7, '')));
+}
+draw[piece]();
+</script>
