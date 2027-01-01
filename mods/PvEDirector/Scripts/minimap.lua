@@ -397,14 +397,19 @@ local function gateIn(gs)
 end
 
 -- Gates appear when the timer runs out, so the scan only runs then, and rarely: every think it was a hitch a second.
-local function gates()
+-- The game state says when they are spawned (EvacSpawned), so a host doesn't look before that, and both gates spawn together:
+-- once any is found the list is kept (a 56-67 ms scan every 2 minutes after that was a regular hitch, profile 2026-12-09).
+local function gates(gs)
     local now = os.clock()
     if (S.gateIn and S.gateIn > 0) or now < (S.gatesAt or 0) then return S.gates or {} end
+    if S.gatesFound then return S.gates or {} end
+    if not S.joiner and valid(gs) and gs.EvacSpawned == false then return S.gates or {} end
     local r = {}
     for _, g in ipairs(FindAllOf("EscapeZoneSpaceGate_C") or {}) do
         if valid(g) then r[#r + 1] = copy(g:K2_GetActorLocation()) end
     end
     -- a FindAllOf is a ~75 ms hitch: after 3 empty looks (no gate on this map, or a joiner's timer) look every 2 minutes
+    S.gatesFound = #r > 0
     S.gateMisses = #r > 0 and 0 or (S.gateMisses or 0) + 1
     S.gatesAt = now + ((#r > 0 or S.gateMisses >= 3) and CFG.GATE_RESCAN * 6 or CFG.GATE_RESCAN)
     return r
@@ -1323,7 +1328,7 @@ local function think(pc, me)
     refreshProgress(pc)
     local gs = pc:GetWorld().GameState
     S.gateIn = math.ceil(gateIn(gs)) -- whole seconds: the countdown text formats it with %d
-    S.gates = gates()
+    S.gates = gates(gs)
     S.tasks = activeTasks(me)
     -- Keep following a task while it's open; else the first one that can be followed.
     local kept

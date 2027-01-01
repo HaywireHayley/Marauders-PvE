@@ -14,6 +14,8 @@ function M.setRaid(r) raid = r end
 
 local launching -- a raid about to load: { pc, at, cmd } (launchMatch)
 local mm -- { at = os.clock() time to launch, map = map name } while an offline search runs
+-- How long to keep trying to fit your own hull (#721): both, because the load can freeze for 5 s in there, a handful of frames
+local OWN_HULL_TRY, OWN_HULL_FRAMES = 5, 240
 local launchShip -- the active ship's table row, from launchMatch to the moment it's aboard
 
 -- Matchmaking ---------------------------------------------------------------------------------------
@@ -248,27 +250,40 @@ local function veilUntilAboard(pc, world)
     if not raid.readyAt and valid(pc.Pawn) and (joiner or #gm.ShipsInMap > 0) and streamingDone(world) then
         raid.readyAt = now
         if not joiner then setLoadSpeed(pc, 1) end
-        if launchShip then -- still under the loading screen: see Rivals.ownHull
-            for _, i in ipairs(require("census").all("RaidSpaceshipInside")) do
-                if valid(i) and not i.IsAnAIShip then
-                    local fitted, err = pcall(Rivals.ownHull, pc, i, launchShip)
-                    if not fitted then log("your ship: " .. tostring(err)) end
-                end
-            end
-            launchShip = nil
-        end
         pcall(Loading.stage, "ready", 1)
+    end
+    -- Still under the loading screen (Rivals.ownHull), tried again while your ship isn't paired with its interior yet.
+    if launchShip and raid.readyAt then
+        raid.hullTries = (raid.hullTries or 0) + 1
+        local last, done = now - raid.readyAt >= OWN_HULL_TRY and raid.hullTries >= OWN_HULL_FRAMES, false
+        for _, i in ipairs(require("census").all("RaidSpaceshipInside")) do
+            if valid(i) and not i.IsAnAIShip then
+                local ok, fitted = pcall(Rivals.ownHull, pc, i, launchShip, last)
+                if not ok then log("your ship: " .. tostring(fitted)) end
+                done = done or not ok or fitted
+            end
+        end
+        if done and raid.hullTries > 1 then log(("your ship: fitted on try %d, %.1f s after the level was in"):format(raid.hullTries, now - raid.readyAt)) end
+        if done or last then launchShip = nil end
     end
     -- Also wait for the rival crews' first update (space.lua): it loads every look not loaded in the lobby yet and
     -- surveys the stations, a 0.3-6 s freeze that came just after the world was shown (players' logs, build 40, #336).
     -- A joiner runs no rivals of its own.
     local crewsUp = joiner or raid.rivalsUp
-    if (raid.readyAt and crewsUp and now - raid.readyAt >= CFG.REVEAL_DELAY) or now - raid.veiledAt >= CFG.VEIL_MAX then
+    if (raid.readyAt and crewsUp and not launchShip and now - raid.readyAt >= CFG.REVEAL_DELAY) or now - raid.veiledAt >= CFG.VEIL_MAX then
         raid.revealed = true
         if not joiner then setLoadSpeed(pc, 1) end
         pcall(Loading.finish)
         if valid(cam) then cam:StartCameraFade(1, 0, 1.0, BLACK, false, false) end
         log(("aboard after %.0fs%s"):format(now - raid.veiledAt, raid.readyAt and "" or " (gave up waiting)"))
+        -- Where the wait went (seconds into the veil), to compare runs: the level streamed and the pawn in (ready), the
+        -- rival crews' first update done (crews), and how many object scans this session made against how many the native
+        -- census skipped.
+        local cs = require("census").stats or {} -- (a build without the native census has no counts)
+        log(("load: ready at %s s, crews up at %s s, fast load %s; object scans this session %s, skipped by the native census %s"):format(
+            raid.readyAt and ("%.1f"):format(raid.readyAt - raid.veiledAt) or "-",
+            raid.rivalsUpAt and ("%.1f"):format(raid.rivalsUpAt - raid.veiledAt) or "-",
+            (tonumber(require("features").FAST_LOAD) or 0) >= 1 and "on" or "off", tostring(cs.scans or "n/a"), tostring(cs.skipped or "n/a")))
     elseif valid(cam) then
         cam:SetManualCameraFade(1.0, BLACK, false)
     end
@@ -283,6 +298,7 @@ function M.fire()
     if launching and os.clock() >= launching.at then
         local l = launching
         launching = nil
+        pcall(require("fastload").apply, l.pc) -- the map read and streaming run on raised time budgets (fastload.lua)
         StaticFindObject("/Script/Engine.Default__KismetSystemLibrary"):ExecuteConsoleCommand(l.pc, l.cmd, l.pc)
         Loading.reset() -- it stays on screen, but it goes with this world: nothing may touch it from here on
         return true

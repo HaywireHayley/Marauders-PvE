@@ -368,32 +368,62 @@ end
 
 -- Turrets: the design's turret actors attached to the hull's Soc_Turret01/02, fired by fireTurrets (nobody mans them).
 -- One ship is fitted per update (several spawns in one tick have crashed the game).
-local function fitTurrets(c)
-    c.turretPlan = c.turretPlan or {}
+-- fitTurrets (rivals) and fitOwn (your hull) share these three.
+local function dropStockTurrets(ship)
     -- the hull blueprint spawns its own default turret on Soc_Turret01 (camera turrets stay): replaced by the plan's
-    local addr = c.ship:GetAddress()
+    local addr = ship:GetAddress()
     -- the hull's own list of what it spawned (a FindAllOf here cost ~45 ms per ship: a hitch while flying)
     local own = {}
-    c.ship.SpawnedTurretArray:ForEach(function(_, e) own[#own + 1] = e:get() end)
+    ship.SpawnedTurretArray:ForEach(function(_, e) own[#own + 1] = e:get() end)
     for _, t in ipairs(own) do
         if valid(t) and not t.bACameraTurret then
             local p = t:GetAttachParentActor()
             if valid(p) and p:GetAddress() == addr then R.destroy(t) end
         end
     end
+end
+
+local function mountTurret(ship, slot, cls, damage)
+    local t = ship:GetWorld():SpawnActor(cls, ship:K2_GetActorLocation(), { Pitch = 0, Yaw = 0, Roll = 0 })
+    if not valid(t) then return end
+    t:K2_AttachToComponent(ship.Mesh, FName("Soc_Turret0" .. slot), 2, 2, 2, false)
+    t:SetActorRelativeScale3D({ X = 1.25, Y = 1.25, Z = 1.25 })
+    t.MyFrigateOwner = ship
+    t:SetOwner(ship)
+    -- impact + explosion damage of this kind (the class used may stand in for it): turretdamage.lua
+    require("turretdamage").fit(t, damage)
+    return t
+end
+
+-- The helm click (ServerFireFrigate) fires SpawnedTurretArray[0]; the destroyed default turret was left in that list and the
+-- new ones never listed, so a ship you took over could not fire its helm (scout list empty, interceptor list one dead entry;
+-- tester 2026-11-18). Stale entries are overwritten by the fitted turrets, the rest appended.
+local function listTurrets(ship, actors)
+    local arr = ship.SpawnedTurretArray
+    local slots, listed = {}, {}
+    for i = 1, #arr do
+        local t = arr[i]
+        if valid(t) then listed[t:GetAddress()] = true else slots[#slots + 1] = i end
+    end
+    for _, a in ipairs(actors) do
+        if valid(a) and not listed[a:GetAddress()] then
+            local slot = table.remove(slots, 1)
+            if slot then arr[slot] = a else arr[#arr + 1] = a end
+            listed[a:GetAddress()] = true
+        end
+    end
+end
+
+local function fitTurrets(c)
+    c.turretPlan = c.turretPlan or {}
+    dropStockTurrets(c.ship)
     for slot, kind in ipairs(c.turretPlan) do
         local tt = CFG.TURRET_TYPES[kind]
         local path = "/Game/Blueprints/Ships_Extras/Turrets/" .. tt.cls
         local cls = loadClass(path)
         if cls then
-            local t = c.ship:GetWorld():SpawnActor(cls, c.ship:K2_GetActorLocation(), { Pitch = 0, Yaw = 0, Roll = 0 })
-            if valid(t) then
-                t:K2_AttachToComponent(c.ship.Mesh, FName("Soc_Turret0" .. slot), 2, 2, 2, false)
-                t:SetActorRelativeScale3D({ X = 1.25, Y = 1.25, Z = 1.25 })
-                t.MyFrigateOwner = c.ship
-                t:SetOwner(c.ship)
-                -- impact + explosion damage of this kind (the class used may stand in for it): turretdamage.lua
-                require("turretdamage").fit(t, tt.damage)
+            local t = mountTurret(c.ship, slot, cls, tt.damage)
+            if t then
                 local socks = {}
                 t.FiringSockets:ForEach(function(_, e) socks[#socks + 1] = e:get():ToString() end)
                 local e = { actor = t, kind = kind, socks = socks, si = 1, speed = tt.speed,
@@ -404,25 +434,37 @@ local function fitTurrets(c)
             end
         end
     end
-    -- The helm click (ServerFireFrigate) fires SpawnedTurretArray[0]; the destroyed default turret was left in that list and the
-    -- new ones never listed, so a ship you took over could not fire its helm (scout list empty, interceptor list one dead entry;
-    -- tester 2026-11-18). Stale entries are overwritten by the fitted turrets, the rest appended.
-    pcall(function()
-        local arr = c.ship.SpawnedTurretArray
-        local slots, listed = {}, {}
-        for i = 1, #arr do
-            local t = arr[i]
-            if valid(t) then listed[t:GetAddress()] = true else slots[#slots + 1] = i end
-        end
-        for _, e in ipairs(c.turrets) do
-            if valid(e.actor) and not listed[e.actor:GetAddress()] then
-                local slot = table.remove(slots, 1)
-                if slot then arr[slot] = e.actor else arr[#arr + 1] = e.actor end
-                listed[e.actor:GetAddress()] = true
-            end
-        end
-    end)
+    local actors = {}
+    for _, e in ipairs(c.turrets) do actors[#actors + 1] = e.actor end
+    pcall(listTurrets, c.ship, actors)
     c.turretPlan = nil
+end
+
+-- Your own hull, when R.ownHull swapped it in: the pawn comes with its blueprint's default turret whatever the design, so
+-- a Star Interceptor flew without its torpedo launcher (#721). The game's own class of each kind (TURRET_TYPES.own), not
+-- the rivals' stand-in, and the barrels stay the game's: you aim them from the helm.
+local ownPlan -- { ship, kinds, name } from R.ownHull until the next armShips
+function M.planOwn(ship, kinds, name) ownPlan = ship and { ship = ship, kinds = kinds, name = name } or nil end
+function M.ownPending() return ownPlan ~= nil end
+
+local function fitOwn()
+    local p = ownPlan
+    ownPlan = nil
+    if not valid(p.ship) then return end
+    -- every class first: a hull keeps its default turret rather than end up with none
+    local classes = {}
+    for i, kind in ipairs(p.kinds) do
+        local tt = CFG.TURRET_TYPES[kind]
+        classes[i] = loadClass("/Game/Blueprints/Ships_Extras/Turrets/" .. (tt.own or tt.cls))
+        if not classes[i] then error("no class for " .. kind) end
+    end
+    dropStockTurrets(p.ship)
+    local actors = {}
+    for i, cls in ipairs(classes) do
+        actors[#actors + 1] = mountTurret(p.ship, i, cls, CFG.TURRET_TYPES[p.kinds[i]].damage)
+    end
+    listTurrets(p.ship, actors)
+    X.log(("[rivals] your %s's turrets: %d of %d fitted (%s)"):format(p.name, #actors, #p.kinds, table.concat(p.kinds, ", ")))
 end
 
 local function dropTurrets(c)
@@ -557,6 +599,11 @@ local function fireTurrets(c, tgt, now)
 end
 
 local function armShips(pc, now)
+    if ownPlan then
+        local ok, err = pcall(fitOwn)
+        if not ok then X.log("[rivals] your ship's turrets: " .. tostring(err)) end
+        return -- (one ship a step, as below)
+    end
     for _, c in ipairs(S.crews) do
         if c.turretPlan and c.ship and valid(c.ship) then
             local ok, err = xpcall(fitTurrets, function(e) return tostring(e) .. " | " .. debug.traceback() end, c)
@@ -714,6 +761,15 @@ local function chooseStation(c)
         end
     end
     local options = #free > 0 and free or any
+    -- A raid condition can send every crew to one station (tests): only that one, free berth or not.
+    local only = R.conditions and R.conditions.station and R.conditions.station()
+    if only then
+        local forced = {}
+        for _, st in ipairs(S.stations) do
+            if st.name and st.name:gsub("%s", ""):lower():find(only, 1, true) and st.frigate ~= false then forced[#forced + 1] = st end
+        end
+        if #forced > 0 then options = forced end
+    end
     if #options == 0 then return nil end
     local total, weights = 0, {}
     for i, st in ipairs(options) do

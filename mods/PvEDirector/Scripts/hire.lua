@@ -20,6 +20,7 @@ local CFG = {
     MAX_CREW = 3,                               -- you + 3: a full live crew
     POOL = 8,                                   -- recruits looking for work
     TURNOVER = 2,                               -- after each raid this many of them have moved on and new ones turned up
+    REFRESH = 250,                              -- to swap the whole pool for new faces (#724): half the cheapest hire
     LEVEL_ODDS = { 35, 30, 20, 10, 5 },         -- how often a new recruit is level 1..5
     -- Halved while we test how useful crew are (was 1000/2500/5000/9000/15000 and 300/600/1000/1600/2500)
     FEE = { 500, 1250, 2500, 4500, 7500 },      -- to hire, by level
@@ -281,6 +282,15 @@ local function hire(pc, key)
     return ("%s signed on for %s"):format(r.name, money(fee))
 end
 
+-- Eight new recruits, for a price: free, you'd click until an Ace turned up.
+local function newFaces(pc)
+    local ok, cash = spend(pc, CFG.REFRESH, "new recruits")
+    if not ok then return ("New recruits cost $%s; you have $%s"):format(money(CFG.REFRESH), cash and money(cash) or "?") end
+    for i = 1, CFG.POOL do D.pool[i] = recruit() end
+    save()
+    return ("New recruits, for $%s"):format(money(CFG.REFRESH))
+end
+
 local function dismiss(key)
     local r, i = find(D.crew, key)
     if not r then return "No such crewmate" end
@@ -537,11 +547,12 @@ local function build(pc)
     box(C_ACCENT, PX, PY, PW, 3)
     place(text("CREW", 24), PX + 20, PY + 14, 200, 34)
     ui.cash = text(" ", 14, C_ACCENT)
-    place(ui.cash, PX + PW - 230, PY + 22, 180, 24)
+    place(ui.cash, PX + 380, PY + 22, 250, 24)
     ui.close = button("X", PX + PW - 44, PY + 14, 28, 28)
     ui.tabHire = button("HIRE", PX + 20, PY + 58, 140, 30)
     ui.tabCrew = button("YOUR CREW", PX + 168, PY + 58, 170, 30)
     ui.enabled = button("", PX + PW - 260, PY + 58, 240, 30)
+    ui.refresh = button("NEW RECRUITS  $" .. money(CFG.REFRESH), PX + 168, PY + 16, 200, 28)
     local y = PY + 104
     for i = 1, CFG.POOL do
         local x = PX + 16
@@ -613,13 +624,15 @@ local function refresh(pc)
     local owed = wagesDue()
     local short = inLobby and cash and owed > cash
     ui.cash:SetText(FText(inLobby and ("$ " .. (cash and money(cash) or "?")
-        .. (short and ("  (wages $" .. money(owed) .. ": not everyone can come)") or "")) or "in a raid"))
+        .. (short and (",  wages $" .. money(owed) .. ": short") or "")) or "in a raid"))
     ui.tabCrew.text:SetText(FText(("YOUR CREW  %d/%d"):format(#D.crew, CFG.MAX_CREW)))
     tint(ui.tabHire, ui.tab == "hire" and C_ACCENT or C_GREY)
     tint(ui.tabCrew, ui.tab == "crew" and C_ACCENT or C_GREY)
     ui.enabled.text:SetText(FText(D.enabled and "CREW COMES ON RAIDS: ON" or "CREW COMES ON RAIDS: OFF"))
     ui.enabled.b:SetIsEnabled(inLobby)
     local hiring = ui.tab == "hire"
+    showB(ui.refresh, hiring)
+    ui.refresh.b:SetIsEnabled(inLobby and (cash or 0) >= CFG.REFRESH)
     for i, row in ipairs(ui.pool) do
         local r = hiring and D.pool[i] or nil
         row.r = r
@@ -737,7 +750,7 @@ local function did(pc, said)
 end
 
 -- Testing without the mouse: bridge/crew_cmd lines like "hire 2" (pool row), "hire Juno", "dismiss Juno",
--- "bring Juno", "gunner Juno", "toggle", "menu", "open hire", "open crew", "pick 3" (preview pool row 3), "list"; in a raid,
+-- "bring Juno", "gunner Juno", "toggle", "refresh" (new recruits), "menu", "open hire", "open crew", "pick 3" (preview pool row 3), "list"; in a raid,
 -- "goto" and "hold" (the G and H keys, crew.lua); "pay" pays the wages as the lobby's launch does (for a raid opened from
 -- the bridge, which skips it).
 local function command(pc, line)
@@ -766,6 +779,7 @@ local function command(pc, line)
     if verb == "bring" then return did(pc, bring(key)) end
     if verb == "gunner" then return did(pc, gunner(key)) end
     if verb == "toggle" then return did(pc, toggle()) end
+    if verb == "refresh" then return did(pc, newFaces(pc)) end
     X.log("crew menu: unknown command " .. line)
 end
 
@@ -814,6 +828,10 @@ function H.tick(pc)
     if pressed(ui.tabHire) then ui.tab = "hire" refresh(pc) return end
     if pressed(ui.tabCrew) then ui.tab, ui.sel = "crew", nil refresh(pc) return end
     if inLobby and pressed(ui.enabled) then return did(pc, toggle()) end
+    if inLobby and ui.tab == "hire" and pressed(ui.refresh) then
+        ui.sel = nil
+        return did(pc, newFaces(pc))
+    end
     for _, row in ipairs(ui.pool) do
         if row.r then
             if inLobby and pressed(row.hire) then
