@@ -14,6 +14,8 @@ function M.setRaid(r) raid = r end
 
 local launching -- a raid about to load: { pc, at, cmd } (launchMatch)
 local mm -- { at = os.clock() time to launch, map = map name } while an offline search runs
+-- How long to keep trying to fit your own hull (#721): both, because the load can freeze for 5 s in there, a handful of frames
+local OWN_HULL_TRY, OWN_HULL_FRAMES = 5, 240
 local launchShip -- the active ship's table row, from launchMatch to the moment it's aboard
 
 -- Matchmaking ---------------------------------------------------------------------------------------
@@ -93,6 +95,11 @@ local JOIN_AFTER = 4 -- seconds at the menu first: the stand-in login and the me
 local JOIN_GIVE_UP = 20 -- seconds a join may take to connect before it's cancelled (the engine's own wait is ~3 min, #532)
 local joinSeenAt -- os.clock() the menu was first seen with a join pending
 local joining -- { at = os.clock(), addr } while a join is connecting
+-- With Features:JOIN_WAIT on (#743), a join the host doesn't answer is tried again: a friend can press JOIN while the host is
+-- still in the lobby, and gets in once their raid is up. Starting a raid of your own ends the wait.
+-- The menu is empty during a try, so the later ones are short: a host who is up answers within a second or two.
+local JOIN_AGAIN, JOIN_TRY, JOIN_WAIT_MAX = 15, 8, 900 -- seconds between tries, a later try's length, and how long in all
+local joinWait -- { addr, since, at = when to try next, tries }
 
 local function firstLine(path)
     local f = io.open(path, "r")
@@ -132,24 +139,43 @@ end
 -- From M.update at the main menu: the pending join, once it's due.
 local function joinPending(pc)
     local w = pc:GetWorld()
-    if not (valid(w) and w:GetFullName():find("/Maps/MainMenu", 1, true)) then joinSeenAt, joining = nil, nil return end
+    if not (valid(w) and w:GetFullName():find("/Maps/MainMenu", 1, true)) then joinSeenAt, joining, joinWait = nil, nil, nil return end
     -- A join to a host that doesn't answer (not hosting, wrong address, a firewall) left the menu empty for ~3 minutes
     -- while the engine waited (#532). Still at the menu JOIN_GIVE_UP s later: cancel the pending connection.
     if joining then
-        if os.clock() - joining.at >= JOIN_GIVE_UP then
+        local giveUp = joinWait and JOIN_TRY or JOIN_GIVE_UP
+        if os.clock() - joining.at >= giveUp then
             log(("co-op: %s didn't answer in %d s; join cancelled (is the host in a raid with Host on?)")
-                :format(joining.addr, JOIN_GIVE_UP))
+                :format(joining.addr, giveUp))
+            local addr, now = joining.addr, os.clock()
             joining = nil
             StaticFindObject("/Script/Engine.Default__KismetSystemLibrary"):ExecuteConsoleCommand(pc, "cancel", pc)
+            if (tonumber(require("features").JOIN_WAIT) or 0) >= 1 then
+                joinWait = joinWait or { addr = addr, since = now, tries = 1 }
+                if now - joinWait.since < JOIN_WAIT_MAX then
+                    joinWait.at = now + JOIN_AGAIN
+                    log(("co-op: waiting for the host's raid, next try in %d s"):format(JOIN_AGAIN))
+                else
+                    joinWait = nil
+                    log("co-op: the host's raid never opened; stopped waiting")
+                end
+            end
         end
         return
     end
     local addr = firstLine(COOP_JOIN)
-    if not addr or addr == "" then joinSeenAt = nil return end
-    joinSeenAt = joinSeenAt or os.clock()
-    if os.clock() - joinSeenAt < JOIN_AFTER then return end
-    joinSeenAt = nil
-    os.remove(COOP_JOIN)
+    if addr and addr ~= "" then
+        joinWait = nil -- a new JOIN replaces the one being waited for
+        joinSeenAt = joinSeenAt or os.clock()
+        if os.clock() - joinSeenAt < JOIN_AFTER then return end
+        joinSeenAt = nil
+        os.remove(COOP_JOIN)
+    elseif joinWait and os.clock() >= joinWait.at then
+        addr, joinWait.tries = joinWait.addr, joinWait.tries + 1
+    else
+        joinSeenAt = nil
+        return
+    end
     if not addr:find(":", 1, true) then addr = addr .. ":7777" end
     local nick = myName() or "Marauder"
     -- PID and the other ids: anything but the host's own (offline1); a fresh one per join. CREW is the host's crew
@@ -248,22 +274,27 @@ local function veilUntilAboard(pc, world)
     if not raid.readyAt and valid(pc.Pawn) and (joiner or #gm.ShipsInMap > 0) and streamingDone(world) then
         raid.readyAt = now
         if not joiner then setLoadSpeed(pc, 1) end
-        if launchShip then -- still under the loading screen: see Rivals.ownHull
-            for _, i in ipairs(require("census").all("RaidSpaceshipInside")) do
-                if valid(i) and not i.IsAnAIShip then
-                    local fitted, err = pcall(Rivals.ownHull, pc, i, launchShip)
-                    if not fitted then log("your ship: " .. tostring(err)) end
-                end
-            end
-            launchShip = nil
-        end
         pcall(Loading.stage, "ready", 1)
+    end
+    -- Still under the loading screen (Rivals.ownHull), tried again while your ship isn't paired with its interior yet.
+    if launchShip and raid.readyAt then
+        raid.hullTries = (raid.hullTries or 0) + 1
+        local last, done = now - raid.readyAt >= OWN_HULL_TRY and raid.hullTries >= OWN_HULL_FRAMES, false
+        for _, i in ipairs(require("census").all("RaidSpaceshipInside")) do
+            if valid(i) and not i.IsAnAIShip then
+                local ok, fitted = pcall(Rivals.ownHull, pc, i, launchShip, last)
+                if not ok then log("your ship: " .. tostring(fitted)) end
+                done = done or not ok or fitted
+            end
+        end
+        if done and raid.hullTries > 1 then log(("your ship: fitted on try %d, %.1f s after the level was in"):format(raid.hullTries, now - raid.readyAt)) end
+        if done or last then launchShip = nil end
     end
     -- Also wait for the rival crews' first update (space.lua): it loads every look not loaded in the lobby yet and
     -- surveys the stations, a 0.3-6 s freeze that came just after the world was shown (players' logs, build 40, #336).
     -- A joiner runs no rivals of its own.
     local crewsUp = joiner or raid.rivalsUp
-    if (raid.readyAt and crewsUp and now - raid.readyAt >= CFG.REVEAL_DELAY) or now - raid.veiledAt >= CFG.VEIL_MAX then
+    if (raid.readyAt and crewsUp and not launchShip and now - raid.readyAt >= CFG.REVEAL_DELAY) or now - raid.veiledAt >= CFG.VEIL_MAX then
         raid.revealed = true
         if not joiner then setLoadSpeed(pc, 1) end
         pcall(Loading.finish)
@@ -305,6 +336,9 @@ function M.update(pc)
     if not mm and not launching then
         local ok, err = pcall(joinPending, pc)
         if not ok then log("co-op join: " .. tostring(err)) end
+    elseif joinWait then
+        joinWait = nil
+        log("co-op: you started a raid of your own; stopped waiting for the host's")
     end
 end
 

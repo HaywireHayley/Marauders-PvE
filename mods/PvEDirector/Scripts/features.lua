@@ -13,6 +13,7 @@ return {
     MAP_CREW = 1,       -- minimap.lua: your crewmates (#326)
     MAP_DOORS = 1,      -- minimap.lua: a lock on doors still locked (key card, blowtorch, hack) (#326; untested)
     NEW_MAP = 0,        -- native/pvemap: 1 = Zer0ardiance's map and minimap instead of minimap.lua's; the launcher puts its DLLs in the game at the next start (#741; new, off until tried by more players)
+    JOIN_WAIT = 0,      -- launch.lua: 1 = a co-op JOIN keeps trying until the host's raid is up, 0 = one try of 20 s (#743; untested with a real host)
     BRIEFINGS = 1,      -- briefings.lua: a handler's briefing under a contract's text in the lobby (#333)
     FRAME_LOG = 1,      -- main.lua: the "frames:" line in the log every 10 s (#336)
     VENDOR_STOCK = 1,   -- vendors.lua: the four traders sell most guns, armour, helmets and bags by faction level (#384)
@@ -30,8 +31,10 @@ return {
     RENDER_SCALE = 0,   -- upscale.lua: 0 = the game's resolution scale, 50-100 = r.ScreenPercentage, overriding it (#628)
     MOTION_BLUR = 1,    -- upscale.lua: 1 = the game's motion blur, 0 = off (#628)
     FAST_LOAD = 1,      -- fastload.lua: behind a raid's black loading screen the engine's level streaming time budgets are raised, and put back when it lifts (untested; compare "aboard after" in the log with it on and off)
+    UNLIMITED_FPS = 0,  -- upscale.lua: 1 = no frame cap and no frame rate smoothing, 0 = the game's cap (its Settings stop at 144) (#735; untested, off until tried in game)
     FP_MASK = 1,        -- fov.lua: 1 = the game's first-person mask around the view, 0 = hidden (for VR through UEVR) (#679)
     MG42_SOUND_FIX = 0, -- main.lua: looped guns (MG42) stop playing their burst cue on every bullet (#509; untested, off until tried in game)
+    SAFE_QUIT = 0,      -- hookwhen.lua: wait for the raid and menu classes on the game thread, not a polling thread that can crash the game as it quits (untested on Windows, off until tried; read from config/ai_tuning.txt as the game starts)
     HINTS = 1,          -- hints.lua: a short line the first time you reach a few moments (lobby, raid, helm, mine, crew), once per save (#389)
     KEEP_PROGRESS_ON_DEATH = 0, -- loadout.lua: a death ends the raid as DISCONNECT so contract/chapter progress is kept (#361; untested, off)
 }
