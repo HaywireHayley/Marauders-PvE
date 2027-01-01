@@ -12,6 +12,7 @@ return {
     MAP_DROPS = 1,      -- minimap.lua: a bag where you dropped something (#326)
     MAP_CREW = 1,       -- minimap.lua: your crewmates (#326)
     MAP_DOORS = 1,      -- minimap.lua: a lock on doors still locked (key card, blowtorch, hack) (#326; untested)
+    JOIN_WAIT = 0,      -- launch.lua: 1 = a co-op JOIN keeps trying until the host's raid is up, 0 = one try of 20 s (#743; untested with a real host)
     BRIEFINGS = 1,      -- briefings.lua: a handler's briefing under a contract's text in the lobby (#333)
     FRAME_LOG = 1,      -- main.lua: the "frames:" line in the log every 10 s (#336)
     VENDOR_STOCK = 1,   -- vendors.lua: the four traders sell most guns, armour, helmets and bags by faction level (#384)
