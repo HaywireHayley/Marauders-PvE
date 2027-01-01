@@ -1,5 +1,6 @@
 # Dry run of rivalcombat.lua playerDocked(): the function is cut out of the file and run with stubs. Touches no game.
-import os, re
+import os
+import re
 from lupa import LuaRuntime
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mods', 'PvEDirector', 'Scripts', 'rivalcombat.lua'), encoding='utf8').read()
 m = re.search(r'local function playerDocked\(\).*?\nend\n', src, re.S)

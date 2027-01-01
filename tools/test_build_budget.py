@@ -1,5 +1,6 @@
 # finishBuilding stops when its time budget is spent and the rest wait for the next update. Stubs only, no game.
-import os, re
+import os
+import re
 from lupa import LuaRuntime
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mods', 'PvEDirector', 'Scripts', 'rivals.lua'), encoding='utf8').read()
 m = re.search(r'local BUILD_BUDGET = 0\.03\nlocal function finishBuilding\(now, mark\).*?\nend\n', src, re.S)

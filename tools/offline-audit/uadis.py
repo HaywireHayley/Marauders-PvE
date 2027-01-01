@@ -1,6 +1,7 @@
 # Kismet bytecode of a cooked .uasset/.uexp pair read from a file (UE 4.26), no game needed: uadis.py <path without extension> [function]
 # Objects are package indices, properties are field paths, names are (index, number): the on disk forms of what kdis.py reads from memory.
-import struct, sys
+import struct
+import sys
 
 class Asset:
     def __init__(s, base):
@@ -17,7 +18,7 @@ class Asset:
         assert u32() == 0x9E2A83C1
         legacy = i32(); assert legacy <= -7
         if legacy != -4: i32()
-        ue4 = i32(); lic = i32()
+        ue4 = i32(); i32()
         for _ in range(i32()): p[0] += 20
         s.total = i32(); fstr(); u32()
         s.nc, s.no = i32(), i32()

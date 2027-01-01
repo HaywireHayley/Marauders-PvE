@@ -1,5 +1,6 @@
 # finishBody takes three calls for a man, four for a woman (one update each) and the civilians' station job makes one civilian a try. Stubs only, no game.
-import os, re
+import os
+import re
 from lupa import LuaRuntime
 here = os.path.dirname(os.path.abspath(__file__))
 def read(n): return open(os.path.join(here, '..', 'mods', 'PvEDirector', 'Scripts', n), encoding='utf8').read()

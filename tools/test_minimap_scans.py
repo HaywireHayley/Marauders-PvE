@@ -1,6 +1,7 @@
 # Dry run of the minimap scan changes with engine stubs: the locked door list (blowtorch.lua through the census, watched by
 # NotifyOnNewObject) and the space gate look (minimap.lua gates()). Touches no game.
-import os, re
+import os
+import re
 from lupa import LuaRuntime
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -55,7 +56,7 @@ assert lua.eval('SCANS.RaidLockedDoor') == 1, "the hook is followed by one look 
 lua.execute('now = 1000 L = BT.lockedDoors(now)')
 assert lua.eval('#L') == 2, "the unlocked door is left out"
 assert lua.eval('SCANS.RaidLockedDoor') == 2, "one scan, to check the hook's list against"
-assert lua.eval('Census.trusted("RaidLockedDoor")') == True
+assert lua.eval('Census.trusted("RaidLockedDoor")') is True
 for t in (1006, 1012, 1018, 1024, 1030, 1036, 1100, 1500):
     lua.execute('L = BT.lockedDoors(%d)' % t)
 assert lua.eval('SCANS.RaidLockedDoor') == 2, "no scan after the first look: %s" % dict(lua.eval('SCANS'))

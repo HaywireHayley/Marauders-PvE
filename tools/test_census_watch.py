@@ -60,7 +60,7 @@ cdo = mk("Default__RaidAINodeStart", "RaidAINodeStart") spawn(cdo, "RaidAINodeSt
 L = Census.all("RaidAINodeStart")
 ''')
 assert lua.eval('#L') == 2, "the Default__ object is not an instance"
-assert lua.eval('Census.trusted("RaidAINodeStart")') == True, logs(lua)
+assert lua.eval('Census.trusted("RaidAINodeStart")') is True, logs(lua)
 assert any("RaidAINodeStart watch matches a scan (2 objects)" in m for m in logs(lua)), logs(lua)
 before = lua.eval('SCANS.RaidAINodeStart')
 lua.execute('RAID.world = "B" for _, o in ipairs({ n1, n2, cdo }) do o.alive = false end')
@@ -85,7 +85,7 @@ a = mk("LevelStreamingVolume_1", "LevelStreamingVolume") spawn(a, "LevelStreamin
 hidden = mk("LevelStreamingVolume_2", "LevelStreamingVolume") WORLD.LevelStreamingVolume[#WORLD.LevelStreamingVolume + 1] = hidden -- no hook call
 L = Census.all("LevelStreamingVolume")
 ''')
-assert lua.eval('Census.trusted("LevelStreamingVolume")') == False
+assert lua.eval('Census.trusted("LevelStreamingVolume")') is False
 assert any("LevelStreamingVolume watch differs from a scan" in m and "1 the hook missed" in m for m in logs(lua)), logs(lua)
 assert lua.eval('#L') == 2, "the scan's answer is what is returned"
 s0 = lua.eval('SCANS.LevelStreamingVolume')
@@ -100,7 +100,7 @@ a = mk("RaidFrigateStationDock_1", "RaidFrigateStationDock") spawn(a, "RaidFriga
 ghost = mk("RaidFrigateStationDock_2", "RaidFrigateStationDock") for _, f in ipairs(HOOKS.RaidFrigateStationDock) do f(ghost) end -- hooked, not in a scan
 L = Census.all("RaidFrigateStationDock")
 ''')
-assert lua.eval('Census.trusted("RaidFrigateStationDock")') == False
+assert lua.eval('Census.trusted("RaidFrigateStationDock")') is False
 assert any("1 extra, e.g. RaidFrigateStationDock_2" in m for m in logs(lua)), logs(lua)
 print("an extra object in the hook's list: logged with its name, not trusted")
 
@@ -124,7 +124,7 @@ r1 = Cache.raidPc()
 m1 = Cache.menuPc()
 ''')
 assert lua.eval('c1 ~= nil and r1 == mainpc and m1 == menu')
-assert lua.eval('Census.trusted("PlayerController")') == True, logs(lua)
+assert lua.eval('Census.trusted("PlayerController")') is True, logs(lua)
 scans = lua.eval('SCANS.PlayerController')
 assert lua.eval('FIRSTS.MainPlayerController_C') is None and lua.eval('FIRSTS.MenuPlayerController_C') is None
 # an airlock: the world changes, the controllers are new

@@ -1,5 +1,6 @@
 # Dry run of the launch spread in rivalcrews.lua makeCrews: the block is cut out of the file and run with stubs. Touches no game.
-import os, re
+import os
+import re
 from lupa import LuaRuntime
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mods', 'PvEDirector', 'Scripts')
 src = open(os.path.join(root, 'rivalcrews.lua'), encoding='utf8').read()

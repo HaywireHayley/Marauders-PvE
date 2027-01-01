@@ -1,7 +1,6 @@
 # Dry run of the raid load changes with stubs for the engine: fastload.lua (raise, restore, skip what a build lacks) and
 # invsync.lua (nothing during the loading screen; your inventory from the controller, not a scan). Touches no game.
 import os
-import sys
 from lupa import LuaRuntime
 
 SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mods', 'PvEDirector', 'Scripts')
