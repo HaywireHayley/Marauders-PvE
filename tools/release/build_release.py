@@ -55,6 +55,8 @@ FILES = [  # (from, to), relative to the dev tree and the release
     ("native/pvenet.dll", "native/pvenet.dll"),
     ("native/pvepatch.dll", "native/pvepatch.dll"),
     ("native/pvefast.dll", "native/pvefast.dll"),  # Rust helper (#664): census counts, bot aim; the mod falls back without it
+    ("mods/PvEMap/dlls/main.dll", "mods/PvEMap/dlls/main.dll"),  # the new map (native/pvemap), off until NEW_MAP is on
+    ("mods/PvEMap/dlls/pve_map.dll", "mods/PvEMap/dlls/pve_map.dll"),
     ("config/UE4SS-settings.ini", "config/UE4SS-settings.ini"),
     ("config/raid_conditions.txt", "config/raid_conditions.txt"),  # the raid conditions (#78, conditions.lua)
     ("config/kits.json", "config/kits.json"),  # the launcher's Kits presets (#385, saves.py kits)

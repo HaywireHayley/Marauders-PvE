@@ -1374,14 +1374,34 @@ local function setShown(on)
     saveSettings()
 end
 
-function M.toggle() setShown(not shown) end
+-- The new map (#741, native/pvemap) draws instead of this one, and reads the same keys itself. It writes the file once it has
+-- started and removes it if it fails; the launcher removes an old one. Looked at every 2 s: it's asked each frame.
+local REPLACED = { file = PROJECT .. "bridge/new_map_on", at = -10, on = false }
+local function replaced()
+    if (tonumber(require("features").NEW_MAP) or 0) < 1 then return false end
+    local now = os.clock()
+    if now - REPLACED.at >= 2 then
+        REPLACED.at = now
+        local f = io.open(REPLACED.file, "r")
+        if f then f:close() end
+        if (f ~= nil) ~= REPLACED.on then
+            REPLACED.on = f ~= nil
+            X.log(REPLACED.on and "minimap: the new map is up, this one stays off" or "minimap: the new map is gone, this one is back")
+        end
+    end
+    return REPLACED.on
+end
+M.replaced = replaced
+
+function M.toggle() if not replaced() then setShown(not shown) end end
 
 function M.expand()
+    if replaced() then return end
     if not shown then setShown(true) end
     expanded = not expanded
 end
 
-M.next = nextTask
+function M.next() if not replaced() then nextTask() end end
 
 local function command()
     local f = io.open(CMD_FILE, "r")
@@ -1565,7 +1585,7 @@ function M.tick(pc)
     -- Land raids (the debug menu's test raid) have no stations or ship, so nothing to map: the survey could never find
     -- a place, and locate() threw every frame there (valid(false) on the missing ship's hull).
     if not raid.space then return end
-    if not raid.revealed then return end
+    if not raid.revealed or replaced() then return end
     local now = os.clock()
     guard("tick", step, pc, raid, now)
     if S then guard("watchdog", watch, pc, now) end

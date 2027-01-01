@@ -1,0 +1,23 @@
+[package]
+name = "pve-map"
+version = "0.1.0"
+edition = "2021"
+description = "The raid map and minimap by Zer0ardiance, loaded into the game by loader/ (a UE4SS C++ mod)"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+png = "0.17"
+
+[dev-dependencies]
+test-dir = { path = "test-dir" }
+
+[workspace]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

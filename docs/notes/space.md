@@ -1037,3 +1037,16 @@ Each entry below is its own issue so it can be listed on its own.
   and the log said `capital ship location: x20 (NodePoint_Beta_Table_01 5 -> 100)`; with no condition the weights read
   back 5 and 10 after loading. Not verified: the F10 slider itself (same CFG value the condition path sets), boarding the
   Capital Ship on a map where it rolled this way, other maps (no other table seen with a CapitalShip row).
+
+## The new map, from Zer0ardiance's Rust mod (#741, 2026-12-31; native/pvemap, mods/PvEMap)
+- What it is: `pve_map.dll` (Rust: the map alone, cut from their `crates/pve-mod` at 17b0359) and `main.dll` (their C++ UE4SS
+  mod, without its frame timing and function dump), which hands it a small C interface (`loader/include/pve_abi.h`). It
+  watches three functions: the raid controller's tick, a character's death, an item dropped.
+- The switch: `Features:NEW_MAP` (F10 > Features, off by default). `scripts/mode.ps1` and `scripts/pvemode.py` copy `PvEMap`
+  into the game only while it's 1, with `enabled.txt` and `dlls/pveproject.txt`, so it applies from the next start and off
+  means none of it is loaded. Once running it writes `bridge/new_map_on`; minimap.lua stays quiet while that file is there
+  and takes over again if it goes (a panic in the map, or it never started).
+- Keys: N hides, M opens the full view (L in their mod; M here because it's the old map's key), B next task, wheel and + -
+  zoom, right-drag or O turns. `bridge/minimap_cmd` works for both maps.
+- Floors: the plans and Ahtu's drawings already in `assets/minimap`, or a scan. Their newer sheets
+  (`assets/minimap/ahtu-full`) are not in this repo.

@@ -47,6 +47,8 @@ def sandbox(tmp):
     pvemode.GAME_PATH = os.path.join(cfg, "game_path.txt")
     pvemode.STEAM_SETTING = os.path.join(cfg, "linux_offline.txt")
     pvemode.SAVE_SETTING = os.path.join(cfg, "linux_save.txt")
+    pvemode.TUNING = os.path.join(cfg, "ai_tuning.txt")
+    pvemode.NEW_MAP_UP = os.path.join(tmp, "new_map_on")
     pvemode.LAUNCH_LOG = os.path.join(tmp, "linux_launch.log")
     s = pvemode.saves
     s.SAVES = os.path.join(tmp, "saves")
@@ -162,6 +164,22 @@ class Switch(unittest.TestCase):
         self.assertEqual(folder.mode(), "online")
         self.assertFalse(os.path.exists(pvemode.DIRTY))
         self.assertEqual(snapshot(self.game), before)
+
+    def test_the_new_map_goes_in_only_when_switched_on(self):
+        folder = pvemode.Folder(self.game)
+        installed = os.path.join(folder.bin, "Mods", "PvEMap")
+        switch = pvemode.TUNING
+        for text, on in (("", False), ("Features:NEW_MAP=0.0\n", False), ("Features:NEW_MAP=1.0\n", True)):
+            with open(switch, "w") as f:
+                f.write(text)
+            folder.offline()
+            self.assertEqual(os.path.isdir(installed), on, text)
+            if on:
+                with open(os.path.join(installed, "dlls", "pveproject.txt")) as f:
+                    self.assertEqual(f.read(), pvemode.project_root_for_mods() + "\n")
+                self.assertTrue(os.path.exists(os.path.join(installed, "enabled.txt")))
+            folder.online()
+            self.assertFalse(os.path.exists(installed))
 
     @unittest.skipUnless(pvemode.LINUX, "Linux only")
     def test_mods_get_a_wine_path(self):

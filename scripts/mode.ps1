@@ -65,13 +65,23 @@ switch ($Mode) {
         $mods = Join-Path $Bin 'Mods'
         if (Test-Path -LiteralPath $mods) { Remove-Item -LiteralPath $mods -Recurse -Force }
         Copy-Item -LiteralPath (Join-Path $Ue4ss 'Mods') $mods -Recurse
-        Get-ChildItem -LiteralPath $OurMods -Directory | ForEach-Object { Copy-Item -LiteralPath $_.FullName $mods -Recurse -Force }
+        # The new map's DLLs go in only while its switch is on (Features:NEW_MAP in F10 or SETTINGS), so off means off.
+        $NewMapOn = Join-Path $Project 'bridge\new_map_on'
+        if (Test-Path -LiteralPath $NewMapOn) { Remove-Item -LiteralPath $NewMapOn -Force }
+        $Tuning = Join-Path $Project 'config\ai_tuning.txt'
+        $NewMap = (Test-Path -LiteralPath $Tuning) -and [bool](Select-String -LiteralPath $Tuning -Pattern '^\s*Features:NEW_MAP\s*=\s*1(\.0*)?\s*$' -Quiet)
+        Get-ChildItem -LiteralPath $OurMods -Directory | Where-Object { $NewMap -or $_.Name -ne 'PvEMap' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName $mods -Recurse -Force }
         Copy-Item -LiteralPath (Join-Path $Project 'config\mods.txt') $mods -Force
         # The mods find the project's files (saves, art, native\*.dll) through require("pveproject").
         $root = "return `"$(($Project -replace '\\', '/').TrimEnd('/'))/`"`n"
         foreach ($m in 'PvEDirector', 'PvEBridge') {
             $scripts = Join-Path $mods "$m\Scripts"
             if (Test-Path -LiteralPath $scripts) { [IO.File]::WriteAllText((Join-Path $scripts 'pveproject.lua'), $root) }
+        }
+        $MapDlls = Join-Path $mods 'PvEMap\dlls'
+        if (Test-Path -LiteralPath $MapDlls) {
+            [IO.File]::WriteAllText((Join-Path $MapDlls 'pveproject.txt'), "$(($Project -replace '\\', '/').TrimEnd('/'))/`n")
+            [IO.File]::WriteAllText((Join-Path $mods 'PvEMap\enabled.txt'), '')
         }
         if (Test-Path -LiteralPath $IntroOurs) { Copy-Item -LiteralPath $IntroOurs $Intro -Force }
         # The female outfits: loose cooked assets (tools/female/make_female.py), read through pve_loose_assets.
