@@ -765,3 +765,26 @@ mounted one test turret of each kind on the Rustbucket and fired each one throug
 - turretdamage.update set fitted turrets back to their class's total (Nuclear 3100 to 600 where it uses a stand-in class).
   M.fit now remembers the total for each turret.
 - Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
+
+## Your own hull's turrets (#721, 2026-12-31)
+- Cause, read from the code: a design whose interior is a stand-in (every Interceptor, every Heavy, the Vulture) gets its
+  hull from `R.ownHull`, which spawned the pawn and its mesh and stopped there. The pawn kept its blueprint's default turret
+  whatever the design, so a Star Interceptor had no torpedo launcher and a Solar Interceptor no dual rockets.
+- Fix: `R.ownHull` leaves a plan (`Ships.planOwn`) and the next `armShips` mounts the design's turrets (`fitOwn`), in the
+  same way as a rival's (`mountTurret`, `listTurrets`, shared with `fitTurrets`), but with each kind's real class
+  (`TURRET_TYPES.own`: flak, triple, howitzer, dual rockets, nuclear). The barrels stay the game's, for the helm's aim. If
+  a class can't be loaded the hull keeps its default turret. `R.shipTurrets` knows the real classes too, so a gunner on a
+  Triple or Howitzer no longer aims with the Singular's range and shell speed.
+- A second cause, found in game: `launch.lua` called `R.ownHull` once, as the level came in. The Star Interceptor's interior
+  wasn't paired with its ship yet (`SpaceshipToPairTo` empty), so the swap was dropped ("couldn't fit your Star
+  Interceptor's hull") and you flew the starter Scout. Now it is tried every frame under the loading screen, for at least
+  5 s and 240 frames (the load freezes for about 5 s there: a limit in seconds alone ran out after a few frames), and the
+  log says what was missing if it gives up.
+- Tested in game, 2026-12-31, Space_Alpha: Heavy Destroyer, `turrets: 1 of 1 fitted (Triple)`, its turret fired
+  `ProjLargeShell_C`. Star Interceptor, hull `StarInterceptor01_SkelMesh`, "fitted on try 3, 4.5 s after the level was
+  in", `1 of 1 fitted (Torpedo)`, fired `ProjTorpedo_C`. Both sat on their socket, and were the first entry of
+  `SpawnedTurretArray`, which the helm fires. The shots were `ServerFireProjectile` from a script: a click at the helm, the
+  crew's gunner and the turret seat were not tried by hand, nor were the other kinds.
+- Still open: a turret refitted in the hangar isn't carried (nobody has found where the ship item keeps it). Rivals still
+  mount the stand-in classes. The Heavy shown as a Dreadnought in the hangar is probably the lobby's own copy until the next
+  login (internals/KEEPING_A_SHIP.md, item 4).

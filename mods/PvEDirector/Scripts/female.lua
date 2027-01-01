@@ -38,6 +38,26 @@ local function load(path)
     return mesh
 end
 
+-- The women's vests, rigs, bags and one piece outfits (tools/female: AccessorieF and MesheF). Each is loaded the first time a
+-- bot wears it (30 to 70 ms in one call, the hitch trace of 2026-12-10); rivalbodies.preload loads them in the lobby instead.
+local MAIN = "/Game/Characters/MainPlayer/"
+M.OUTFIT_PATHS = {}
+for _, stem in ipairs({
+    "Barrel_Bag", "BA_Flak_Vest_Heavy", "BA_Flak_Vest", "CE_Full_Plate_Rig", "CE_Plate", "Full_Panzer_Armour", "Full_Panzer_Rig",
+    "Full_Plate", "Full_Sherman_Plate", "Full_Sherman_Rig", "Half_Plate", "Heavy_Pilot_Armour", "Infantry_Bag", "Leather_Jerkin",
+    "M1_Flak_Rig", "M1_Flak_Vest", "M2_Flak_Vest", "M3_Flak_Rig", "M3_Flak_Vest", "Medic_Bag", "Medium_Bag", "Panzer_Armour",
+    "Panzer_Rig", "Pilot_Armour", "Plate_Rig", "Pouch_Rig", "Sack_Pack", "Sherman_Plate", "Sherman_Rig",
+}) do
+    local n = stem .. "_Skel_01"
+    M.OUTFIT_PATHS[#M.OUTFIT_PATHS + 1] = MAIN .. "Meshes/AccessorieF/" .. n .. "." .. n
+end
+for _, n in ipairs({ "Commando_Skel_01", "Security_Skel_01" }) do
+    M.OUTFIT_PATHS[#M.OUTFIT_PATHS + 1] = MAIN .. "MesheF/" .. n .. "." .. n
+end
+
+-- Loads (and roots) one women's mesh by path ahead of time; the mesh, or false when there is none.
+function M.preload(path) return load(path) end
+
 -- The woman's (on) or man's version of a mesh; the mesh itself when it has none or is that already.
 function M.version(mesh, on)
     if not X.valid(mesh) then return mesh end
@@ -70,13 +90,17 @@ local CLASS = "/Script/Engine.SkeletalMeshComponent"
 local WORN = { CharacterBody0 = "R_BodyMesh", CharacterMesh0 = "R_FaceMesh", ChestSlot = "R_ChestSlot", Backpc = "R_BackPack" }
 
 -- Puts a character in the women's (on) or men's versions of everything it's wearing.
-function M.dress(actor, on)
+-- `state` (a table kept by the caller) makes it resumable: it dresses parts until about 20 ms have gone, notes where it got to in
+-- state.i and returns false; call again until it returns true. Without it everything is dressed in one go. (A woman's body at a
+-- raid start took 187 ms in one update: each part's women's mesh is loaded the first time it is needed, 30 to 90 ms apiece.)
+function M.dress(actor, on, state)
+    local t0 = os.clock()
     -- your own character also gets its swaps (the Blood Raider): in a raid the game puts the body on natively, which
     -- the SetSkeletalMesh hook never sees, so main.lua's per-update pass is what dresses it there
     local cls = actor:GetClass():GetFName():ToString()
     local mine = next(playerSwaps) ~= nil and (cls == "PlayerPawn_C" or (cls == "MM_PlayerChar_C" and actor.isPlayer))
     local parts = actor:K2_GetComponentsByClass(X.lib(CLASS))
-    for i = 1, #parts do
+    for i = (state and state.i or 1), #parts do
         local part = parts[i]:get()
         local mesh = X.valid(part) and part.SkeletalMesh
         if mesh and X.valid(mesh) then
@@ -87,7 +111,12 @@ function M.dress(actor, on)
                 if field then pcall(function() actor[field] = want end) end
             end
         end
+        if state and i < #parts and os.clock() - t0 > 0.02 then
+            state.i = i + 1
+            return false
+        end
     end
+    return true
 end
 
 -- Your own body -------------------------------------------------------------------------------------------------
