@@ -437,3 +437,11 @@ Setup: host on a throwaway save (stand-in started first with `--dir backend\join
 - payWages took $0 as "cash not read yet", so once a wage emptied the bank the rest of the crew came free. After a wage
   has been taken in this launch, $0 is believed.
 - Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
+
+## New recruits button (#724, 2026-12-31)
+- The HIRE tab has NEW RECRUITS $250 beside the title (hire.lua `newFaces`, `CFG.REFRESH`): it swaps all 8 recruits. It costs
+  half the cheapest hire because a free one would be clicked until an Ace turned up (5 % a recruit, so about a third of
+  refreshes show at least one). Greyed out in a raid or when you can't pay. `bridge/crew_cmd` line: `refresh`.
+- Tested in game, 2026-12-31: eight new recruits for $250 (999,999,999 to 999,999,749), greyed out on the title screen with
+  $0. The cash line beside it was narrowed in the same change so its "wages owed" text can't run under the X; that text
+  itself (only shown when you can't pay your crew) was not seen in game.

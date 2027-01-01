@@ -716,3 +716,8 @@ host), a joiner on another PC (the scripts assume both copies on one machine), N
 - The host's lobby is no server: it listens on UDP 7777 only once the raid map opens with `?listen`. So the joiner's game keeps trying instead: the first try lasts 20 s as before, later ones 8 s, 15 s apart (the menu is empty during a try), 15 minutes in all.
 - It ends when you leave the menu (joined, or your own raid), when a raid search starts, or when a new JOIN replaces it.
 - Tested on stubs (`tools/test_join_wait.py`). Not tested: a real host opening a raid while a friend waits.
+
+## CO-OP box: the steps where people read them (#727, 2026-12-31)
+- Discord's co-op questions came down to different builds, no shared network, and joining before the host was in the raid.
+  docs/COOP.md had all three; the box had only the last, in one line. It now opens with the build and network rule, lists
+  the host's three steps, and has a GUIDE button (docs/COOP.md on GitHub). Checked with launcher/test_ui.py, not with players.

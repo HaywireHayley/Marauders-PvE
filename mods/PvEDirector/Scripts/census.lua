@@ -56,6 +56,16 @@ local names = setmetatable({}, { __mode = "k" }) -- object -> its class name (na
 local seen = {}  -- watched class -> { list = every object its hook saw, in any world }
 local trust = {} -- watched class -> true (the hook's list matched a scan), false (it didn't: one scan per world, as before)
 local instance = setmetatable({}, { __mode = "k" }) -- object -> false for a Default__ or template object
+local class = {} -- watched class -> its UClass (native, so never freed)
+
+-- valid() only says something lives at the object's address. Lists kept across worlds hold objects freed with the last one, and
+-- the engine gives their memory to others: 8 of a second raid's 65 "contract actors" were wall and floor meshes, and asking one
+-- for its actor location threw in every update, so that raid never left the loading screen (2026-12-31, #742).
+local function still(cls, o)
+    if not valid(o) then return false end
+    local c = class[cls]
+    return not c or o:IsA(c)
+end
 
 function M.init(ctx)
     valid, log = ctx.valid, ctx.log
@@ -66,14 +76,18 @@ function M.init(ctx)
             ok, err = pcall(NotifyOnNewObject, p, function(o)
                 if #s.list >= s.limit then -- (freed ones dropped now and then, so a long session doesn't grow it)
                     local keep = {}
-                    for _, x in ipairs(s.list) do if valid(x) then keep[#keep + 1] = x end end
+                    for _, x in ipairs(s.list) do if still(cls, x) then keep[#keep + 1] = x end end
                     s.list, s.limit = keep, math.max(512, #keep * 2)
                 end
                 s.list[#s.list + 1] = o
                 local e = kept[cls] -- the per world list of a class that isn't trusted
                 if e then e.list[#e.list + 1] = o end
             end)
-            if ok then break end
+            if ok then
+                local c = StaticFindObject(p)
+                class[cls] = valid(c) and c or nil
+                break
+            end
         end
         if ok then
             seen[cls] = s
@@ -97,7 +111,7 @@ local function instances(cls)
     local out, n, w = {}, 0, 0
     for i = 1, #list do
         local o = list[i]
-        if valid(o) then
+        if still(cls, o) then
             w = w + 1
             list[w] = o
             local inst = instance[o]
@@ -117,7 +131,7 @@ end
 local function dedupe(cls)
     local list, got, keep = seen[cls].list, {}, {}
     for _, o in ipairs(list) do
-        local addr = valid(o) and o:GetAddress()
+        local addr = still(cls, o) and o:GetAddress()
         if addr and not got[addr] then got[addr] = true keep[#keep + 1] = o end
     end
     seen[cls].list = keep
@@ -127,11 +141,8 @@ local function forWorld()
     local w = raid and raid.world
     if kept.world ~= w then
         kept = { world = w }
-        for _, sc in pairs(seen) do -- (the old world's objects are gone: drop them)
-            local keep = {}
-            for _, x in ipairs(sc.list) do if valid(x) then keep[#keep + 1] = x end end
-            sc.list = keep
-        end
+        -- The old world's objects are gone: drop them. Memory given to a new object of the same class is in the list twice.
+        for cls in pairs(seen) do dedupe(cls) end
     end
     return kept
 end
@@ -252,9 +263,11 @@ function M.all(cls, maxAge)
     local e = forWorld()[cls]
     if not e then return M.refresh(cls) end
     if WATCH[cls] then
-        e.list = alive(e.list) -- (drops the freed ones as it goes)
-        local out = {}
-        for i, o in ipairs(e.list) do out[i] = o end
+        local out, keep = {}, {} -- (drops the freed ones as it goes)
+        for _, o in ipairs(e.list) do
+            if still(cls, o) then out[#out + 1] = o keep[#keep + 1] = o end
+        end
+        e.list = keep
         return out
     end
     if maxAge and os.clock() - e.at >= maxAge then return M.refresh(cls) end

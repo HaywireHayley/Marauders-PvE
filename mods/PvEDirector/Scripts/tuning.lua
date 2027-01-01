@@ -457,8 +457,10 @@ local function define()
         { "RENDER_SCALE", "Render scale (%)", 0, 100, 5, "0 = the game's own resolution scale (its Settings slider). 50-100 renders at that % and upscales (with TAAU on); it then overrides the game's slider until you restart the game (#628)" },
         { "MOTION_BLUR", "Motion blur", 0, 1, 1, "1 = the game's, 0 = off (#628)" },
         { "FAST_LOAD", "Faster raid loading", 0, 1, 1, "1 = on, 0 = off. While the raid loading screen is up the engine gets more time per frame to finish loading and streaming levels; the game's own values come back when it lifts. Untested: try it and compare the \"aboard after\" line in the log" },
+        { "UNLIMITED_FPS", "No frame rate cap", 0, 1, 1, "1 = no cap, and no smoothing (which holds you near 120), 0 = the cap in the game's own Settings (which stop at 144). Off until tested: please try it and tell us (#735)" },
         { "FP_MASK", "First-person mask", 0, 1, 1, "1 = the game's, 0 = hidden. The mask and goggles frame you see in raids; hide it for VR (UEVR), where it sits in front of your eyes (#679)" },
         { "MG42_SOUND_FIX", "MG42: one shot sound per bullet", 0, 1, 1, "1 = on, 0 = off. Looped guns stop playing their burst sound on every bullet. Off until tested: please try it and tell us (#509)" },
+        { "SAFE_QUIT", "Quit crash fix", 0, 1, 1, "1 = on, 0 = off. Stops a background search that can crash the game as it closes, mostly when you quit before your first raid. Takes effect the next time the game starts. Off until tested: please try it and tell us" },
         { "HINTS", "First-time hints", 0, 1, 1, "1 = on, 0 = off. A short line on screen the first time you reach the lobby, a raid, the helm, a mine or hire crew; each once per save" },
         { "KEEP_PROGRESS_ON_DEATH", "Keep contract progress when you die", 0, 1, 1, "1 = on, 0 = off. A death ends the raid as a disconnect so contracts, campaign and XP count; your gear is still lost. Untested (#361)" },
     })
