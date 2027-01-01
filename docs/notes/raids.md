@@ -882,3 +882,9 @@ raiders and commandos, and even in a raid with no kills.
 - F10 presets saved a raid condition's values as yours, and cut names at 32 bytes inside a letter, which the launcher then
   couldn't read. Both fixed (tuning.lua, launcher/settings.py).
 - Checked outside the game only: a script that fails before the change and passes after it, plus the repo's own tests.
+
+## The raid summary went onto hidden result screens (2026-12-31, #485; in game)
+- The menu, the master menu and both overlays each hold a `SIGIS_EndMatch`, collapsed (`Visibility` 1) unless a raid has just been finished. `endscreen.lua` put its rows in the first one it found and then held back the mod's own panel, so after leaving a raid neither was seen. Now only one with `IsVisible()` counts; otherwise the panel shows after 8 s (a death's after 2 s).
+- After an extraction the overlay's own screen is up but black until PLAY: the login fills it in (YOU ESCAPED, XP, stats) and empties `ScrollBox_Kills` and `ScrollBox_Missions`. Rows added before that are put back, for up to 2 minutes.
+- **Never call `LoggedInSuccess` on it from the mod.** Each call pays the raid's XP into the save again (measured). Zer0ardiance's server needs the call to light the screen; with our stand-in the game makes it at PLAY.
+- Left alone, the payout is right: a 1 XP raid paid 2 (the x2 escape bonus), half at the menu and half at PLAY.
