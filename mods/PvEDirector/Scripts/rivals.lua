@@ -1925,14 +1925,20 @@ function R.shipOption(row)
     return "?SHIP=" .. (design.stand or row)
 end
 
-function R.ownHull(pc, inside, row)
+-- False when a piece isn't there yet (#721: a Star Interceptor flew as the starter hull after one early try): the caller
+-- tries again, and with `last` the log says what was missing.
+function R.ownHull(pc, inside, row, last)
     local design = designForRow(row)
-    if not (design and design.stand) then return end
+    if not (design and design.stand) then return true end
     local old = inside.SpaceshipToPairTo
     local cls, tree = loadClass("/Game/Blueprints/Ships/" .. design.pawn), lib(CFG.SHIP_TREE)
+    if not valid(tree) then pcall(LoadAsset, CFG.SHIP_TREE) tree = lib(CFG.SHIP_TREE) end
     if not (valid(old) and cls and valid(tree)) then
-        X.log("[rivals] couldn't fit your " .. design.name .. "'s hull")
-        return
+        if last then
+            X.log(("[rivals] couldn't fit your %s's hull (missing:%s%s%s)"):format(design.name, valid(old) and "" or " the ship it replaces",
+                cls and "" or " its class", valid(tree) and "" or " the AI tree"))
+        end
+        return false
     end
     local at, rot = old:K2_GetActorLocation(), old:K2_GetActorRotation()
     local ctrl = old.Controller
@@ -1944,7 +1950,7 @@ function R.ownHull(pc, inside, row)
     local hull = helper():SpawnAIFromClass(pc, cls, tree, at, rot, true, pc)
     if not valid(hull) then
         X.log("[rivals] your " .. design.name .. "'s hull failed to spawn")
-        return
+        return true -- (the old one is gone: nothing left to try again on)
     end
     pcall(function() hull.Controller.BrainComponent:StopLogic("yours") end)
     hull.Controller:StopMovement()
@@ -1957,6 +1963,7 @@ function R.ownHull(pc, inside, row)
     hull.MyShipInside = inside
     Ships.planOwn(hull, design.turrets, design.name)
     X.log("[rivals] your " .. design.name .. "'s hull is fitted")
+    return true
 end
 
 -- Testing: the nearest flying crew's interior starts loading, as if your pod had come near.

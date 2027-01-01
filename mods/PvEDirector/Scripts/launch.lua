@@ -14,6 +14,8 @@ function M.setRaid(r) raid = r end
 
 local launching -- a raid about to load: { pc, at, cmd } (launchMatch)
 local mm -- { at = os.clock() time to launch, map = map name } while an offline search runs
+-- How long to keep trying to fit your own hull (#721): both, because the load can freeze for 5 s in there, a handful of frames
+local OWN_HULL_TRY, OWN_HULL_FRAMES = 5, 240
 local launchShip -- the active ship's table row, from launchMatch to the moment it's aboard
 
 -- Matchmaking ---------------------------------------------------------------------------------------
@@ -248,22 +250,27 @@ local function veilUntilAboard(pc, world)
     if not raid.readyAt and valid(pc.Pawn) and (joiner or #gm.ShipsInMap > 0) and streamingDone(world) then
         raid.readyAt = now
         if not joiner then setLoadSpeed(pc, 1) end
-        if launchShip then -- still under the loading screen: see Rivals.ownHull
-            for _, i in ipairs(require("census").all("RaidSpaceshipInside")) do
-                if valid(i) and not i.IsAnAIShip then
-                    local fitted, err = pcall(Rivals.ownHull, pc, i, launchShip)
-                    if not fitted then log("your ship: " .. tostring(err)) end
-                end
-            end
-            launchShip = nil
-        end
         pcall(Loading.stage, "ready", 1)
+    end
+    -- Still under the loading screen (Rivals.ownHull), tried again while your ship isn't paired with its interior yet.
+    if launchShip and raid.readyAt then
+        raid.hullTries = (raid.hullTries or 0) + 1
+        local last, done = now - raid.readyAt >= OWN_HULL_TRY and raid.hullTries >= OWN_HULL_FRAMES, false
+        for _, i in ipairs(require("census").all("RaidSpaceshipInside")) do
+            if valid(i) and not i.IsAnAIShip then
+                local ok, fitted = pcall(Rivals.ownHull, pc, i, launchShip, last)
+                if not ok then log("your ship: " .. tostring(fitted)) end
+                done = done or not ok or fitted
+            end
+        end
+        if done and raid.hullTries > 1 then log(("your ship: fitted on try %d, %.1f s after the level was in"):format(raid.hullTries, now - raid.readyAt)) end
+        if done or last then launchShip = nil end
     end
     -- Also wait for the rival crews' first update (space.lua): it loads every look not loaded in the lobby yet and
     -- surveys the stations, a 0.3-6 s freeze that came just after the world was shown (players' logs, build 40, #336).
     -- A joiner runs no rivals of its own.
     local crewsUp = joiner or raid.rivalsUp
-    if (raid.readyAt and crewsUp and now - raid.readyAt >= CFG.REVEAL_DELAY) or now - raid.veiledAt >= CFG.VEIL_MAX then
+    if (raid.readyAt and crewsUp and not launchShip and now - raid.readyAt >= CFG.REVEAL_DELAY) or now - raid.veiledAt >= CFG.VEIL_MAX then
         raid.revealed = true
         if not joiner then setLoadSpeed(pc, 1) end
         pcall(Loading.finish)
