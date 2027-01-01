@@ -620,3 +620,8 @@ From Taki's report (`MaraudersOffline-report-20261121-2335`, build 23: soldiers 
 - In game on Windows, 2026-12-31: both switches applied ("upscale: t.MaxFPS 0", sent again each time the game put its cap
   back), four raids with no errors. This PC ran 65 to 110 fps, so going past 120 or 144 was NOT shown. Still to do, on a
   faster PC: compare on and off, then apply the game's video settings with it on.
+
+## Lists kept across worlds held other objects (#742, 2026-12-31)
+- `census.lua` keeps watched objects across worlds (#695) and dropped the freed ones with `valid()`, which only says something lives at the address. In a second raid 8 of 65 "contract actors" were static mesh components in reused memory; `K2_GetActorLocation` on one threw in every update and the raid never left its loading screen.
+- Fix: `still()` in census.lua also asks `o:IsA(class)`. Measured live: 57 yes, 8 no, no errors, 0.8 us a call. The native call is safe on a reused address because `valid()` has passed first.
+- Anything else that keeps a wrapper past a world change needs the same class check; `valid()` is not enough there.
