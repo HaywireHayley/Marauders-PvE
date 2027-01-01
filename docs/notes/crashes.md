@@ -125,6 +125,7 @@ Part of the research log ([index](README.md)). Sections are in the order they we
 - `hookwhen.lua` (one copy per mod; they don't share a Scripts folder) now places both mods' hooks. With SAFE_QUIT 1 (F10 >
   Features > Quit crash fix) it looks when a UserWidget or PlayerController is made, on the game thread, and stops once every
   hook is in. With SAFE_QUIT 0, the default, it polls with LoopAsync exactly as before.
-- Seen working in Zer0ardiance's fork on Linux. Here: `tools/test_hookwhen.py` and luacheck only. NOT tested in game on
-  Windows. To turn it on for everyone: with it on, both the lobby and the raid must tick ("[hookwhen] hooked" twice per mod
-  in UE4SS.log), and quitting from the lobby before a raid must leave no crash report.
+- Seen working in Zer0ardiance's fork on Linux. In game on Windows with it on, 2026-12-31: all four hooks went
+  in at the title screen, the lobby and five raids ticked, and closing the window from the lobby before any raid left no
+  crash file and no Windows error, once. The crash was NOT reproduced with it off, so one clean exit isn't proof. To turn it
+  on for everyone: several more clean exits before a raid, from players who get the crash.
