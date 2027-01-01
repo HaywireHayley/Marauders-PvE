@@ -23,7 +23,7 @@ These are new and need more people to try them. Find them in the game under F10 
 
 ### Changes
 
-- **Raids load faster and run smoother (PR #695):** far fewer hitches, and distant soldiers no longer move in steps. Thanks sp0rrk.
+- **Raids load faster and run smoother (PRs #695, #744):** far fewer hitches, and distant soldiers no longer move in steps. Thanks sp0rrk.
 - **Calmer raid starts (PR #695):** rival crews launch spread out instead of all at once, they leave your ship alone for the first
   60 seconds, and the first fights between ships come later. The old pace is a few settings away in F10.
 - **New recruits (PR #739):** a **NEW RECRUITS** button on the HIRE tab swaps everyone for hire, for $250. Thanks PinnaD.
