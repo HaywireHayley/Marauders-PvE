@@ -116,3 +116,15 @@ Part of the research log ([index](README.md)). Sections are in the order they we
     crews' `target.crew`, `shotBy` and `fireAt` pointing at it are cleared.
   - shipnav.lua blocked(): ignore-list entries checked with `i:IsValid()`, now X.valid(i).
 - Not verified in game; luacheck only. If it recurs, look outside the rival modules (salvage airlock scan, node turrets).
+
+## Crash while quitting: the hook-waiting threads (2026-12-31, #734, from Zer0ardiance's fork)
+- Found and fixed by Zer0ardiance (their c6c6fbb, 2026-12-28): two crash dumps fault inside UE4SS, in the InternalIndex getter
+  under StaticFindObject, on one of UE4SS's own threads with no game frames. Our LoopAsync loops polled once a second for
+  the raid controller's class until a raid loaded it, so quitting before the first raid left them searching objects while
+  the engine destroyed them.
+- `hookwhen.lua` (one copy per mod; they don't share a Scripts folder) now places both mods' hooks. With SAFE_QUIT 1 (F10 >
+  Features > Quit crash fix) it looks when a UserWidget or PlayerController is made, on the game thread, and stops once every
+  hook is in. With SAFE_QUIT 0, the default, it polls with LoopAsync exactly as before.
+- Seen working in Zer0ardiance's fork on Linux. Here: `tools/test_hookwhen.py` and luacheck only. NOT tested in game on
+  Windows. To turn it on for everyone: with it on, both the lobby and the raid must tick ("[hookwhen] hooked" twice per mod
+  in UE4SS.log), and quitting from the lobby before a raid must leave no crash report.
