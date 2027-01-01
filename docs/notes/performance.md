@@ -399,3 +399,12 @@ From Taki's report (`MaraudersOffline-report-20261121-2335`, build 23: soldiers 
 - In game: Space_Alpha level props scanned once per class instead of twice (pass 2 skipped, ~120 ms saved at raid
   start, 44 props started as before, no mismatch logged); lobby scans per 10 s 330-640 ms -> ~50 ms once settled
   (PgosOverlay lookup x5-x10 per 10 s -> found once and kept). Not tested: combat, co-op, Linux/Proton.
+
+## No frame rate cap (2026-12-31, #735, from Zer0ardiance's fork; upscale.lua)
+- The game's Settings stop at 144 fps, and it writes t.MaxFPS back at start and whenever video settings are applied.
+- Its DefaultEngine.ini ships bSmoothFrameRate on with a range of 40 to 120. The engine uses that only while t.MaxFPS is 0,
+  so lifting the cap alone swaps 144 for about 120. UNLIMITED_FPS 1 (F10 > Features, off by default) turns both off and puts
+  both back when it is turned off; smoothing the player switched off themselves stays off.
+- Zer0ardiance saw the engine switch, set by hand in a raid, go past 120 on Linux. Here: `tools/test_no_frame_cap.py` only.
+  NOT tested in game on Windows: compare the fps with it on and off in the lobby and a raid, then apply the game's video
+  settings with it on.
