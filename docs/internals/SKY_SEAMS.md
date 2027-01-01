@@ -52,7 +52,7 @@ All with live probes that put everything back after 20 to 30 s:
    restored cleanly. Hiding the dome leaves the fog's colour in the seam, hiding the fog leaves the dome. Both go.
 
 ## 4. The fix (`skyhide.lua`)
-- **Finding the parts.** `find()` walks `FindAllOf("Actor")`, takes the first actor named `^Node_Background`, and reads its
+- **Finding the parts.** `find()` looks up `Node_Background_NN_C` for NN 01 to 30 (a name the native census says has no instance costs nothing; `FindAllOf("Actor")` built a wrapper for every actor, about 120 ms and 22 MB of garbage a scan, and stays only as the fallback; Measured 2026-12-10), takes the first with the parts, and reads its
   `BlueprintCreatedComponents` for `SM_SkyDome` and `ExponentialHeightFog` by name. A map without such an actor is left
   alone. A failed find is retried at most every 10 s.
 - **Hiding.** `SM_SkyDome:SetHiddenInGame(true, false)`; both components get `SetVisibility(false, false)`. Showing again is
