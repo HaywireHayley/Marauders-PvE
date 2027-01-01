@@ -23,6 +23,7 @@ function mkdoor(name, x, unlocked)
 end
 DOORS = { mkdoor("Door_BlowTorch_C_1", 100), mkdoor("Door_BlowTorchReq01_C_2", 200), mkdoor("Door_BlowTorch_C_3", 300, true) }
 function FindAllOf(cls) SCANS[cls] = (SCANS[cls] or 0) + 1 if cls == "RaidLockedDoor" then return { table.unpack(DOORS) } end return {} end
+function StaticFindObject() return nil end -- (no class check here)
 function NotifyOnNewObject(path, fn)
     if path:find("RaidLockedDoor") then
         TRIED[#TRIED + 1] = path
