@@ -439,6 +439,7 @@ local function define()
         { "MAP_DROPS", "Minimap: where you dropped things", 0, 1, 1, "1 = on, 0 = off" },
         { "MAP_CREW", "Minimap: your crewmates", 0, 1, 1, "1 = on, 0 = off" },
         { "MAP_DOORS", "Minimap: locked doors", 0, 1, 1, "1 = on, 0 = off. A lock on doors that need a key card, a blowtorch or a hack, gone once open" },
+        { "JOIN_WAIT", "Co-op: wait for the host (test)", 0, 1, 1, "1 = on, 0 = off. JOIN keeps trying for 15 minutes, so you can press it while your friend is still in the lobby. The menu is empty during each try (20 seconds for the first, then 8 in every 23). Starting your own raid stops it" },
         { "BRIEFINGS", "Handler briefings on contracts", 0, 1, 1, "1 = on, 0 = off. A line in the handler's voice under a contract in the lobby" },
         { "FRAME_LOG", "Frame times in the log", 0, 1, 1, "1 = on, 0 = off. Helps us find stutter: please leave it on if you report one" },
         { "VENDOR_STOCK", "Traders sell more gear", 0, 1, 1, "1 = on, 0 = off. Most guns, armour, helmets and bags, unlocked by faction level (boss gear stays loot). Turning it off needs a restart" },

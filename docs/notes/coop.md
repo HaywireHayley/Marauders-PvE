@@ -711,3 +711,8 @@ host), a joiner on another PC (the scripts assume both copies on one machine), N
   up JOIN_GIVE_UP (20) s after the join, and logs why.
 - Tested: join to 10.255.255.1:7777 (no host), "join cancelled" 23 s later, the lobby's tabs were added 1 s after and the
   stand-in saw the menu's account calls. Not tested: a join that connects slowly but within 20 s (a real host far away).
+
+## JOIN waits for the host (#743, 2026-12-31; launch.lua, Features:JOIN_WAIT, off)
+- The host's lobby is no server: it listens on UDP 7777 only once the raid map opens with `?listen`. So the joiner's game keeps trying instead: the first try lasts 20 s as before, later ones 8 s, 15 s apart (the menu is empty during a try), 15 minutes in all.
+- It ends when you leave the menu (joined, or your own raid), when a raid search starts, or when a new JOIN replaces it.
+- Tested on stubs (`tools/test_join_wait.py`). Not tested: a real host opening a raid while a friend waits.
