@@ -442,4 +442,6 @@ Setup: host on a throwaway save (stand-in started first with `--dir backend\join
 - The HIRE tab has NEW RECRUITS $250 beside the title (hire.lua `newFaces`, `CFG.REFRESH`): it swaps all 8 recruits. It costs
   half the cheapest hire because a free one would be clicked until an Ace turned up (5 % a recruit, so about a third of
   refreshes show at least one). Greyed out in a raid or when you can't pay. `bridge/crew_cmd` line: `refresh`.
-- Not tested in game (Steam was signed out): the button's place beside the cash line, and the charge.
+- Tested in game, 2026-12-31: eight new recruits for $250 (999,999,999 to 999,999,749), greyed out on the title screen with
+  $0. The cash line beside it was narrowed in the same change so its "wages owed" text can't run under the X; that text
+  itself (only shown when you can't pay your crew) was not seen in game.
