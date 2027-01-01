@@ -611,6 +611,16 @@ From Taki's report (`MaraudersOffline-report-20261121-2335`, build 23: soldiers 
 - Women's outfit preload: `female.OUTFIT_PATHS` (29 vests, rigs and bags in AccessorieF, 2 soldier outfits in MesheF) are queued after the heads and bodies in `rivalbodies.preload`, so the lobby loads them. Measured live: 31 loads, 1743 ms in all, 50 to 80 ms each; 23 loaded, 8 returned no mesh (Barrel_Bag, Full_Plate, Half_Plate, Leather_Jerkin, M1_Flak_Vest, M2_Flak_Vest, Medium_Bag, Sack_Pack). Not confirmed why those 8 are missing: the files are in assets/female/pak; the installed pak may be older. A miss is remembered (`known[path] = false`), so each costs its 60 to 80 ms once, now in the preload and not on a soldier.
 - Minimap Destroy targets: `missions.actors()` looks entries up by name at most every 5 s and stops after 4 ms a call (it was every entry, every call: 115 to 130 ms in three rows). Tested: live in the running game only, by joining the new function to the old one's `S` and `live`. Not confirmed how many looks that saves.
 
+## No frame rate cap (2026-12-31, #735, from Zer0ardiance's fork; upscale.lua)
+- The game's Settings stop at 144 fps, and it writes t.MaxFPS back at start and whenever video settings are applied.
+- Its DefaultEngine.ini ships bSmoothFrameRate on with a range of 40 to 120. The engine uses that only while t.MaxFPS is 0,
+  so lifting the cap alone swaps 144 for about 120. UNLIMITED_FPS 1 (F10 > Features, off by default) turns both off and puts
+  both back when it is turned off; smoothing the player switched off themselves stays off.
+- Zer0ardiance saw the engine switch, set by hand in a raid, go past 120 on Linux. Here: `tools/test_no_frame_cap.py` only.
+- In game on Windows, 2026-12-31: both switches applied ("upscale: t.MaxFPS 0", sent again each time the game put its cap
+  back), four raids with no errors. This PC ran 65 to 110 fps, so going past 120 or 144 was NOT shown. Still to do, on a
+  faster PC: compare on and off, then apply the game's video settings with it on.
+
 ## Lists kept across worlds held other objects (#742, 2026-12-31)
 - `census.lua` keeps watched objects across worlds (#695) and dropped the freed ones with `valid()`, which only says something lives at the address. In a second raid 8 of 65 "contract actors" were static mesh components in reused memory; `K2_GetActorLocation` on one threw in every update and the raid never left its loading screen.
 - Fix: `still()` in census.lua also asks `o:IsA(class)`. Measured live: 57 yes, 8 no, no errors, 0.8 us a call. The native call is safe on a reused address because `valid()` has passed first.
