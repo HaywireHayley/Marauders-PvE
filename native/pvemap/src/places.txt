@@ -1,0 +1,26 @@
+Spaceport	Customs Hall B confiscates undeclared goods. Desk 3 sells them back on Thursdays.
+Spaceport	The lost-luggage office keeps urns for ninety days. Most are never claimed.
+Navy Outpost	The duty slate is chalk. Names get wiped too often to bother with ink.
+Navy Outpost	The east approach was re-sown with mines on Tuesday. Nobody walks the east approach.
+Asteroid Mine	Iridium miners pay rent on their own pressure suits.
+Mini Mine	Days without accident: 0. The board has been repainted four times.
+Mini Mine	The guard at the shaft head is there for the ore, not the miners.
+Mining Frigate	The crusher's emergency stop is padlocked. The foreman has the key.
+Mining Frigate	Mining companies recall their escorts when the lane is "quiet". It's quiet because you're in it.
+Penal Colony	Release dates at Beta 5 are written in pencil.
+Penal Colony	Prisoners smelt metal for the empire that jailed them. The smelter never closes.
+Penal Colony	Pirates who take prisoners off a penal colony aren't freeing them. They're selling them a ride.
+Rebel Base	The Rebel armoury counts its bullets one at a time. So should you.
+Rebel Base	The Free Voice is printed on a stolen press. Pass it on, then burn it.
+Fortress	The Fortress does not exist. Its garrison writes home from "Sector Depot".
+Fortress	The chapel plaque has blank lines riveted on already. They expect to fill them.
+Merchant Ship	Every merchant runs two manifests. The true one is in the strongroom.
+Merchant Ship	The captain will give you Hold 1 and look tearful. Go to the strongroom.
+Colony Cruiser	Half the colonists are asleep. The reserve pods wake in order of usefulness.
+Colony Cruiser	Fungus loaf, two slices. Sugar on Sundays. No washing of clothes.
+Terraformer	Farmers on a terraformer are listed on the manifest as agricultural equipment.
+Planet Killer	Two keys, two officers, forty turns of the crank. The crew sleep inside the blast door.
+Moon Base	The only real soil on the moon is in the cemetery.
+Moon Base	Rifle stocks are carved from Earth walnut, stored on Jupiter. Quartermasters stop to smell it.
+Capital Ship	The officers' mess lays places for the dead of the last thirty days. Nobody touches the bread.
+Dreadnought	The shell hoists have a hand-cranked backup. The backup is used daily.

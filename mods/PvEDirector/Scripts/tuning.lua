@@ -439,6 +439,7 @@ local function define()
         { "MAP_DROPS", "Minimap: where you dropped things", 0, 1, 1, "1 = on, 0 = off" },
         { "MAP_CREW", "Minimap: your crewmates", 0, 1, 1, "1 = on, 0 = off" },
         { "MAP_DOORS", "Minimap: locked doors", 0, 1, 1, "1 = on, 0 = off. A lock on doors that need a key card, a blowtorch or a hack, gone once open" },
+        { "NEW_MAP", "New map (test)", 0, 1, 1, "1 = on, 0 = off, from the next start of the game. A new minimap and full map, made by Zer0ardiance. Still being tested: if anything is wrong, turn it off and tell us (#741)" },
         { "JOIN_WAIT", "Co-op: wait for the host (test)", 0, 1, 1, "1 = on, 0 = off. JOIN keeps trying for 15 minutes, so you can press it while your friend is still in the lobby. The menu is empty during each try (20 seconds for the first, then 8 in every 23). Starting your own raid stops it" },
         { "BRIEFINGS", "Handler briefings on contracts", 0, 1, 1, "1 = on, 0 = off. A line in the handler's voice under a contract in the lobby" },
         { "FRAME_LOG", "Frame times in the log", 0, 1, 1, "1 = on, 0 = off. Helps us find stutter: please leave it on if you report one" },

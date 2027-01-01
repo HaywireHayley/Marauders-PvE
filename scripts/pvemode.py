@@ -18,7 +18,9 @@ UE4SS's dwmapi.dll proxy loaded native), and when it closes put the save back an
 Stdlib only, Python 3.9+ (SteamOS has Python but not Tk or Pillow). Windows keeps using mode.ps1 and the launcher; this
 module works there too, but nothing on Windows calls it yet.
 """
+import contextlib
 import os
+import re
 import shutil
 import signal
 import socket
@@ -95,6 +97,19 @@ def wine_path(path):
     the game, so the project root they read (pveproject.lua) has to be in this form."""
     path = path if path.startswith("/") else os.path.abspath(path)
     return "Z:" + path.replace("\\", "/")
+
+
+TUNING = os.path.join(ROOT, "config", "ai_tuning.txt")  # the F10 / SETTINGS values that aren't the default
+NEW_MAP_UP = os.path.join(ROOT, "bridge", "new_map_on")  # written by the new map once it runs
+
+
+def new_map_on():
+    """Whether the player switched the new map on (Features:NEW_MAP=1 in config/ai_tuning.txt)."""
+    try:
+        with open(TUNING, encoding="utf-8", errors="replace") as f:
+            return any(re.fullmatch(r"\s*Features:NEW_MAP\s*=\s*1(\.0*)?\s*", line.rstrip("\n")) for line in f)
+    except OSError:
+        return False
 
 
 def project_root_for_mods():
@@ -250,8 +265,12 @@ class Folder:
             shutil.rmtree(mods)
         shutil.copytree(os.path.join(ue4ss, "Mods"), mods)
         ours = os.path.join(ROOT, "mods")
+        # The new map's DLLs go in only while its switch is on (Features:NEW_MAP), so off means off (as in mode.ps1).
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(NEW_MAP_UP)
+        with_map = new_map_on()
         for name in sorted(os.listdir(ours)):
-            if os.path.isdir(os.path.join(ours, name)):
+            if os.path.isdir(os.path.join(ours, name)) and (with_map or name != "PvEMap"):
                 shutil.copytree(os.path.join(ours, name), os.path.join(mods, name), dirs_exist_ok=True)
         shutil.copy2(os.path.join(ROOT, "config", "mods.txt"), mods)
         # The mods find the project's files (saves, art, native/*.dll) through require("pveproject").
@@ -261,6 +280,11 @@ class Folder:
             if os.path.isdir(scripts):
                 with open(os.path.join(scripts, "pveproject.lua"), "w", encoding="utf-8", newline="\n") as f:
                     f.write(f'return "{root}"\n')
+        dlls = os.path.join(mods, "PvEMap", "dlls")
+        if os.path.isdir(dlls):
+            with open(os.path.join(dlls, "pveproject.txt"), "w", encoding="utf-8", newline="\n") as f:
+                f.write(root + "\n")
+            open(os.path.join(mods, "PvEMap", "enabled.txt"), "w").close()
         # The startup video: the game's own unless the launcher's Fan-made intro box (config/fan_intro.txt) is on;
         # Skip the intro video (config/skip_intro.txt) wins with a 1 s black clip.
         ours_intro = self.intro_backup
